@@ -486,11 +486,8 @@ test("POL: ручной капитал не требует повторного 
   c.money = { gold: 0, silver: 2, bronze: 0 };
   await load(page, c);
   await expect(
-    page.getByRole("button", {
-      name: "Определить начальный капитал",
-      exact: true,
-    }),
-  ).toHaveCount(0);
+    page.getByRole("button", { name: "Купить Кинжал", exact: true }),
+  ).toBeEnabled();
   await page
     .getByRole("button", { name: "Купить Кинжал", exact: true })
     .click();

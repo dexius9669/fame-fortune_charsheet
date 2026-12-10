@@ -186,9 +186,14 @@ function ShopContent({ c, change, notice }: ScreenProps) {
           onChange={setDestination}
         />
       )}
-      {!capitalReady && (
+      {(!capitalReady ||
+        (creation && c.generation.manual && !c.generation.capitalRoll)) && (
         <div className="capital-callout">
-          <p>Определите начальный капитал перед закупкой снаряжения.</p>
+          <p>
+            {c.generation.manual
+              ? "Капитал можно ввести в кошельке или определить броском. Введённые деньги уже доступны для закупки."
+              : "Определите начальный капитал перед закупкой снаряжения."}
+          </p>
           <button
             className="primary"
             onClick={() => change((d) => rollCapital(d))}
