@@ -151,12 +151,15 @@ test("полный генератор, восстановление чернов
   ).toBeVisible();
   if (!(await page.locator(".selected-course").first().isVisible()))
     await page.locator(".mobile-selection-disclosure > summary").click();
-  await expect(
-    page
-      .locator(".selected-course")
-      .getByText(/Освоено/)
-      .first(),
-  ).toBeVisible();
+  await expect(page.locator(".selected-course").first()).toContainText("Егерь");
+  expect(
+    await page.evaluate((key) => {
+      const r = JSON.parse(localStorage.getItem(key)!);
+      return r.characters.find(
+        (x: ReturnType<typeof createCharacter>) => x.id === r.activeId,
+      ).education[0].completed;
+    }, STORAGE_KEY),
+  ).toBe(true);
   await page.getByRole("button", { name: "4 Снаряжение", exact: true }).click();
   await page
     .getByRole("button", { name: "Определить начальный капитал", exact: true })

@@ -15,7 +15,6 @@ import {
   logisticsWarnings,
   makeItem,
   makePrimary,
-  purchaseKey,
   itemDefinition,
   movement,
   owned,
@@ -23,7 +22,22 @@ import {
   scores,
 } from "../engine/equipment";
 import { inheritanceMoney } from "../engine/inheritance";
-import { Field, Num, Rule, Section, Select, type ScreenProps } from "./shared";
+import {
+  Check,
+  Field,
+  Modal,
+  Num,
+  Rule,
+  Section,
+  Select,
+  type ScreenProps,
+} from "./shared";
+import {
+  shopGoods,
+  proficiencyLabel,
+  purchaseReceipts,
+} from "../presentation/shop";
+import { undoPurchasePack } from "../engine/equipment";
 
 export function travelRecommendations(c: ScreenProps["c"]) {
   const items = owned(c),
@@ -66,34 +80,81 @@ export function travelRecommendations(c: ScreenProps["c"]) {
 function ShopContent({ c, change, notice }: ScreenProps) {
   const [query, setQuery] = useState(""),
     [category, setCategory] = useState(""),
-    [quantities, setQuantities] = useState<Record<string, number>>({}),
+    [masteredOnly, setMasteredOnly] = useState(false),
+    [affordableOnly, setAffordableOnly] = useState(false),
     [destination, setDestination] = useState("self"),
-    [suggestion, setSuggestion] = useState("");
+    [suggestion, setSuggestion] = useState(""),
+    [expanded, setExpanded] = useState(""),
+    [bulk, setBulk] = useState(""),
+    [bulkCount, setBulkCount] = useState(1);
   const pace = movement(c),
     money = moneyValue(c.money),
     education = educationResult(c),
-    creation = c.mode === "creation";
-  const goods = catalogs.gear.filter(
-    (x) =>
-      (!category || x.category === category) &&
-      x.name.toLocaleLowerCase("ru").includes(query.toLocaleLowerCase("ru")),
-  );
-  const receipts = [
-    ...new Set(
-      c.items
-        .filter((x) => x.purchasePacks > 0 || x.paidBronze > 0)
-        .map(purchaseKey),
-    ),
-  ].map((id) => {
-    const fragments = c.items.filter((x) => purchaseKey(x) === id);
-    return {
-      id: fragments[0].id,
-      name: fragments[0].name,
-      quantity: sum(fragments.map((x) => x.quantity)),
-      paidBronze: sum(fragments.map((x) => x.paidBronze)),
-    };
-  });
+    creation = c.mode === "creation",
+    capitalReady =
+      !creation || !!c.generation.capitalRoll || c.generation.manual;
+  const goods = shopGoods(c, query, category, masteredOnly, affordableOnly);
+  const receipts = purchaseReceipts(c);
   const suggested = c.items.find((x) => x.id === suggestion);
+  const purchase = (id: string, count = 1, wear = false) => {
+    const good = catalogs.gear.find((g) => g.id === id)!;
+    if (!capitalReady) return;
+    change((d) => {
+      const boughtId = buyItem(
+        d,
+        id,
+        count,
+        creation ? "self" : destination,
+        wear,
+      );
+      const bought = d.items.find((x) => x.id === boughtId);
+      if (
+        creation &&
+        education.weaponModifiers[good.training ?? ""] === 1 &&
+        bought &&
+        !bought.primary &&
+        good.category === "weapon" &&
+        good.id !== "javelins"
+      )
+        setSuggestion(boughtId);
+    });
+    notice(`Приобретено: ${good.name} ×${good.packSize * count}.`);
+  };
+  const reasonFor = (price: number | null, count = 1) =>
+    !capitalReady
+      ? "Определите начальный капитал перед закупкой снаряжения"
+      : price === null
+        ? "Цену определяет Рефери"
+        : price * count > money
+          ? `Не хватает ${formatMoney(price * count - money)}`
+          : "";
+  const selectedGood = catalogs.gear.find((g) => g.id === bulk);
+  let projected = "";
+  if (
+    selectedGood &&
+    !reasonFor(selectedGood.priceBronze, bulkCount) &&
+    Number.isSafeInteger(bulkCount) &&
+    bulkCount > 0
+  ) {
+    try {
+      const draft = structuredClone(c);
+      buyItem(
+        draft,
+        selectedGood.id,
+        bulkCount,
+        creation ? "self" : destination,
+      );
+      const next = movement(draft),
+        carrier = carrierLoads(draft).find((x) => x.id === destination);
+      projected =
+        `После покупки: при себе ${next.load}/${next.capacity}` +
+        (carrier
+          ? ` · ${carrier.name} ${carrier.load}/${carrier.capacity}`
+          : "");
+    } catch {
+      /* The purchase command validates the input. */
+    }
+  }
   return (
     <>
       {suggested && (
@@ -109,7 +170,7 @@ function ShopContent({ c, change, notice }: ScreenProps) {
             }}
           >
             Сделать основным
-          </button>
+          </button>{" "}
           <button onClick={() => setSuggestion("")}>Оставить прежнее</button>
         </div>
       )}
@@ -125,15 +186,20 @@ function ShopContent({ c, change, notice }: ScreenProps) {
           onChange={setDestination}
         />
       )}
-      {creation && !c.generation.capitalRoll && (
+      {!capitalReady && (
         <div className="capital-callout">
-          <p>Определите начальный капитал. Наследство уже учтено в кошельке.</p>
+          <p>Определите начальный капитал перед закупкой снаряжения.</p>
           <button
             className="primary"
             onClick={() => change((d) => rollCapital(d))}
           >
             Определить начальный капитал
           </button>
+          {inheritanceMoney(c) > 0 && (
+            <p className="hint">
+              Наследство уже учтено: {formatMoney(inheritanceMoney(c))}.
+            </p>
+          )}
         </div>
       )}
       <div className="shop-summary" aria-label="Бюджет и нагрузка">
@@ -146,17 +212,39 @@ function ShopContent({ c, change, notice }: ScreenProps) {
         </span>
         <span>{pace.rank === 0 ? "Не обременён" : pace.name}</span>
         <span>{pace.round} м/раунд</span>
-        {creation && (
-          <small>
+      </div>
+      {creation && (
+        <details className="purchase-history">
+          <summary>Капитал и история закупки</summary>
+          <p>
             Капитал:{" "}
             {c.generation.capitalRoll
               ? formatMoney(sum(c.generation.capitalRoll) * 1000)
-              : "не определён"}{" "}
+              : c.generation.manual
+                ? "введён вручную"
+                : "не определён"}{" "}
             · Наследство: {formatMoney(inheritanceMoney(c))} · Потрачено:{" "}
             {formatMoney(sum(c.items.map((x) => x.paidBronze)))}
-          </small>
-        )}
-      </div>
+          </p>
+          {receipts.map((r) => (
+            <div className="purchase-row" key={r.id}>
+              <span>
+                {r.parts[0].name} · {r.packs} компл. ·{" "}
+                {formatMoney(r.paidBronze)}
+                {r.reason && <small>{r.reason}</small>}
+              </span>
+              <button
+                aria-label={`Отменить покупку: ${r.parts[0].name}`}
+                disabled={!!r.reason}
+                title={r.reason || undefined}
+                onClick={() => change((d) => returnPurchase(d, r.id))}
+              >
+                Отменить покупку
+              </button>
+            </div>
+          ))}
+        </details>
+      )}
       <details className="travel-advice">
         <summary>
           Подготовка к путешествию ·{" "}
@@ -194,166 +282,209 @@ function ShopContent({ c, change, notice }: ScreenProps) {
           </button>
         ))}
       </div>
+      <div className="shop-filters">
+        <Check
+          label="Только освоенное оружие"
+          value={masteredOnly}
+          onChange={setMasteredOnly}
+        />
+        <Check
+          label="Только доступное по средствам"
+          value={affordableOnly}
+          onChange={setAffordableOnly}
+        />
+      </div>
       <div className="shop-list">
         {goods.map((g) => {
-          const count = quantities[g.id] ?? 1,
-            cost = (g.priceBronze ?? 0) * count;
-          const short = g.priceBronze !== null && cost > money,
-            trained = g.training
-              ? education.weaponModifiers[g.training]
-              : undefined;
-          const heavy =
-            ["armor", "shield", "weapon"].includes(g.category) &&
-            (g.grade ?? 0) > strengthCategory(scores(c).strength);
-          let projected = "";
-          if (
-            !short &&
-            g.priceBronze !== null &&
-            count > 0 &&
-            Number.isSafeInteger(count)
-          ) {
-            try {
-              const draft = structuredClone(c);
-              buyItem(draft, g.id, count, creation ? "self" : destination);
-              const next = movement(draft);
-              projected = `После покупки: при себе ${next.load}/${next.capacity}`;
-              const carrier = carrierLoads(draft).find(
-                (x) => x.id === destination,
-              );
-              if (carrier)
-                projected += ` · ${carrier.name} ${carrier.load}/${carrier.capacity}`;
-            } catch {
-              /* Invalid quantities are handled by the purchase command. */
-            }
-          }
-          const purchase = (wear = false) => {
-            change((d) => {
-              const id = buyItem(
-                d,
-                g.id,
-                count,
-                creation ? "self" : destination,
-                wear,
-              );
-              const bought = d.items.find((x) => x.id === id);
-              if (
-                creation &&
-                trained === 1 &&
-                bought &&
-                !bought.primary &&
-                g.category === "weapon" &&
-                g.id !== "javelins"
-              )
-                setSuggestion(id);
-            });
-            notice(`Приобретено: ${g.name} ×${g.packSize * count}.`);
-          };
+          const history = receipts.filter((r) => r.parts[0].catalogId === g.id),
+            packs = Math.round(sum(history.map((r) => r.packs)) * 1e8) / 1e8,
+            reversible = [...history].reverse().find((r) => !r.reason),
+            undoReason = reversible
+              ? ""
+              : history.at(-1)?.reason || "Начальных покупок этого товара нет",
+            trained = education.weaponModifiers[g.training ?? ""] ?? -1,
+            heavy =
+              ["armor", "shield", "weapon"].includes(g.category) &&
+              (g.grade ?? 0) > strengthCategory(scores(c).strength),
+            buyReason = reasonFor(g.priceBronze),
+            open = expanded === g.id;
           return (
             <article className="shop-row" key={g.id} data-good={g.id}>
-              <div>
-                <h3>{g.name}</h3>
-                <small>
+              <h3>
+                <button
+                  className="shop-item-title"
+                  aria-label={`Подробнее: ${g.name}`}
+                  aria-expanded={open}
+                  aria-controls={`good-${g.id}`}
+                  onClick={() => setExpanded(open ? "" : g.id)}
+                >
+                  {g.name} <span aria-hidden="true">{open ? "▾" : "▸"}</span>
+                </button>
+              </h3>
+              <b className="shop-price">
+                {g.priceBronze === null
+                  ? "Цена Рефери"
+                  : formatMoney(g.priceBronze)}
+              </b>
+              <div className="shop-meta">
+                <span>
                   Нагрузка {g.load === null ? "по условиям перевозки" : g.load}
-                  {g.packSize > 1 ? ` за ${g.packSize} шт.` : ""}
-                  {g.defense ? ` · защита ${g.defense}` : ""}
-                </small>
-                {trained === 1 && (
-                  <small className="positive">
-                    Вы обучены: +1 к Броску Атаки
-                  </small>
+                </span>
+                {g.category === "weapon" && (
+                  <span className={trained === 1 ? "positive" : ""}>
+                    {proficiencyLabel(trained)}
+                  </span>
                 )}
                 {heavy && (
-                  <small className="danger">
-                    {g.category === "armor"
-                      ? "Доспех выше вашей категории Силы: скорость не быстрее половины."
-                      : g.category === "shield"
-                        ? "Щит выше вашей категории Силы: его защита неприменима."
-                        : "Категория выше вашей Силы: штраф к атаке; особые преимущества ограничены."}
-                  </small>
+                  <span className="danger">Требования Силы не выполнены</span>
                 )}
-                <details>
-                  <summary>Подробнее</summary>
+              </div>
+              <div
+                className="shop-counter"
+                role="group"
+                aria-label={`Закупка: ${g.name}`}
+              >
+                {creation && (
+                  <button
+                    className="qty-button"
+                    aria-label={`Отменить один комплект: ${g.name}`}
+                    disabled={!reversible}
+                    title={undoReason || "Отменить один начальный комплект"}
+                    onClick={() =>
+                      change((d) => undoPurchasePack(d, reversible!.id))
+                    }
+                  >
+                    −
+                  </button>
+                )}
+                <button
+                  className="shop-count"
+                  aria-label={`Массовая закупка: ${g.name}`}
+                  title={`${packs} купленных комплектов. Нажмите для массовой закупки`}
+                  onClick={() => {
+                    setBulk(g.id);
+                    setBulkCount(1);
+                  }}
+                >
+                  {packs}
+                </button>
+                <button
+                  className="qty-button"
+                  aria-label={`Купить ${g.name}`}
+                  disabled={!!buyReason}
+                  title={buyReason || "Купить один комплект"}
+                  onClick={() => purchase(g.id)}
+                >
+                  +
+                </button>
+              </div>
+              {open && (
+                <div className="shop-description" id={`good-${g.id}`}>
+                  <p>
+                    {g.packSize > 1
+                      ? `Один комплект: ${g.packSize} шт. · Куплено ${packs} компл. (${packs * g.packSize} шт.).`
+                      : "Одно нажатие «+» — одна единица товара."}
+                  </p>
+                  {creation && undoReason && history.length > 0 && (
+                    <p className="warning">{undoReason}</p>
+                  )}
+                  {capitalReady && buyReason && (
+                    <p className="hint">{buyReason}.</p>
+                  )}
                   <p>
                     {g.body ||
                       g.loadText ||
                       "Обычная вещь; применение зависит от обстоятельств."}
                   </p>
+                  {heavy && (
+                    <p className="danger">
+                      {g.category === "armor"
+                        ? "Скорость не быстрее половины."
+                        : g.category === "shield"
+                          ? "Защита этого щита неприменима."
+                          : "Штраф к атаке; особые преимущества ограничены."}
+                    </p>
+                  )}
                   {g.ranges && <p>Дальность: {g.ranges.join(" / ")} м.</p>}
+                  {!creation &&
+                    destination === "self" &&
+                    canEquip(makeItem(g.id)) && (
+                      <button
+                        disabled={!!buyReason}
+                        onClick={() => purchase(g.id, 1, true)}
+                      >
+                        Купить и{" "}
+                        {g.category === "weapon" ? "использовать" : "надеть"}
+                      </button>
+                    )}
                   <Rule
                     title="Первоисточник и полные свойства"
                     body={g.body || g.loadText || g.name}
                     line={g.line}
                   />
-                </details>
-              </div>
-              <div className="shop-price">
-                <b>
-                  {g.priceBronze === null ? "Цена Рефери" : formatMoney(cost)}
-                </b>
-                <Num
-                  label={`Количество комплектов: ${g.name}`}
-                  value={count}
-                  min={1}
-                  max={1000}
-                  onChange={(n) => setQuantities({ ...quantities, [g.id]: n })}
-                />
-                <button
-                  aria-label={`Купить ${g.name}`}
-                  disabled={g.priceBronze === null || short}
-                  onClick={() => purchase()}
-                >
-                  Купить
-                </button>
-                {projected && (
-                  <small className="purchase-preview">{projected}</small>
-                )}
-                {!creation &&
-                  destination === "self" &&
-                  canEquip(makeItem(g.id)) && (
-                    <button
-                      disabled={g.priceBronze === null || short}
-                      onClick={() => purchase(true)}
-                    >
-                      Купить и{" "}
-                      {g.category === "weapon" ? "использовать" : "надеть"}
-                    </button>
-                  )}
-                {short && (
-                  <small className="danger">
-                    Не хватает {formatMoney(cost - money)}
-                  </small>
-                )}
-                {g.priceBronze === null && (
-                  <small>
-                    Согласуйте цену с Рефери и добавьте собственный предмет.
-                  </small>
-                )}
-              </div>
+                </div>
+              )}
             </article>
           );
         })}
       </div>
       {!goods.length && <p className="empty">Товаров по этому запросу нет.</p>}
-      {creation && c.items.some((x) => x.purchasePacks > 0) && (
-        <details className="initial-purchases" open>
-          <summary>
-            Стартовые покупки · отмена возвращает полную стоимость
-          </summary>
-          {receipts.map((x) => (
-            <div className="purchase-row" key={x.id}>
-              <span>
-                {x.name} ×{x.quantity}{" "}
-                <small>{formatMoney(x.paidBronze)}</small>
-              </span>
-              <button
-                aria-label={`Отменить покупку: ${x.name}`}
-                onClick={() => change((d) => returnPurchase(d, x.id))}
-              >
-                Отменить покупку
-              </button>
-            </div>
-          ))}
-        </details>
+      <p className="micro">
+        «+» — оплачиваемая покупка{" "}
+        {creation
+          ? "· «−» отменяет один сохранный начальный комплект"
+          : "· Продажа доступна отдельно в имуществе"}
+        . Число — купленные комплекты; нажмите его для массовой закупки.
+        Название раскрывает подробности.
+      </p>
+      {selectedGood && (
+        <Modal
+          title={`Закупка: ${selectedGood.name}`}
+          close={() => setBulk("")}
+        >
+          <p>
+            Один комплект: {selectedGood.packSize} шт. ·{" "}
+            {selectedGood.priceBronze === null
+              ? "Цена Рефери"
+              : formatMoney(selectedGood.priceBronze)}
+            .
+          </p>
+          <Num
+            label={`Количество комплектов: ${selectedGood.name}`}
+            value={bulkCount}
+            min={1}
+            max={1000}
+            onChange={setBulkCount}
+          />
+          <p>
+            Всего:{" "}
+            {selectedGood.priceBronze === null
+              ? "Цена Рефери"
+              : formatMoney(selectedGood.priceBronze * bulkCount)}{" "}
+            · {selectedGood.packSize * bulkCount} шт.
+          </p>
+          {reasonFor(selectedGood.priceBronze, bulkCount) && (
+            <p className="hint">
+              {reasonFor(selectedGood.priceBronze, bulkCount)}.
+            </p>
+          )}
+          {projected && <p className="purchase-preview">{projected}</p>}
+          <button
+            className="primary"
+            disabled={
+              !!reasonFor(selectedGood.priceBronze, bulkCount) ||
+              !Number.isSafeInteger(bulkCount) ||
+              bulkCount < 1 ||
+              bulkCount > 1000
+            }
+            onClick={() => {
+              purchase(selectedGood.id, bulkCount);
+              setBulk("");
+            }}
+          >
+            Купить комплекты
+          </button>
+        </Modal>
       )}
     </>
   );
