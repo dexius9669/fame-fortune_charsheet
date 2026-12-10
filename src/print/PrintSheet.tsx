@@ -23,6 +23,7 @@ import { attackProfile } from "../engine/combat";
 import { educationResult, languageList } from "../engine/education";
 import { arts, knownSpells, strainLimit } from "../engine/magic";
 import { Markdown } from "../ui/shared";
+import { studyTopic, trainingName } from "../presentation/education";
 import { ageText, count, hexText } from "../ui/text";
 
 export function PrintSheet({ c, compact }: { c: Character; compact: boolean }) {
@@ -154,7 +155,7 @@ export function PrintSheet({ c, compact }: { c: Character; compact: boolean }) {
         <p key={x.entry.id}>
           <b>
             {x.course.name}
-            {x.entry.topic ? " (" + x.entry.topic + ")" : ""}.
+            {studyTopic(x.entry) ? " (" + studyTopic(x.entry) + ")" : ""}.
           </b>{" "}
           {x.complete
             ? "Освоено"
@@ -162,6 +163,14 @@ export function PrintSheet({ c, compact }: { c: Character; compact: boolean }) {
           {!compact && x.entry.notes ? " · " + x.entry.notes : ""}
         </p>
       ))}
+      <p>
+        {[...education.known]
+          .filter(
+            (x) => !x.startsWith("language:") && !x.startsWith("literacy:"),
+          )
+          .map(trainingName)
+          .join(" · ")}
+      </p>
       <p>
         {languageList(c)
           .map((x) => x.name + (x.literate ? " (речь и письмо)" : " (устно)"))

@@ -185,7 +185,7 @@ assert len({x['id'] for x in gear})==len(gear)
 course_map={'Грамотность':('literacy',150,True),'Арифметика':('arithmetic',60,True),
             'Иностранный язык':('language',180,True),'Область знаний':('lore',720,True),
             'Плавание':('swim',60,False),'Верховая езда':('riding',42,False),
-            'Подготовка щитоносца':('shield-training',180,False),'Кавалерийский бой':('cavalry',720,False),
+            'Владение Щитом':('shield-training',180,False),'Кавалерийский бой':('cavalry',720,False),
             'Борьба':('wrestling',300,False),'Кулачный бой':('unarmed',540,False),
             'Егерь':('ranger',1080,False),'Моряк':('sailor',1080,False),'Кузнец':('smith',1080,False),
             'Оружейник':('armorer',1800,False),'Инженер':('engineer',1800,False),
@@ -213,10 +213,15 @@ weapon_courses=[('club','Дубина',3),('dagger','Кинжал',6),('staff','
                 ('sling','Праща',24),('shortbow','Короткий лук',36),('longbow','Длинный лук',36),('compositebow','Составной лук',36)]
 weapon_source=next(x for x in sections if x['title']=='Владение оружием' and x['line']>app4)
 for identifier,name,months in weapon_courses:
+    matches = [g['name'] for g in gear if g.get('training') == identifier]
+    if matches:
+        name = ' / '.join(matches)
     courses.append(dict(id='weapon:'+identifier,name='Владение: '+name,days=months*30,
                         intellectual=False,method='Оба способа',requirements='Оружие и наставник или безопасная практика',
                         body=weapon_source['body'],line=weapon_source['line'],category='Оружие',weapon=identifier))
 for identifier,name in [('dagger','кинжал'),('handaxe','ручной топор'),('spear','копьё'),('javelin','дротик')]:
+    gear_id = 'javelins' if identifier == 'javelin' else identifier
+    name = next(g['name'] for g in gear if g['id'] == gear_id)
     courses.append(dict(id='weapon:throw-'+identifier,name='Метание: '+name,days=180,intellectual=False,
                         method='Оба способа',requirements='Метательное оружие, наставник или безопасная практика',
                         body=weapon_source['body'],line=weapon_source['line'],category='Оружие',weapon='throw-'+identifier))

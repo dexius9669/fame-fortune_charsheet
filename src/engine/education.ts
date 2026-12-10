@@ -209,6 +209,8 @@ export interface EducationEntry {
   progress: number;
   complete: boolean;
   errors: string[];
+  grants: string[];
+  weaponModifiers: Record<string, number>;
 }
 export function educationResult(c: Character) {
   const known = new Set<string>([
@@ -218,6 +220,8 @@ export function educationResult(c: Character) {
   const weaponModifiers: Record<string, number> = {};
   const entries: EducationEntry[] = [];
   for (const entry of c.education) {
+    const grants: string[] = [],
+      training: Record<string, number> = {};
     const course = resolveCourse(entry),
       plan = planCourse(c, entry, known);
     const assigned =
@@ -277,19 +281,23 @@ export function educationResult(c: Character) {
     if (entry.initial && entry.studiedDays > assigned && !entry.completed)
       errors.push("Пройденное время превышает назначенный срок.");
     if (complete)
-      for (const grant of grantsFor(entry, c.identity.nativeLanguage))
+      for (const grant of grantsFor(entry, c.identity.nativeLanguage)) {
         known.add(grant);
+        grants.push(grant);
+        if (grant.startsWith("weapon:")) training[grant.slice(7)] = 1;
+      }
     if (course.weapon) {
       const progressSame = progress + Math.min(entry.creditDays, plan.fullDays);
       const denom = plan.days + Math.min(entry.creditDays, plan.fullDays);
       const mod = complete ? 1 : progressSame >= denom / 2 ? 0 : -1;
+      training[course.weapon] = mod;
       weaponModifiers[course.weapon] = Math.max(
         weaponModifiers[course.weapon] ?? -1,
         mod,
       );
     }
     if (entry.courseId === "unarmed")
-      weaponModifiers.unarmed = complete
+      training.unarmed = weaponModifiers.unarmed = complete
         ? 1
         : progress >= assigned / 2
           ? 0
@@ -300,9 +308,10 @@ export function educationResult(c: Character) {
         if (!target) continue;
         if (days > entry.studiedDays)
           errors.push(
-            `Оружейная практика ${weapon} не может превышать всё пройденное время профессии.`,
+            `Оружейная практика ${target.name} не может превышать всё пройденное время профессии.`,
           );
         const mod = days >= target.days ? 1 : days >= target.days / 2 ? 0 : -1;
+        training[weapon] = mod;
         weaponModifiers[weapon] = Math.max(weaponModifiers[weapon] ?? -1, mod);
         if (mod === 1) known.add("weapon:" + weapon);
       }
@@ -314,6 +323,8 @@ export function educationResult(c: Character) {
       progress,
       complete,
       errors,
+      grants,
+      weaponModifiers: training,
     });
   }
   for (const key of known)

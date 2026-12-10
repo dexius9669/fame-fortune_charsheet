@@ -406,25 +406,12 @@ export function buyItem(
 export function returnPurchase(c: Character, id: string) {
   const item = c.items.find((x) => x.id === id);
   if (!item) return;
-  if (c.mode !== "creation")
-    throw new Error("В кампании укажите реальную цену продажи.");
+  const reason = purchaseReturnReason(c, id);
+  if (reason) throw new Error(reason);
   const receipt = c.items.filter((x) => purchaseKey(x) === purchaseKey(item));
   const carrierIds = new Set(
     receipt.flatMap((x) => x.carrierIds ?? (isCarrierItem(x) ? [x.id] : [])),
   );
-  if (
-    c.items.some(
-      (x) =>
-        carrierIds.has(x.location) ||
-        x.sharedWith.some((y) => carrierIds.has(y)),
-    ) ||
-    carrierIds.has(c.moneyLocation) ||
-    (c.coinPiles ?? []).some(
-      (x) => carrierIds.has(x.location) && coinCount(x.coins) > 0,
-    ) ||
-    c.companions.some((x) => carrierIds.has(x.id) && coinCount(x.coins))
-  )
-    throw new Error("Сначала переместите груз и монеты с этого носильщика.");
   const removed = new Set(receipt.map((x) => x.id));
   // Cancelling an empty-container purchase must never delete separately bought ammunition.
   for (const contents of c.items)
@@ -436,6 +423,105 @@ export function returnPurchase(c: Character, id: string) {
   for (const x of c.companions)
     if (x.draftFor && carrierIds.has(x.draftFor)) x.draftFor = "";
   if (removed.has(c.combat.activeWeaponId ?? "")) c.combat.activeWeaponId = "";
+  if (receipt.some((x) => itemDefinition(x).category === "armor" && x.equipped))
+    c.combat.closedHelmet = activeItems(c).some(
+      (x) =>
+        itemDefinition(x).category === "armor" &&
+        (itemDefinition(x).defense ?? 0) >= 3,
+    );
+}
+
+/** Historical receipts, never inheritance or subsequently received stock. */
+export function purchaseReturnReason(c: Character, id: string): string {
+  if (c.mode !== "creation") return "В кампании укажите реальную цену продажи.";
+  const item = c.items.find((x) => x.id === id);
+  if (!item) return "Покупка уже отменена.";
+  const receipt = c.items.filter((x) => purchaseKey(x) === purchaseKey(item));
+  const packs = sum(receipt.map((x) => x.purchasePacks));
+  if (packs <= 0) return "Эта вещь получена вне начальной закупки.";
+  const expected = packs * itemDefinition(item).packSize;
+  if (
+    receipt.some((x) => x.status !== "owned" || x.purchaseAltered) ||
+    Math.abs(sum(receipt.map((x) => x.quantity)) - expected) > 1e-6
+  )
+    return "Покупка израсходована, передана, утрачена или изменена; безопасная отмена невозможна.";
+  const carriers = new Set(
+    receipt.flatMap((x) => x.carrierIds ?? (isCarrierItem(x) ? [x.id] : [])),
+  );
+  if (
+    c.items.some(
+      (x) =>
+        carriers.has(x.location) || x.sharedWith.some((y) => carriers.has(y)),
+    ) ||
+    carriers.has(c.moneyLocation) ||
+    (c.coinPiles ?? []).some(
+      (x) => carriers.has(x.location) && coinCount(x.coins),
+    ) ||
+    c.companions.some((x) => carriers.has(x.id) && coinCount(x.coins))
+  )
+    return "Сначала переместите груз и монеты с этого носильщика.";
+  if (
+    isCarrierItem(item) &&
+    sum(receipt.map((x) => x.carrierIds?.length ?? 0)) !== expected
+  )
+    return "Часть купленных носильщиков уже отсутствует.";
+  return "";
+}
+
+/** Cancel one paid pack, including packs split over different locations. */
+export function undoPurchasePack(c: Character, id: string) {
+  const reason = purchaseReturnReason(c, id);
+  if (reason) throw new Error(reason);
+  const item = c.items.find((x) => x.id === id)!;
+  const receipt = c.items.filter((x) => purchaseKey(x) === purchaseKey(item));
+  const packs = sum(receipt.map((x) => x.purchasePacks));
+  const paid = sum(receipt.map((x) => x.paidBronze));
+  if (
+    Math.abs(packs - Math.round(packs)) > 1e-6 ||
+    !Number.isInteger(paid / Math.round(packs))
+  )
+    throw new Error(
+      "Эту покупку можно отменить только целиком через историю покупок.",
+    );
+  if (Math.round(packs) === 1) return returnPurchase(c, id);
+  const refund = paid / Math.round(packs);
+  let left = itemDefinition(item).packSize;
+  const removed = new Set<string>();
+  // Spare units go first; the existing main weapon is preserved where possible.
+  const parts = [...receipt].sort(
+    (a, b) => Number(a.equipped || a.primary) - Number(b.equipped || b.primary),
+  );
+  for (const part of parts) {
+    const quantity = Math.min(left, part.quantity);
+    if (!quantity) continue;
+    if (isCarrierItem(part)) {
+      const ids = part.carrierIds ?? [part.id];
+      const returned = ids.slice(-quantity);
+      c.companions = c.companions.filter((x) => !returned.includes(x.id));
+      for (const carrier of c.companions)
+        if (returned.includes(carrier.draftFor ?? "")) carrier.draftFor = "";
+      part.carrierIds = ids.filter((x) => !returned.includes(x));
+    }
+    part.quantity -= quantity;
+    left -= quantity;
+    if (!part.quantity) removed.add(part.id);
+  }
+  for (const x of c.items)
+    if (removed.has(x.containerId ?? "")) x.containerId = "";
+  c.items = c.items.filter((x) => !removed.has(x.id));
+  if (removed.has(c.combat.activeWeaponId ?? "")) c.combat.activeWeaponId = "";
+  const remaining = receipt.filter((x) => !removed.has(x.id));
+  const units = sum(remaining.map((x) => x.quantity));
+  let rest = paid - refund;
+  remaining.forEach((x, i) => {
+    x.purchasePacks = x.quantity / itemDefinition(x).packSize;
+    x.paidBronze =
+      i === remaining.length - 1
+        ? rest
+        : Math.floor(((paid - refund) * x.quantity) / units);
+    rest -= x.paidBronze;
+  });
+  creditMoney(c.money, refund);
 }
 export function changePurchasePacks(c: Character, id: string, packs: number) {
   const item = c.items.find((x) => x.id === id);
@@ -448,6 +534,7 @@ export function changePurchasePacks(c: Character, id: string, packs: number) {
   if (d.priceBronze === null || isCarrierItem(item))
     throw new Error("Измените покупку через отмену и повторную закупку.");
   if (
+    item.purchaseAltered ||
     c.items.filter((x) => purchaseKey(x) === purchaseKey(item)).length !== 1 ||
     item.quantity !== item.purchasePacks * d.packSize
   )
@@ -964,6 +1051,7 @@ export function consumeSupply(c: Character, id: string) {
     const empty = item.quantity > 1 ? splitItem(c, id, 1) : item;
     setWater(c, empty.id, 0);
   } else {
+    if (item.purchasePacks > 0) item.purchaseAltered = true;
     item.quantity--;
     if (!item.quantity) {
       item.status = "used";
@@ -971,6 +1059,57 @@ export function consumeSupply(c: Character, id: string) {
       item.primary = false;
     }
   }
+}
+
+export function stockAdditionReason(
+  c: Character,
+  id: string,
+  quantity = 1,
+): string {
+  const item = c.items.find((x) => x.id === id);
+  if (!item || !["owned", "used"].includes(item.status))
+    return "Запас утрачен или передан.";
+  if (c.mode === "creation")
+    return "Во время создания количество покупок меняется в магазине.";
+  if (
+    !Number.isSafeInteger(quantity) ||
+    quantity <= 0 ||
+    !Number.isSafeInteger(item.quantity + quantity)
+  )
+    return "Укажите положительное целое количество.";
+  if (item.location !== "stashed" && !isAccessible(c, item.location))
+    return "Этот запас сейчас недоступен.";
+  if (item.containerId) {
+    const container = owned(c).find((x) => x.id === item.containerId);
+    if (
+      !container ||
+      container.location !== item.location ||
+      containerType(container) !== ammunitionType(item)
+    )
+      return "Уточните место хранения боеприпасов.";
+    if (
+      containerCount(c, container.id) + quantity >
+      containerCapacity(container)
+    )
+      return "Ёмкость заполнена. Запишите полученное отдельным запасом или освободите место.";
+  }
+  return "";
+}
+
+/** Record an explicit receipt of units in this exact stock; never buy or transfer. */
+export function recordReceivedStock(c: Character, id: string, quantity = 1) {
+  const reason = stockAdditionReason(c, id, quantity);
+  if (reason) throw new Error(reason);
+  const item = c.items.find((x) => x.id === id)!;
+  if (
+    itemDefinition(item).id === "waterskin" ||
+    containerType(item) ||
+    isCarrierItem(item)
+  )
+    throw new Error("Для этой вещи используйте специальное действие.");
+  if (item.purchasePacks > 0) item.purchaseAltered = true;
+  item.quantity += quantity;
+  item.status = "owned";
 }
 export function spendAmmunition(c: Character, kind: string, id?: string) {
   const stock = owned(c).filter(
@@ -990,10 +1129,13 @@ export function recoverAmmunition(
 ) {
   if (!Number.isSafeInteger(quantity) || quantity <= 0)
     throw new Error("Укажите фактически подобранное количество.");
-  const original = templateId
-    ? c.items.find((x) => x.id === templateId)
-    : undefined;
-  const item = original ? structuredClone(original) : makeItem(kind);
+  if (templateId) {
+    const stock = c.items.find((x) => x.id === templateId);
+    if (!stock || ammunitionType(stock) !== kind)
+      throw new Error("Указанный запас боеприпасов отсутствует.");
+    return recordReceivedStock(c, templateId, quantity);
+  }
+  const item = makeItem(kind);
   item.id = newId();
   item.purchaseId = item.id;
   item.purchasePacks = 0;
@@ -1231,8 +1373,5 @@ export function transferStock(
   Object.assign(c, draft);
 }
 export function inventoryName(item: Item) {
-  const d = itemDefinition(item);
-  if (item.custom || item.name !== d.name) return item.name;
-  if (d.id === "waterskin") return "Бурдюк";
-  return item.name.replace(/,\s*\d+\s*шт\./, "").replace(/ на 7 дней$/, "");
+  return item.name;
 }

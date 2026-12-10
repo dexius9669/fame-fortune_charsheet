@@ -120,7 +120,10 @@ test("Ержан: отдельная копия 60 → 53, пополнение,
   for (let i = 0; i < 7; i++)
     await page
       .locator('[data-catalog="quiver"] .container-contents')
-      .getByRole("button", { name: "Израсходовать: Стрелы", exact: true })
+      .getByRole("button", {
+        name: "Израсходовать: Стрелы, 20 шт.",
+        exact: true,
+      })
       .first()
       .click();
   let c = await saved(page);
@@ -177,9 +180,9 @@ test("Ержан: отдельная копия 60 → 53, пополнение,
     contentType: "application/pdf",
   });
   if (info.project.name === "desktop") {
-    await mkdir("docs/inventory-screenshots", { recursive: true });
+    await mkdir(info.outputPath("inventory"), { recursive: true });
     await page.pdf({
-      path: "docs/inventory-screenshots/erzhan-after.pdf",
+      path: info.outputPath("erzhan-after.pdf"),
       format: "A4",
       printBackground: true,
     });
@@ -193,17 +196,25 @@ test("начальная закупка: одежда, запас, пустая 
   c.identity.name = "Проверка закупки";
   c.generation.manual = true;
   c.money.gold = 10;
+  c.generation.capitalRoll = [6, 6];
   c.creationStage = "equipment";
   c.step = 3;
   await page.goto("./");
   await importText(page, exportCharacter(c));
   await page.getByLabel("Поиск товара").fill("Рубашка льняная");
+  await page
+    .getByRole("button", {
+      name: "Массовая закупка: Рубашка льняная",
+      exact: true,
+    })
+    .click();
   await page.getByLabel("Количество комплектов: Рубашка льняная").fill("3");
   const preview = await page
-    .locator('[data-good="shirt-linen"] .purchase-preview')
+    .getByRole("dialog")
+    .locator(".purchase-preview")
     .innerText();
   await page
-    .getByRole("button", { name: "Купить Рубашка льняная", exact: true })
+    .getByRole("button", { name: "Купить комплекты", exact: true })
     .click();
   let current = await saved(page);
   expect(
@@ -230,9 +241,12 @@ test("начальная закупка: одежда, запас, пустая 
     (await saved(page)).items.find((x) => x.catalogId === "waterskin")!.full,
   ).toBe(false);
   await page.getByLabel("Поиск товара").fill("Пони");
+  await page
+    .getByRole("button", { name: "Массовая закупка: Пони / мул", exact: true })
+    .click();
   await page.getByLabel("Количество комплектов: Пони / мул").fill("2");
   await page
-    .getByRole("button", { name: "Купить Пони / мул", exact: true })
+    .getByRole("button", { name: "Купить комплекты", exact: true })
     .click();
   current = await saved(page);
   expect(current.companions).toHaveLength(2);
@@ -260,6 +274,7 @@ test("оружие: обученный лук предлагается осно�
   c.identity.name = "Лучник";
   c.generation.manual = true;
   c.money.gold = 10;
+  c.generation.capitalRoll = [6, 6];
   c.creationStage = "equipment";
   c.step = 3;
   trained(c, "weapon:compositebow");
@@ -362,7 +377,7 @@ test("имущество: обе темы, мобильные размеры, б
   await page.goto("./");
   await importText(page, await readFile(fixture, "utf8"));
   await openInventory(page);
-  await mkdir("docs/inventory-screenshots", { recursive: true });
+  await mkdir(info.outputPath("inventory"), { recursive: true });
   const widths =
     info.project.name === "desktop" ? [1440, 1024, 768] : [390, 320];
   for (const width of widths)
@@ -381,17 +396,17 @@ test("имущество: обе темы, мобильные размеры, б
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       ).toBe(true);
-      const path = `docs/inventory-screenshots/after-${width}-${theme}.png`;
+      const path = info.outputPath(`inventory/after-${width}-${theme}.png`);
       await page.screenshot({ path, fullPage: true });
       if (width === 1440 || width === 390) {
         await page.locator(".carrier-card").screenshot({
-          path: `docs/inventory-screenshots/animal-${width}-${theme}.png`,
+          path: info.outputPath(`inventory/animal-${width}-${theme}.png`),
         });
         await page
           .locator(".inventory-group")
           .first()
           .screenshot({
-            path: `docs/inventory-screenshots/worn-${width}-${theme}.png`,
+            path: info.outputPath(`inventory/worn-${width}-${theme}.png`),
           });
       }
       await info.attach(`Имущество ${width} ${theme}`, {
@@ -437,7 +452,7 @@ test("болты: комплект 30, быстрый расход до нуля
   expect(containerCount(await saved(page), box.id)).toBe(30);
   await page
     .locator('[data-catalog="boltcase"] .container-contents')
-    .getByRole("button", { name: "Израсходовать: Болты", exact: true })
+    .getByRole("button", { name: "Израсходовать: Болты, 30 шт.", exact: true })
     .first()
     .click();
   expect(containerCount(await saved(page), box.id)).toBe(29);
@@ -494,6 +509,7 @@ test("разделённые покупки: общий запас, частич
   await page.reload();
   expect((await saved(page)).mode).toBe("creation");
   await page.getByLabel("Поиск товара").fill("Стрелы");
+  await page.locator(".purchase-history > summary").click();
   await page
     .getByRole("button", {
       name: "Отменить покупку: Стрелы, 20 шт.",

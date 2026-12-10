@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { catalogs } from "../data";
 import { newId, recordRuling, type Character } from "../model/character";
 import {
   canRaiseWounds,
@@ -27,6 +26,7 @@ import {
 } from "../engine/equipment";
 import { attackProfile } from "../engine/combat";
 import { educationResult } from "../engine/education";
+import { weaponName } from "../presentation/education";
 import {
   arts,
   exertion,
@@ -714,8 +714,7 @@ export function Combat({ c, change }: ScreenProps) {
           <div className="language-tags">
             {Object.entries(education.weaponModifiers).map(([key, v]) => (
               <span key={key}>
-                {catalogs.courses.find((x) => x.weapon === key)?.name ?? key}{" "}
-                <b>{plus(v)}</b>
+                {weaponName(key)} <b>{plus(v)}</b>
               </span>
             ))}
           </div>

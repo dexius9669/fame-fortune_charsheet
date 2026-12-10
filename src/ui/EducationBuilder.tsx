@@ -10,7 +10,9 @@ import {
   educationOffer,
   includedTraining,
   needsTopic,
+  weaponName,
 } from "../presentation/education";
+import { CourseDetails, LearnedEducation } from "./EducationDetails";
 import { Education as EducationEditor } from "./Education";
 import { Magic } from "./Magic";
 import { InitialMagic } from "./InitialMagic";
@@ -19,7 +21,6 @@ import {
   Errors,
   Field,
   Modal,
-  Rule,
   Section,
   Select,
   type ScreenProps,
@@ -219,16 +220,7 @@ export function Education(props: ScreenProps) {
                           ? "Нужно уточнение"
                           : o.reason}
                       </small>
-                      <details className="course-more">
-                        <summary>Подробнее</summary>
-                        <p>{course.requirements}</p>
-                        <p>{o.plan.reason}</p>
-                        <Rule
-                          title="Первоисточник: полный текст правила"
-                          body={course.body}
-                          line={course.line}
-                        />
-                      </details>
+                      <CourseDetails course={course} />
                     </div>
                     <div className="course-cost">
                       {o.plan.days < o.plan.fullDays && !o.plan.duplicate && (
@@ -276,16 +268,18 @@ export function Education(props: ScreenProps) {
           <aside
             id="selected-education"
             className="education-selection"
-            aria-label="Выбранное образование"
+            aria-label={
+              creation ? "Начальное образование" : "Освоенное образование"
+            }
           >
             <details className="mobile-selection-disclosure" open={!compact}>
               <summary>
-                Выбранное образование · {education.entries.length}
+                {creation ? "Начальное образование" : "Освоенное образование"} ·{" "}
+                {creation
+                  ? education.entries.length
+                  : education.entries.filter((x) => x.complete).length}
               </summary>
               <div className="budget-sticky">
-                <h3>
-                  {creation ? "Начальное образование" : "Ваша подготовка"}
-                </h3>
                 {creation && (
                   <>
                     <div className="budget-values">
@@ -306,57 +300,15 @@ export function Education(props: ScreenProps) {
                     />
                   </>
                 )}
-                <details className="selected-courses" open>
-                  <summary>
-                    Выбрано программ: {education.entries.length}
-                  </summary>
+                <div className="selected-courses">
                   {!education.entries.length && (
                     <p className="hint">
                       Добавляйте обучение из каталога. Включённые умения учтутся
                       автоматически.
                     </p>
                   )}
-                  {education.entries.map(
-                    ({ entry, course, complete, spent, plan, errors }) => (
-                      <div key={entry.id} className="selected-course">
-                        <div>
-                          <b>{course.name}</b>
-                          {entry.topic && <small>{entry.topic}</small>}
-                          <small>
-                            {complete ? "Освоено" : "Не завершено"} ·{" "}
-                            {fmtDays(creation ? spent : entry.assignedDays)}
-                          </small>
-                          {plan.reason !== "Полный курс" && (
-                            <small>{plan.reason}</small>
-                          )}
-                          {errors
-                            .filter((x) => !x.startsWith("Подтвердите наличие"))
-                            .map((e) => (
-                              <small className="danger" key={e}>
-                                {e}
-                              </small>
-                            ))}
-                        </div>
-                        <button
-                          aria-label={`Удалить курс ${course.name}`}
-                          onClick={() => {
-                            change((d) => {
-                              d.education = d.education.filter(
-                                (x) => x.id !== entry.id,
-                              );
-                              if (creation) approve(d, false);
-                            });
-                            notice(
-                              "Программа удалена. Сроки зависимых курсов и бюджет пересчитаны; проверьте оставшееся время.",
-                            );
-                          }}
-                        >
-                          ×
-                        </button>
-                      </div>
-                    ),
-                  )}
-                </details>
+                  <LearnedEducation {...props} heading={false} />
+                </div>
                 {creation && (
                   <>
                     <p className="micro">
@@ -382,10 +334,7 @@ export function Education(props: ScreenProps) {
                 <p>
                   Оружие:{" "}
                   {Object.entries(education.weaponModifiers)
-                    .map(
-                      ([id, n]) =>
-                        `${catalogs.courses.find((x) => x.weapon === id)?.name ?? id}: ${plus(n)}`,
-                    )
+                    .map(([id, n]) => `${weaponName(id)}: ${plus(n)}`)
                     .join("; ") || "без подготовки −1"}
                   .
                 </p>
@@ -446,9 +395,9 @@ export function Education(props: ScreenProps) {
               value={topic}
               onChange={setTopic}
               options={[
-                { value: "shortbow", label: "Короткий лук" },
-                { value: "longbow", label: "Длинный лук" },
-                { value: "compositebow", label: "Составной лук" },
+                { value: "shortbow", label: "Лук, короткий" },
+                { value: "longbow", label: "Лук, длинный" },
+                { value: "compositebow", label: "Лук, составной" },
               ]}
             />
           ) : (

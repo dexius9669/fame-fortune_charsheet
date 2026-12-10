@@ -16,6 +16,8 @@ import {
   resolveCourse,
 } from "../engine/education";
 import { scores } from "../engine/equipment";
+import { studyTopic } from "../presentation/education";
+import { gearById } from "../data";
 import { syncArts } from "../engine/magic";
 import {
   Check,
@@ -144,12 +146,14 @@ export function Education({ c, change, notice }: ScreenProps) {
             line={course.line}
           />
         </div>
-        <Field
-          label="Язык, область, вид лука или специализация"
-          value={topic}
-          onChange={setTopic}
-          placeholder="Уточните значимую для курса область"
-        />
+        {courseId !== "soldier-bow" && (
+          <Field
+            label="Язык, область, вид лука или специализация"
+            value={topic}
+            onChange={setTopic}
+            placeholder="Уточните значимую для курса область"
+          />
+        )}
         {courseId === "engineer" && (
           <Select
             label="Инженерная область"
@@ -167,9 +171,9 @@ export function Education({ c, change, notice }: ScreenProps) {
             value={topic}
             onChange={setTopic}
             options={[
-              { value: "shortbow", label: "Короткий лук" },
-              { value: "longbow", label: "Длинный лук" },
-              { value: "compositebow", label: "Составной лук" },
+              { value: "shortbow", label: "Лук, короткий" },
+              { value: "longbow", label: "Лук, длинный" },
+              { value: "compositebow", label: "Лук, составной" },
             ]}
           />
         )}
@@ -232,7 +236,9 @@ export function Education({ c, change, notice }: ScreenProps) {
                       aria-expanded={expanded === entry.id}
                     >
                       {course.name}
-                      {entry.topic && <small> · {entry.topic}</small>}
+                      {studyTopic(entry) && (
+                        <small> · {studyTopic(entry)}</small>
+                      )}
                     </button>
                     <span>
                       {errors.length
@@ -272,17 +278,39 @@ export function Education({ c, change, notice }: ScreenProps) {
                     <div className="row-detail">
                       <p className="hint">{plan.reason}</p>
                       <div className="fields two">
-                        <Field
-                          label="Уточнение курса"
-                          value={entry.topic}
-                          onChange={(s) =>
-                            change((d) => {
-                              d.education.find(
-                                (x) => x.id === entry.id,
-                              )!.topic = s;
-                            })
-                          }
-                        />
+                        {entry.courseId === "soldier-bow" ? (
+                          <Select
+                            label="Вид лука освоенной программы"
+                            value={entry.topic}
+                            options={[
+                              "shortbow",
+                              "longbow",
+                              "compositebow",
+                            ].map((id) => ({
+                              value: id,
+                              label: gearById[id].name,
+                            }))}
+                            onChange={(s) =>
+                              change((d) => {
+                                d.education.find(
+                                  (x) => x.id === entry.id,
+                                )!.topic = s;
+                              })
+                            }
+                          />
+                        ) : (
+                          <Field
+                            label="Уточнение курса"
+                            value={entry.topic}
+                            onChange={(s) =>
+                              change((d) => {
+                                d.education.find(
+                                  (x) => x.id === entry.id,
+                                )!.topic = s;
+                              })
+                            }
+                          />
+                        )}
                         <Field
                           label="Наставник"
                           value={entry.mentor}

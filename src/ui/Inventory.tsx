@@ -1,3 +1,4 @@
+import { ReceiveStockButton } from "./StockControls";
 import { useState } from "react";
 import { Shop } from "./Shop";
 import { catalogs, categoryNames, type Gear } from "../data";
@@ -31,7 +32,6 @@ import {
   owned,
   partyMovement,
   purchaseKey,
-  recoverAmmunition,
   removeCarrier,
   returnPurchase,
   sellItem,
@@ -173,7 +173,12 @@ export function Inventory(props: ScreenProps) {
     [customCategory, setCustomCategory] = useState("gear"),
     [load, setLoad] = useState(1),
     [body, setBody] = useState("");
-  const rows = owned(c).filter((x) => !isCarrierItem(x)),
+  const rows = c.items.filter(
+      (x) =>
+        !isCarrierItem(x) &&
+        ((x.status === "owned" && x.quantity > 0) ||
+          (x.status === "used" && x.quantity === 0 && !!ammunitionType(x))),
+    ),
     loads = carrierLoads(c),
     quantityEditable = c.mode !== "creation";
   const carriers = [
@@ -229,7 +234,8 @@ export function Inventory(props: ScreenProps) {
               status.push("Основное оружие");
             else if (def.category === "weapon" && item.location === "self")
               status.push("Запасное оружие");
-            if (equipped) status.push("Надето");
+            if (equipped && def.category === "shield")
+              status.push("Используется");
             if (water)
               status.push(
                 waterAmount(item)
@@ -285,14 +291,7 @@ export function Inventory(props: ScreenProps) {
               >
                 −
               </button>
-              <button
-                className="qty-button"
-                disabled={!isAccessible(c, item.location)}
-                aria-label={`Записать полученное: ${displayName}`}
-                onClick={() => change((d) => recoverAmmunition(d, ammo, 1))}
-              >
-                +
-              </button>
+              <ReceiveStockButton c={c} change={change} id={item.id} />
             </>
           )}
           {container && (
@@ -344,23 +343,11 @@ export function Inventory(props: ScreenProps) {
                 >
                   −
                 </button>
-                <button
-                  className="qty-button"
-                  disabled={!isAccessible(c, item.location)}
-                  aria-label={`Записать полученное: ${displayName}`}
-                  onClick={() =>
-                    change((d) => {
-                      const target = d.items.find((v) => v.id === item.id)!;
-                      target.quantity++;
-                      target.status = "owned";
-                    })
-                  }
-                >
-                  +
-                </button>
+                <ReceiveStockButton c={c} change={change} id={item.id} />
               </>
             )}
           <button
+            disabled={item.quantity <= 0}
             aria-label={`Переложить: ${item.name}`}
             onClick={() => startMove(item)}
           >
@@ -377,7 +364,13 @@ export function Inventory(props: ScreenProps) {
         </div>
         {container && (
           <div className="container-contents">
-            {renderStock(containerContents(c, item.id))}
+            {renderStock(
+              c.items.filter(
+                (x) =>
+                  x.containerId === item.id &&
+                  ["owned", "used"].includes(x.status),
+              ),
+            )}
             {!containerCount(c, item.id) && (
               <small>Пусто · боеприпасы приобретаются отдельно</small>
             )}
@@ -443,6 +436,18 @@ export function Inventory(props: ScreenProps) {
                         n * (container === "arrows" ? 20 : 30)
                     )
                       throw new Error("Сначала освободите ёмкость.");
+                    if (item.containerId) {
+                      const target = c.items.find(
+                        (v) => v.id === item.containerId,
+                      )!;
+                      if (
+                        containerCount(c, target.id) - item.quantity + n >
+                        containerCapacity(target)
+                      )
+                        throw new Error("В ёмкости недостаточно места.");
+                    }
+                    if (x.purchasePacks > 0 && n !== x.quantity)
+                      x.purchaseAltered = true;
                     x.quantity = n;
                     if (!n) {
                       x.status = "used";
@@ -711,23 +716,7 @@ export function Inventory(props: ScreenProps) {
                 >
                   −
                 </button>
-                <button
-                  className="qty-button"
-                  disabled={!isAccessible(c, first.location)}
-                  aria-label={`Записать полученное: ${inventoryName(first)}`}
-                  onClick={() =>
-                    change((d) => {
-                      if (groupAmmo) recoverAmmunition(d, groupAmmo, 1);
-                      else {
-                        const target = d.items.find((v) => v.id === first.id)!;
-                        target.quantity++;
-                        target.status = "owned";
-                      }
-                    })
-                  }
-                >
-                  +
-                </button>
+                <ReceiveStockButton c={c} change={change} id={first.id} />
               </>
             )}
           </div>
@@ -1143,7 +1132,7 @@ export function Inventory(props: ScreenProps) {
                   {(["gold", "silver", "bronze"] as const).map((metal) => (
                     <Num
                       key={metal}
-                      label={`Монеты носильщика: ${metal}`}
+                      label={`${{ gold: "Золотые", silver: "Серебряные", bronze: "Бронзовые" }[metal]} монеты носильщика`}
                       value={x.coins[metal]}
                       min={0}
                       onChange={(n) =>

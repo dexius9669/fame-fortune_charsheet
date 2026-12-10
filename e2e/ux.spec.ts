@@ -80,10 +80,10 @@ test("A и D: создание без ручных полей, припасы и
   await page
     .getByRole("button", { name: "Далее: Образование →", exact: true })
     .click();
-  await page.getByLabel("Поиск обучения").fill("обычное копьё");
+  await page.getByLabel("Поиск обучения").fill("Копьё");
   await page
     .getByRole("button", {
-      name: "Добавить: Владение: Обычное копьё",
+      name: "Добавить: Владение: Копьё",
       exact: true,
     })
     .click();
@@ -117,7 +117,7 @@ test("A и D: создание без ручных полей, припасы и
   await page.getByRole("button", { name: "Ранение +1", exact: true }).click();
   expect((await saved(page)).vitals.wounds).toBe(before.vitals.wounds + 1);
   await page
-    .getByRole("button", { name: "Израсходовать: Факелы", exact: true })
+    .getByRole("button", { name: "Израсходовать: Факелы, 6 шт.", exact: true })
     .click();
   expect(
     (await saved(page)).items.find(
@@ -193,13 +193,13 @@ test("B: возраст, раннее наследство, связанные �
   await page
     .getByRole("button", { name: "Добавить: Егерь", exact: true })
     .click();
-  await page.getByLabel("Поиск обучения").fill("обычное копьё");
+  await page.getByLabel("Поиск обучения").fill("Копьё");
   await expect(page.locator('[data-course="weapon:spear"]')).toContainText(
     "4 мес.",
   );
   await page
     .getByRole("button", {
-      name: "Частичная подготовка: Владение: Обычное копьё",
+      name: "Частичная подготовка: Владение: Копьё",
       exact: true,
     })
     .click();
@@ -310,29 +310,35 @@ test("магазин: количество в строке, наследство
   await page.goto("./");
   const c = person();
   c.money.silver = 40;
+  c.generation.capitalRoll = [2, 2];
   setCreationStage(c, "equipment");
   await importCharacter(page, c);
   await page.getByLabel("Поиск товара").fill("Кинжал");
   await page
+    .getByRole("button", { name: "Массовая закупка: Кинжал", exact: true })
+    .click();
+  await page
     .getByLabel("Количество комплектов: Кинжал", { exact: true })
     .fill("2");
   await page
-    .getByRole("button", { name: "Купить Кинжал", exact: true })
+    .getByRole("button", { name: "Купить комплекты", exact: true })
     .click();
   expect((await saved(page)).items[0].quantity).toBe(2);
+  await page.locator(".purchase-history > summary").click();
   await page
     .getByRole("button", { name: "Отменить покупку: Кинжал", exact: true })
     .click();
   expect((await saved(page)).money.silver).toBe(40);
   await page
+    .getByRole("button", { name: "Массовая закупка: Кинжал", exact: true })
+    .click();
+  await page
     .getByLabel("Количество комплектов: Кинжал", { exact: true })
     .fill("1000");
   await expect(
-    page.getByRole("button", { name: "Купить Кинжал", exact: true }),
+    page.getByRole("button", { name: "Купить комплекты", exact: true }),
   ).toBeDisabled();
-  await expect(page.locator('[data-good="dagger"]')).toContainText(
-    "Не хватает",
-  );
+  await expect(page.getByRole("dialog")).toContainText("Не хватает");
 });
 
 test("журнал: компактная запись, категории и общие заметки", async ({
@@ -472,7 +478,7 @@ test("обе темы и восемь размеров: фактические �
     ["shop", c, "equipment"],
     ["sheet", play, "review"],
   ] as const;
-  const evidence = "docs/ux-screenshots/after";
+  const evidence = test.info().outputPath("ux");
   await mkdir(evidence, { recursive: true });
   for (const theme of ["dark", "light"])
     for (const width of [320, 360, 390, 430, 768, 1024, 1440, 1920]) {

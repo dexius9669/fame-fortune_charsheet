@@ -23,7 +23,7 @@ const summaries: Record<string, string> = {
   engineer: "Строительство, арифметика, грамотность",
   sorcery:
     "Колдовство, грамотность, арифметика, магический язык и три Общие формулы",
-  "soldier-spear": "Копьё, кинжал и подготовка щитоносца",
+  "soldier-spear": "Копьё, кинжал и Владение Щитом",
   "soldier-crossbow": "Арбалет и кинжал",
   "soldier-bow": "Выбранный лук и кинжал",
   literacy: "Чтение и письмо на известном языке",
@@ -125,20 +125,44 @@ export function educationOffer(
 }
 export function includedTraining(c: Character) {
   const known = educationResult(c).known;
-  return [...known].map((id) => {
-    const direct = catalogs.courses.find((x) => x.id === id);
-    if (direct) return direct.name;
-    if (id.startsWith("language:")) return "Язык: " + id.slice(9);
-    if (id.startsWith("literacy:")) return "Грамотность: " + id.slice(9);
-    return (
-      (
-        {
-          forest: "Лесная подготовка",
-          "magic-signs": "Магические знаки",
-          singing: "Пение",
-          music: "Музыка",
-        } as Record<string, string>
-      )[id] ?? id
-    );
-  });
+  return [...known].map(trainingName);
+}
+export function weaponName(id: string) {
+  if (id === "unarmed") return catalogs.courses.find((x) => x.id === id)!.name;
+  return (
+    catalogs.gear.find((g) => g.id === id && g.category === "weapon")?.name ||
+    catalogs.gear
+      .filter((g) => g.training === id)
+      .map((g) => g.name)
+      .join(" / ") ||
+    catalogs.courses.find((x) => x.weapon === id)?.name ||
+    "Оружейная подготовка"
+  );
+}
+export function studyTopic(entry: Character["education"][number]) {
+  if (entry.courseId === "soldier-bow")
+    return weaponName(entry.topic || "shortbow");
+  if (entry.courseId === "engineer")
+    return entry.topic ? entry.topic + " специализация" : "";
+  return needsTopic(entry.courseId) || entry.custom ? entry.topic : "";
+}
+export function trainingName(id: string): string {
+  if (id.startsWith("weapon:")) return weaponName(id.slice(7));
+  const direct = catalogs.courses.find((x) => x.id === id);
+  if (direct) return direct.name;
+  if (id.startsWith("language:")) return "Язык: " + id.slice(9);
+  if (id.startsWith("literacy:")) return "Грамотность: " + id.slice(9);
+  return (
+    (
+      {
+        forest: "Лесная подготовка",
+        "magic-signs": "Магические знаки",
+        singing: "Пение",
+        music: "Музыка",
+      } as Record<string, string>
+    )[id] ??
+    (id.startsWith("engineer:")
+      ? "Инженер: " + id.slice(9)
+      : "Подготовка по программе")
+  );
 }

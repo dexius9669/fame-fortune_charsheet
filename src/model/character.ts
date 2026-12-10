@@ -158,6 +158,7 @@ export const itemSchema = z
     purchasePacks: nonnegative,
     carrierIds: z.array(string).optional(),
     purchaseId: string.optional(),
+    purchaseAltered: z.boolean().optional(),
     containerId: string.optional(),
     waterLevel: z.number().min(0).max(1).optional(),
     feedFor: string.optional(),

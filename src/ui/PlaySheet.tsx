@@ -2,7 +2,6 @@ import { useState } from "react";
 import { traits, traitNames } from "../model/character";
 import { fatigueState, modifiers, plus, weakened } from "../engine/core";
 import { attackProfile } from "../engine/combat";
-import { educationResult } from "../engine/education";
 import {
   addWounds,
   ammunitionType,
@@ -17,7 +16,6 @@ import {
   inventoryName,
   itemDefinition,
   owned,
-  recoverAmmunition,
   scores,
   setWater,
   spendAmmunition,
@@ -30,6 +28,8 @@ import { Combat, Derived, Health } from "./Sheet";
 import { Errors, Modal, Section, type ScreenProps } from "./shared";
 import { LogisticsSummary } from "./Inventory";
 import { characterWarnings } from "../engine/character";
+import { AmmunitionReceipt, ReceiveStockButton } from "./StockControls";
+import { LearnedEducation } from "./EducationDetails";
 import { itemText } from "./text";
 
 const supplies = new Set([
@@ -86,9 +86,9 @@ export function Overview(
 ) {
   const { c, change, openMagic, openInventory } = props;
   const [editor, setEditor] = useState(""),
-    [expandedWeapon, setExpandedWeapon] = useState("");
-  const values = scores(c),
-    education = educationResult(c);
+    [expandedWeapon, setExpandedWeapon] = useState(""),
+    [receivedAmmo, setReceivedAmmo] = useState("");
+  const values = scores(c);
   const weapons = owned(c).filter(
     (x) => itemDefinition(x).category === "weapon" && x.location === "self",
   );
@@ -96,7 +96,7 @@ export function Overview(
     (x) =>
       x.location === "self" &&
       ["owned", "used"].includes(x.status) &&
-      supplies.has(itemDefinition(x).id),
+      (supplies.has(itemDefinition(x).id) || !!ammunitionType(x)),
   );
   const containers = owned(c).filter(
     (x) => x.location === "self" && containerType(x),
@@ -308,9 +308,7 @@ export function Overview(
                         <button
                           className="qty-button"
                           aria-label={`Записать полученное: ${ammoLabels[ammoKind].many} для ${x.name}`}
-                          onClick={() =>
-                            change((d) => recoverAmmunition(d, ammoKind, 1))
-                          }
+                          onClick={() => setReceivedAmmo(ammoKind)}
                         >
                           +
                         </button>
@@ -369,7 +367,7 @@ export function Overview(
             <strong>
               {mainProtection.right
                 ? `БЗ ${plus(mainProtection.modifier)}`
-                : "Нет"}
+                : "Нет БЗ"}
             </strong>
             <span className="defense-caption">
               {mainProtection.right
@@ -388,7 +386,7 @@ export function Overview(
               {protections.map((x) => (
                 <tr key={x.id}>
                   <td>{x.label}</td>
-                  <td>{x.right ? plus(x.modifier) : "—"}</td>
+                  <td>{x.right ? plus(x.modifier) : "Нет БЗ"}</td>
                 </tr>
               ))}
             </tbody>
@@ -491,25 +489,16 @@ export function Overview(
                       −
                     </button>
                     <b className="item-qty">{x.quantity}</b>
-                    <button
-                      aria-label={
-                        water
-                          ? "Наполнить бурдюк"
-                          : `Записать полученное: ${x.name}`
-                      }
-                      onClick={() =>
-                        change((d) => {
-                          const item = d.items.find((v) => v.id === x.id)!;
-                          if (water) setWater(d, item.id, 1);
-                          else {
-                            item.quantity++;
-                            item.status = "owned";
-                          }
-                        })
-                      }
-                    >
-                      +
-                    </button>
+                    {water ? (
+                      <button
+                        aria-label="Наполнить бурдюк"
+                        onClick={() => change((d) => setWater(d, x.id, 1))}
+                      >
+                        +
+                      </button>
+                    ) : (
+                      <ReceiveStockButton c={c} change={change} id={x.id} />
+                    )}
                   </span>
                   <button className="text-button" onClick={openInventory}>
                     Переложить
@@ -532,17 +521,20 @@ export function Overview(
         </p>
       </Section>
 
+      {receivedAmmo && (
+        <AmmunitionReceipt
+          {...props}
+          kind={receivedAmmo}
+          close={() => setReceivedAmmo("")}
+        />
+      )}
       <LogisticsSummary c={c} />
       <Errors errors={characterWarnings(c)} title="Условия снаряжения" />
 
       <details className="section details">
         <summary>Знания, биография и заметки</summary>
         <p>{c.identity.background || "Предыстория пока не записана."}</p>
-        <p>
-          {education.entries
-            .map((x) => x.course.name + (x.complete ? "" : " (не завершено)"))
-            .join(" · ") || "Курсы не выбраны"}
-        </p>
+        <LearnedEducation {...props} />
         <p>{c.identity.notes}</p>
         <div className="toolbar">
           <button onClick={() => setEditor("identity")}>
