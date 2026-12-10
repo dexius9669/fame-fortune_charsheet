@@ -1,0 +1,211 @@
+import { describe, it, expect } from "vitest";
+import {
+  educationResult,
+  makeStudy,
+  planCourse,
+  addStudyBreak,
+  completeStudy,
+  recalculateRemainingCourse,
+} from "../src/engine/education";
+import { person, trained, magician } from "./helpers";
+
+describe("Три примера начального образования из книги", () => {
+  it("Егерь: 46 месяцев 12 дней, остаток 1 месяц 18 дней", () => {
+    const c = person();
+    for (const id of ["ranger", "literacy", "arithmetic", "riding", "swim"])
+      trained(c, id);
+    const e = educationResult(c);
+    expect(e.spent).toBe(1392);
+    expect(e.remaining).toBe(48);
+  });
+  it("Ветеран: 78 месяцев из 96, остаток 18", () => {
+    const c = person();
+    c.age = 52;
+    c.generation.origin = "common";
+    for (const id of [
+      "soldier-spear",
+      "cavalry",
+      "wrestling",
+      "unarmed",
+      "arithmetic",
+    ])
+      trained(c, id);
+    const e = educationResult(c);
+    expect(e.spent).toBe(2340);
+    expect(e.remaining).toBe(540);
+  });
+  it("Альрик: 74 месяца 8 дней, остаток 9 месяцев 22 дня", () => {
+    const c = magician();
+    c.age = 25;
+    c.generation.origin = "wealthy";
+    trained(c, "language", "Эльфийский");
+    trained(c, "literacy", "Эльфийский");
+    trained(c, "lore", "История");
+    trained(c, "weapon:sword");
+    const e = educationResult(c);
+    expect(e.spent).toBe(2228);
+    expect(e.remaining).toBe(292);
+  });
+});
+describe("Программы, зачёт, родственное обучение", () => {
+  it("36-месячное ученичество несократимо", () => {
+    const c = person();
+    c.traits.base.mind = 12;
+    trained(c, "literacy");
+    trained(c, "arithmetic");
+    const entry = makeStudy(c, "sorcery");
+    entry.creditDays = 500;
+    entry.agreedDays = 30;
+    entry.reason = "Тест";
+    expect(planCourse(c, entry, educationResult(c).known).days).toBe(1080);
+  });
+  it("не взимает оплату за знания, включённые в профессию", () => {
+    const c = magician();
+    const arithmetic = makeStudy(c, "arithmetic");
+    expect(planCourse(c, arithmetic, educationResult(c).known).days).toBe(0);
+    expect(educationResult(c).weaponModifiers.handaxe).toBeUndefined();
+  });
+  it("не даёт дважды один и тот же оружейный бонус", () => {
+    const c = person();
+    trained(c, "ranger");
+    trained(c, "weapon:handaxe");
+    trained(c, "weapon:handaxe");
+    expect(educationResult(c).weaponModifiers.handaxe).toBe(1);
+    expect(educationResult(c).spent).toBe(1080);
+  });
+  it.each([
+    ["shortbow", 540, 270],
+    ["spear", 120, 60],
+    ["dagger", 90, 45],
+  ])("сокращённый полный курс Егеря: %s", (id, days, half) => {
+    const c = person();
+    trained(c, "ranger");
+    const e = makeStudy(c, "weapon:" + id);
+    e.requirementsConfirmed = true;
+    e.completed = false;
+    e.studiedDays = Number(half) - 1;
+    c.education.push(e);
+    expect(e.assignedDays).toBe(Number(days));
+    expect(educationResult(c).weaponModifiers[id]).toBe(-1);
+    e.studiedDays = Number(half);
+    expect(educationResult(c).weaponModifiers[id]).toBe(0);
+    e.completed = true;
+    expect(educationResult(c).weaponModifiers[id]).toBe(1);
+  });
+  it.each([
+    ["sword", "greatsword"],
+    ["battleaxe", "greataxe"],
+    ["spear", "pike"],
+  ])("пакет %s → %s: остаётся 6 месяцев", (base, next) => {
+    const c = person();
+    trained(c, "weapon:" + base);
+    expect(makeStudy(c, "weapon:" + next).assignedDays).toBe(180);
+  });
+  it("любой следующий вид лука стоит 6 месяцев и не заменяет прежний", () => {
+    const c = person();
+    trained(c, "weapon:shortbow");
+    expect(makeStudy(c, "weapon:longbow").assignedDays).toBe(180);
+    trained(c, "weapon:longbow");
+    expect(educationResult(c).weaponModifiers.shortbow).toBe(1);
+  });
+  it("не считает ремесленное владение инструментом боевой подготовкой", () => {
+    const c = person();
+    trained(c, "smith");
+    expect(educationResult(c).weaponModifiers.handaxe).toBeUndefined();
+    expect(makeStudy(c, "armorer").assignedDays).toBe(900);
+  });
+  it("засчитывает явно выделенные части профессий", () => {
+    const c = person();
+    trained(c, "weapon:handaxe");
+    expect(makeStudy(c, "ranger").assignedDays).toBe(720);
+    trained(c, "riding");
+    expect(makeStudy(c, "cavalry").assignedDays).toBe(678);
+  });
+  it("не получает оружие на половине всей незавершённой профессии", () => {
+    const c = person();
+    const e = makeStudy(c, "ranger");
+    e.completed = false;
+    e.studiedDays = 540;
+    e.requirementsConfirmed = true;
+    c.education.push(e);
+    expect(educationResult(c).weaponModifiers.handaxe).toBeUndefined();
+    e.weaponProgress.handaxe = 180;
+    expect(educationResult(c).weaponModifiers.handaxe).toBe(0);
+  });
+  it("различает зачтённую половину и сокращённый новый курс", () => {
+    const c = person();
+    const e = makeStudy(c, "weapon:shortbow");
+    e.completed = false;
+    e.creditDays = 540;
+    e.studiedDays = 0;
+    e.requirementsConfirmed = true;
+    c.education.push(e);
+    expect(educationResult(c).weaponModifiers.shortbow).toBe(0);
+  });
+  it("проверяет неизвестный устный язык перед грамотностью", () => {
+    const c = person();
+    trained(c, "literacy", "Драконий");
+    expect(educationResult(c).errors.join(" ")).toContain("устный язык");
+  });
+  it("пересчитывает оставшийся интеллектуальный курс, сохраняя долю", () => {
+    const c = person();
+    c.mode = "campaign";
+    const e = makeStudy(c, "language", "Эльфийский");
+    e.studiedDays = 90;
+    c.education.push(e);
+    recalculateRemainingCourse(c, e.id, 10, 7);
+    expect(e.assignedDays).toBe(135);
+    expect(e.studiedDays).toBe(67.5);
+  });
+});
+describe("Перерывы и завершение", () => {
+  it("14 дней допустимы, 15 теряют половину только один раз", () => {
+    const c = person();
+    c.mode = "campaign";
+    const e = makeStudy(c, "literacy", "Общий");
+    e.studiedDays = 100;
+    c.education.push(e);
+    addStudyBreak(c, e.id, 0, 14);
+    expect(e.studiedDays).toBe(100);
+    addStudyBreak(c, e.id, 30, 15);
+    expect(e.studiedDays).toBe(50);
+    expect(e.breaks.at(-1)?.loss).toBe(50);
+  });
+  it("превышение 60 дней за 365 суток вызывает потерю", () => {
+    const c = person();
+    c.mode = "campaign";
+    const e = makeStudy(c, "literacy");
+    e.studiedDays = 100;
+    c.education.push(e);
+    for (let i = 0; i < 5; i++) addStudyBreak(c, e.id, i * 20, 12);
+    expect(e.studiedDays).toBe(100);
+    addStudyBreak(c, e.id, 120, 1);
+    expect(e.studiedDays).toBe(50);
+  });
+  it("не теряет законченную подготовку", () => {
+    const c = person();
+    const e = trained(c, "literacy");
+    expect(() => addStudyBreak(c, e.id, 0, 15)).toThrow();
+  });
+  it("перерыв последнего года колдовства повторяет только этот год", () => {
+    const c = person();
+    c.mode = "campaign";
+    const e = makeStudy(c, "sorcery");
+    e.studiedDays = 900;
+    c.education.push(e);
+    addStudyBreak(c, e.id, 0, 1);
+    expect(e.studiedDays).toBe(720);
+  });
+  it("не завершает курс до времени или без условий", () => {
+    const c = person();
+    c.mode = "campaign";
+    const e = makeStudy(c, "literacy");
+    c.education.push(e);
+    expect(() => completeStudy(c, e.id)).toThrow();
+    e.studiedDays = e.assignedDays;
+    expect(() => completeStudy(c, e.id)).toThrow();
+    e.requirementsConfirmed = true;
+    completeStudy(c, e.id);
+    expect(e.completed).toBe(true);
+  });
+});

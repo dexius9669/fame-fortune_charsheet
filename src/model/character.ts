@@ -1,0 +1,560 @@
+import { z } from "zod";
+
+export const traits = [
+  "strength",
+  "dexterity",
+  "health",
+  "mind",
+  "insight",
+  "courage",
+  "appearance",
+] as const;
+export type Trait = (typeof traits)[number];
+export const traitNames: Record<Trait, string> = {
+  strength: "Сила",
+  dexterity: "Ловкость",
+  health: "Здоровье",
+  mind: "Ум",
+  insight: "Проницательность",
+  courage: "Храбрость",
+  appearance: "Внешность",
+};
+export const physicalTraits = ["strength", "dexterity", "health"] as const;
+export type Dice = [number, number];
+export type Origin = "poor" | "common" | "wealthy" | "noble";
+export const origins: Record<Origin, { name: string; months: number }> = {
+  poor: { name: "Бедное", months: 48 },
+  common: { name: "Простонародное", months: 60 },
+  wealthy: { name: "Состоятельное", months: 84 },
+  noble: { name: "Знатное", months: 108 },
+};
+const finite = z.number().finite();
+const nonnegative = finite.nonnegative();
+const integer = nonnegative.int().max(1000000000);
+const string = z.string().max(250000);
+const dictionary = z.object(
+  Object.fromEntries(traits.map((t) => [t, finite])) as Record<
+    Trait,
+    typeof finite
+  >,
+);
+const dice = z.tuple([
+  z.number().int().min(1).max(6),
+  z.number().int().min(1).max(6),
+]);
+const gearSchema = z
+  .object({
+    id: string,
+    name: string,
+    category: string,
+    priceBronze: integer.nullable(),
+    packSize: finite.positive(),
+    load: nonnegative.nullable(),
+    loadGroup: string,
+    line: integer,
+    body: string,
+    grade: nonnegative.optional(),
+    defense: finite.optional(),
+    training: string.optional(),
+    ranges: z.array(nonnegative).nullable().optional(),
+    twoHanded: z.boolean().optional(),
+    ranged: z.boolean().optional(),
+    piercing: z.boolean().optional(),
+    rate: string.optional(),
+    capacity: nonnegative.optional(),
+    speed: nonnegative.optional(),
+    feed: nonnegative.optional(),
+    water: nonnegative.optional(),
+    loadText: string.optional(),
+  })
+  .passthrough();
+const courseSchema = z
+  .object({
+    id: string,
+    name: string,
+    days: nonnegative,
+    intellectual: z.boolean(),
+    method: string,
+    requirements: string,
+    body: string,
+    line: integer,
+    category: string,
+    weapon: string.optional(),
+  })
+  .passthrough();
+const coinSchema = z
+  .object({ gold: integer, silver: integer, bronze: integer })
+  .passthrough();
+export type Coins = z.infer<typeof coinSchema>;
+export const magicPropertiesSchema = z
+  .object({
+    enchanted: z.boolean().default(false),
+    B: finite.default(0),
+    M: finite.default(0),
+    attack: finite.default(0),
+    defense: finite.default(0),
+    save: finite.default(0),
+    grantsDefense: z.boolean().default(false),
+    intelligence: integer.default(0),
+    gift: string.default(""),
+    giftPower: integer.default(0),
+    material: string.default(""),
+    affiliation: string.default(""),
+    ban: string.default(""),
+    will: finite.default(0),
+    owner: string.default(""),
+    purpose: string.default(""),
+    notes: string.default(""),
+    poolKind: z
+      .enum(["none", "fixed", "half", "fifth", "tenth", "lotus"])
+      .default("none"),
+    poolFixed: nonnegative.default(0),
+    poolUsed: nonnegative.default(0),
+    usesMax: integer.default(0),
+    usesLeft: integer.default(0),
+    absorbs: nonnegative.default(3),
+    formulaIds: z.array(string).default([]),
+    formulaModes: z.record(nonnegative).default({}),
+    activeMode: string.default(""),
+    remainingRounds: nonnegative.default(0),
+    effectId: string.default(""),
+    useKind: z
+      .enum([
+        "passive",
+        "support",
+        "potion",
+        "scroll",
+        "talisman",
+        "renewable",
+        "ward",
+      ])
+      .default("passive"),
+    lastUsedHour: nonnegative.nullable().default(null),
+    profilePending: z.boolean().default(false),
+  })
+  .passthrough();
+export type MagicProperties = z.infer<typeof magicPropertiesSchema>;
+export const itemSchema = z
+  .object({
+    id: string,
+    catalogId: string,
+    custom: gearSchema.optional(),
+    name: string,
+    quantity: nonnegative,
+    location: string,
+    equipped: z.boolean(),
+    primary: z.boolean(),
+    hands: z.enum(["one", "two"]).default("one"),
+    status: z.enum(["owned", "used", "lost", "given", "destroyed"]),
+    paidBronze: integer,
+    purchasePacks: nonnegative,
+    full: z.boolean(),
+    loadOverride: nonnegative.nullable(),
+    magic: magicPropertiesSchema,
+    notes: string,
+    sharedWith: z.array(string).default([]),
+  })
+  .passthrough();
+export type Item = z.infer<typeof itemSchema>;
+export const studySchema = z
+  .object({
+    id: string,
+    courseId: string,
+    custom: courseSchema.optional(),
+    topic: string,
+    initial: z.boolean(),
+    initialDays: nonnegative.nullable().default(null),
+    completed: z.boolean(),
+    assignedDays: nonnegative,
+    studiedDays: nonnegative,
+    creditDays: nonnegative,
+    agreedDays: nonnegative.nullable(),
+    reason: string,
+    requirementsConfirmed: z.boolean(),
+    mentor: string,
+    method: string,
+    notes: string,
+    tuitionBronze: integer,
+    weaponProgress: z.record(nonnegative),
+    breaks: z.array(
+      z.object({ start: nonnegative, days: nonnegative, loss: nonnegative }),
+    ),
+    extraLanguage: string.default(""),
+  })
+  .passthrough();
+export type Study = z.infer<typeof studySchema>;
+const recordSchema = z
+  .object({
+    id: string,
+    kind: string,
+    name: string,
+    description: string,
+    status: string,
+    obligations: string,
+    reward: string,
+    result: string,
+    at: string,
+  })
+  .passthrough();
+export type NoteRecord = z.infer<typeof recordSchema>;
+const companionSchema = z
+  .object({
+    id: string,
+    name: string,
+    kind: string,
+    capacity: nonnegative,
+    speed: nonnegative,
+    roundSpeed: nonnegative,
+    feed: nonnegative,
+    water: nonnegative,
+    rider: z.boolean(),
+    passengers: nonnegative,
+    coins: coinSchema,
+    notes: string,
+  })
+  .passthrough();
+export type Companion = z.infer<typeof companionSchema>;
+export const characterSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    rulesVersion: string,
+    id: string.min(1),
+    createdAt: string,
+    updatedAt: string,
+    revision: integer,
+    mode: z.enum(["creation", "campaign"]),
+    step: integer.max(5),
+    identity: z
+      .object({
+        name: string,
+        player: string,
+        people: string,
+        community: string,
+        originPlace: string,
+        description: string,
+        personality: string,
+        background: string,
+        weakness: string,
+        notes: string,
+        nativeLanguage: string,
+      })
+      .passthrough(),
+    generation: z
+      .object({
+        traitRolls: z.record(dice),
+        originRoll: dice.nullable(),
+        ageRoll: dice.nullable(),
+        capitalRoll: dice.nullable(),
+        baseAge: nonnegative,
+        doubled: z.boolean(),
+        origin: z.enum(["poor", "common", "wealthy", "noble"]),
+        manual: z.boolean(),
+        manualReason: string,
+        unavailableDays: nonnegative,
+        inheritance: z
+          .object({
+            checked: z.boolean(),
+            age: nonnegative,
+            rolls: z.array(z.object({ label: string, dice: z.array(integer) })),
+            received: z.boolean(),
+            category: integer.nullable(),
+            owner: string,
+            circumstances: string,
+            pending: string,
+            resolution: string,
+          })
+          .passthrough(),
+      })
+      .passthrough(),
+    age: nonnegative,
+    traits: z
+      .object({
+        base: dictionary,
+        permanent: dictionary,
+        temporary: dictionary,
+        ageLoss: dictionary,
+      })
+      .passthrough(),
+    vitals: z
+      .object({
+        initialWoundLimit: nonnegative.nullable(),
+        naturalRaised: z.boolean(),
+        woundAdjustment: finite,
+        wounds: nonnegative,
+        fatigue: z.enum(["rested", "tired", "exhausted"]),
+        fatigueReason: string,
+        foodLackHours: nonnegative,
+        waterLackHours: nonnegative,
+        foodRate: z.enum(["full", "half", "none"]),
+        waterRate: z.enum(["full", "half", "none"]),
+        foodDamageApplied: nonnegative,
+        waterDamageApplied: nonnegative,
+        foodFactor: z.number().min(1).max(2).default(1),
+        waterFactor: z.number().min(1).max(2).default(1),
+        lifeSaviorTriggered: z.boolean(),
+        dead: z.boolean(),
+        effortKind: z.enum(["heavy", "combat"]).default("heavy"),
+        effortElapsed: nonnegative.default(0),
+        conditions: z.array(
+          z
+            .object({
+              id: string,
+              name: string,
+              kind: string,
+              notes: string,
+              action: finite,
+              physical: finite,
+              ranged: finite,
+              defense: finite,
+              speed: nonnegative.max(1),
+              blocksMagic: z.boolean(),
+              active: z.boolean(),
+            })
+            .passthrough(),
+        ),
+      })
+      .passthrough(),
+    education: z.array(studySchema).max(5000),
+    languages: z
+      .array(
+        z.object({
+          name: string,
+          spoken: z.boolean(),
+          literate: z.boolean(),
+          reason: string,
+        }),
+      )
+      .max(5000),
+    money: coinSchema,
+    moneyLocation: string,
+    items: z.array(itemSchema).max(10000),
+    combat: z
+      .object({
+        closedHelmet: z.boolean(),
+        knockedDown: z.boolean(),
+        blind: z.boolean(),
+        paralyzed: z.boolean(),
+      })
+      .passthrough(),
+    magic: z
+      .object({
+        arts: z.array(
+          z.object({
+            id: z.enum(["sorcery", "fae"]),
+            initialLimit: nonnegative,
+            acquiredMind: finite,
+            at: string,
+          }),
+        ),
+        path: z.enum(["undecided", "independent", "light", "dark"]),
+        additional: z.enum(["", "light", "dark"]),
+        tradition: string,
+        access: z.enum(["ordinary", "raised", "druid"]),
+        faeLanguage: string,
+        mentor: string,
+        prerequisitesConfirmed: z.boolean(),
+        known: z.array(string),
+        strain: nonnegative,
+        increases: z.array(
+          z.object({
+            id: string,
+            amount: nonnegative,
+            effective: z.boolean(),
+            reason: string,
+            at: string,
+          }),
+        ),
+        adjustment: finite,
+        timeHours: nonnegative,
+        lastRestHour: nonnegative.nullable(),
+        preparation: z
+          .object({
+            formulaId: string,
+            baseCost: nonnegative,
+            actualCost: nonnegative,
+            ownCost: nonnegative,
+            rounds: nonnegative,
+            remaining: nonnegative,
+            target: string,
+            status: string,
+            itemId: string.optional(),
+            kind: z
+              .enum(["formula", "scroll", "talisman", "renewable"])
+              .default("formula"),
+          })
+          .nullable(),
+        effects: z.array(
+          z.object({
+            id: string,
+            name: string,
+            formulaId: string,
+            baseCost: nonnegative,
+            nextDueHour: nonnegative,
+            active: z.boolean(),
+            notes: string,
+          }),
+        ),
+        methods: z.array(recordSchema),
+        enchantments: z.array(
+          z.object({
+            id: string,
+            name: string,
+            kind: string,
+            cost: nonnegative,
+            completionDay: nonnegative,
+            active: z.boolean(),
+            notes: string,
+            pattern: string,
+          }),
+        ),
+      })
+      .passthrough(),
+    companions: z.array(companionSchema).max(5000),
+    records: z.array(recordSchema).max(10000),
+    rulings: z.array(
+      z.object({ id: string, field: string, reason: string, at: string }),
+    ),
+  })
+  .passthrough();
+export type Character = z.infer<typeof characterSchema>;
+
+export function newId(): string {
+  return crypto.randomUUID();
+}
+export function blankTraits(value = 0): Record<Trait, number> {
+  return Object.fromEntries(traits.map((t) => [t, value])) as Record<
+    Trait,
+    number
+  >;
+}
+export function magicProperties(): MagicProperties {
+  return magicPropertiesSchema.parse({});
+}
+export function createCharacter(manual = false): Character {
+  const at = new Date().toISOString();
+  return {
+    schemaVersion: 1,
+    rulesVersion: "3.3.15",
+    id: newId(),
+    createdAt: at,
+    updatedAt: at,
+    revision: 0,
+    mode: manual ? "campaign" : "creation",
+    step: 0,
+    identity: {
+      name: "",
+      player: "",
+      people: "Человек",
+      community: "",
+      originPlace: "",
+      description: "",
+      personality: "",
+      background: "",
+      weakness: "",
+      notes: "",
+      nativeLanguage: "Общий",
+    },
+    generation: {
+      traitRolls: {},
+      originRoll: null,
+      ageRoll: null,
+      capitalRoll: null,
+      baseAge: 20,
+      doubled: false,
+      origin: "poor",
+      manual,
+      manualReason: manual ? "Перенос существующего персонажа" : "",
+      unavailableDays: 0,
+      inheritance: {
+        checked: false,
+        age: 0,
+        rolls: [],
+        received: false,
+        category: null,
+        owner: "",
+        circumstances: "",
+        pending: "",
+        resolution: "",
+      },
+    },
+    age: 20,
+    traits: {
+      base: blankTraits(7),
+      permanent: blankTraits(),
+      temporary: blankTraits(),
+      ageLoss: blankTraits(),
+    },
+    vitals: {
+      initialWoundLimit: manual ? 3 : null,
+      naturalRaised: false,
+      woundAdjustment: 0,
+      wounds: 0,
+      fatigue: "rested",
+      fatigueReason: "",
+      foodLackHours: 0,
+      waterLackHours: 0,
+      foodRate: "full",
+      waterRate: "full",
+      foodDamageApplied: 0,
+      waterDamageApplied: 0,
+      foodFactor: 1,
+      waterFactor: 1,
+      lifeSaviorTriggered: false,
+      dead: false,
+      effortKind: "heavy",
+      effortElapsed: 0,
+      conditions: [],
+    },
+    education: [],
+    languages: [],
+    money: { gold: 0, silver: 0, bronze: 0 },
+    moneyLocation: "self",
+    items: [],
+    combat: {
+      closedHelmet: false,
+      knockedDown: false,
+      blind: false,
+      paralyzed: false,
+    },
+    magic: {
+      arts: [],
+      path: "undecided",
+      additional: "",
+      tradition: "general",
+      access: "ordinary",
+      faeLanguage: "",
+      mentor: "",
+      prerequisitesConfirmed: false,
+      known: [],
+      strain: 0,
+      increases: [],
+      adjustment: 0,
+      timeHours: 0,
+      lastRestHour: null,
+      preparation: null,
+      effects: [],
+      methods: [],
+      enchantments: [],
+    },
+    companions: [],
+    records: [],
+    rulings: [],
+  };
+}
+export function makeRecord(kind: string, name = ""): NoteRecord {
+  return {
+    id: newId(),
+    kind,
+    name,
+    description: "",
+    status: "В работе",
+    obligations: "",
+    reward: "",
+    result: "",
+    at: new Date().toISOString(),
+  };
+}
+export function recordRuling(c: Character, field: string, reason: string) {
+  if (!reason.trim()) throw new Error("Укажите причину решения Рефери.");
+  c.rulings.push({ id: newId(), field, reason, at: new Date().toISOString() });
+}
