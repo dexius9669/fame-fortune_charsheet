@@ -1,4 +1,5 @@
 import { gearById, type Gear } from "../data";
+import { educationResult } from "./education";
 import {
   magicProperties,
   newId,
@@ -77,11 +78,14 @@ export function buyItem(c: Character, catalogId: string, packs = 1) {
   }
   c.items.push(item);
   if (["animal", "transport"].includes(d.category)) {
+    item.carrierIds = [];
     item.location = "stashed";
     // Animals and vehicles are individual carriers, even if bought together.
-    for (let i = 0; i < packs; i++)
+    for (let i = 0; i < packs; i++) {
+      const carrierId = i === 0 ? item.id : newId();
+      item.carrierIds.push(carrierId);
       c.companions.push({
-        id: i === 0 ? item.id : newId(),
+        id: carrierId,
         name: d.name + (packs > 1 ? ` ${i + 1}` : ""),
         kind: d.category,
         capacity: d.capacity ?? 0,
@@ -96,6 +100,7 @@ export function buyItem(c: Character, catalogId: string, packs = 1) {
         coins: { gold: 0, silver: 0, bronze: 0 },
         notes: d.body,
       });
+    }
   }
 }
 export function returnPurchase(c: Character, id: string) {
@@ -103,11 +108,18 @@ export function returnPurchase(c: Character, id: string) {
   if (!item) return;
   if (c.mode !== "creation")
     throw new Error("В кампании укажите реальную цену продажи.");
-  if (c.items.some((x) => x.location === id))
+  const carrierIds = new Set([id, ...(item.carrierIds ?? [])]);
+  if (
+    c.items.some(
+      (x) =>
+        carrierIds.has(x.location) ||
+        x.sharedWith.some((carrier) => carrierIds.has(carrier)),
+    )
+  )
     throw new Error("Сначала переместите груз с этого носильщика.");
   creditMoney(c.money, item.paidBronze);
   c.items = c.items.filter((x) => x.id !== id);
-  c.companions = c.companions.filter((x) => x.id !== id);
+  c.companions = c.companions.filter((x) => !carrierIds.has(x.id));
 }
 export function changePurchasePacks(c: Character, id: string, packs: number) {
   const item = c.items.find((x) => x.id === id);
@@ -369,9 +381,12 @@ export function defense(c: Character, context: DefenseContext = "melee") {
     ...active.flatMap((x) => [
       x.magic.M,
       x.magic.gift === "Меч заклинаний" &&
-      c.magic.arts.some((a) => a.id === "sorcery")
+      (c.magic.arts.some((a) => a.id === "sorcery") ||
+        (c.mode === "creation" && educationResult(c).known.has("sorcery")))
         ? 0
-        : x.magic.save,
+        : x.magic.gift === "Меч заклинаний"
+          ? 1
+          : x.magic.save,
     ]),
   );
   if (context === "special-piercing") {
@@ -481,4 +496,24 @@ export function equipmentWarnings(c: Character) {
   if (sum(c.companions.map((x) => (x.rider ? 1 : 0))) > 1)
     warnings.push("Одновременно выбран более чем один скакун для персонажа.");
   return warnings;
+}
+
+export function consumeSupply(c: Character, id: string) {
+  const item = c.items.find((x) => x.id === id);
+  if (!item || item.quantity <= 0 || item.status !== "owned")
+    throw new Error("Запас израсходован.");
+  if (itemDefinition(item).id === "waterskin") {
+    if (!item.full) throw new Error("Бурдюк пуст.");
+    if (item.quantity > 1) {
+      item.quantity--;
+      const empty = makeItem("waterskin");
+      empty.quantity = 1;
+      empty.full = false;
+      empty.location = item.location;
+      c.items.push(empty);
+    } else item.full = false;
+  } else {
+    item.quantity--;
+    if (!item.quantity) item.status = "used";
+  }
 }

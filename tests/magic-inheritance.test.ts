@@ -317,13 +317,14 @@ describe("Наследство", () => {
       if (category <= 4) expect(c.items[0].magic.ban).toBeTruthy();
     },
   );
-  it("получает меч заклинаний на 12 только после ученичества", () => {
+  it("получает меч заклинаний на 12 до выбора образования (уточнение автора)", () => {
     const c = person();
     c.generation.doubled = true;
     c.age = 46;
     rollInheritance(c, randomDice(4, 4, 6, 6, 1, 1, 1, 1, 1));
-    expect(c.generation.inheritance.pending).toContain("меч заклинаний");
-    expect(c.items).toHaveLength(2);
+    expect(c.generation.inheritance.pending).toBe("");
+    expect(c.items).toHaveLength(3);
+    expect(c.items.at(-1)!.magic.gift).toBe("Меч заклинаний");
   });
   it("редкий Лотос требует дополнительной единицы, иначе Распятие", () => {
     expect(generateTrinket("amulet", randomDice(5, 5, 1)).name).toBe("Лотос");

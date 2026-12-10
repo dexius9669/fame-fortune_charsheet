@@ -4,6 +4,8 @@ import {
   traits,
   type Character,
   type Trait,
+  creationStages,
+  type CreationStage,
 } from "../model/character";
 import { ageLossRequired, ageRow, permanentScores, woundFormula } from "./core";
 import { educationResult, recalculateRemainingCourse } from "./education";
@@ -46,6 +48,12 @@ export function creationErrors(c: Character) {
   if (education.remaining < 0)
     errors.push("Превышен бюджет начального образования.");
   errors.push(...education.errors);
+  if (
+    c.education.length &&
+    !c.generation.educationApproved &&
+    !c.generation.manual
+  )
+    errors.push("Согласуйте начальное образование с Рефери.");
   if (!c.generation.manual && !c.generation.capitalRoll)
     errors.push("Определите начальный капитал.");
   if (c.generation.doubled && !c.generation.inheritance.checked)
@@ -105,20 +113,51 @@ export function changeTrait(c: Character, trait: Trait, newPermanent: number) {
   }
 }
 export const characterWarnings = (c: Character) => equipmentWarnings(c);
+export function setCreationStage(c: Character, stage: CreationStage) {
+  c.creationStage = stage;
+  c.step = creationStages.indexOf(stage);
+}
+export function creationStageErrors(c: Character, stage: CreationStage) {
+  const errors = creationErrors(c);
+  if (stage === "review") return errors;
+  if (stage === "traits")
+    return errors.filter((x) =>
+      /семь Черт|ручного ввода|Исходные Черты/.test(x),
+    );
+  if (stage === "origin") {
+    if (
+      !c.generation.manual &&
+      c.generation.originRoll &&
+      !c.generation.ageChoiceMade
+    )
+      errors.push("Выберите: сохранить возраст или удвоить его.");
+    return errors.filter((x) =>
+      /происхождение и возраст|[Вв]озраст|наследств|владельца наследства/.test(
+        x,
+      ),
+    );
+  }
+  if (stage === "equipment")
+    return errors.filter((x) => /капитал|Не определён предмет/.test(x));
+  const education = educationResult(c);
+  const result = errors.filter(
+    (x) =>
+      x.includes("бюджет") ||
+      x.includes("начальные Общие") ||
+      (education.errors.includes(x) && !x.includes("Подтвердите наличие")),
+  );
+  if (
+    c.education.length &&
+    !c.generation.educationApproved &&
+    !c.generation.manual
+  )
+    result.push(
+      "Согласуйте выбранное начальное образование с Рефери и отметьте общее подтверждение.",
+    );
+  return result;
+}
 export function creationStepStatus(c: Character) {
-  const edu = educationResult(c);
-  return [
-    !!c.identity.name.trim() &&
-      (Object.keys(c.generation.traitRolls).length === 7 ||
-        (c.generation.manual && !!c.generation.manualReason.trim())),
-    !!(c.generation.ageRoll || c.generation.manual) &&
-      physicalTraits.reduce((n, t) => n + c.traits.ageLoss[t], 0) ===
-        ageLossRequired(c),
-    edu.remaining >= 0 && edu.errors.length === 0,
-    !arts(c).some((x) => x.id === "sorcery") ||
-      c.magic.known.filter((x) => starterFormulas(c).some((s) => s.id === x))
-        .length === 3,
-    !!(c.generation.capitalRoll || c.generation.manual),
-    !c.generation.doubled || c.generation.inheritance.checked,
-  ];
+  return creationStages.map(
+    (stage) => creationStageErrors(c, stage).length === 0,
+  );
 }
