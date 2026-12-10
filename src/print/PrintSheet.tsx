@@ -8,9 +8,13 @@ import {
 import { formatMoney, modifiers, plus, woundLimit } from "../engine/core";
 import {
   carrierLoads,
+  containerType,
+  containerCount,
+  containerCapacity,
+  inventoryLoad,
+  itemDefinition,
   defense,
   healthStatus,
-  itemDefinition,
   movement,
   owned,
   scores,
@@ -175,6 +179,12 @@ export function PrintSheet({ c, compact }: { c: Character; compact: boolean }) {
         </thead>
         <tbody>
           {owned(c)
+            .filter(
+              (x) =>
+                !["animal", "transport", "service"].includes(
+                  itemDefinition(x).category,
+                ),
+            )
             .filter((x) => !compact || x.location === "self")
             .map((x) => (
               <tr key={x.id}>
@@ -191,20 +201,44 @@ export function PrintSheet({ c, compact }: { c: Character; compact: boolean }) {
                   {x.magic.enchanted
                     ? `Зачарован. Б ${x.magic.B}, М ${x.magic.M}. `
                     : ""}
+                  {x.primary
+                    ? "Основное оружие. "
+                    : x.equipped && x.location === "self"
+                      ? "Надето / используется. "
+                      : ""}
+                  {containerType(x)
+                    ? `Содержимое ${containerCount(c, x.id)}/${containerCapacity(x)}. `
+                    : ""}
+                  {x.containerId
+                    ? `В ёмкости: ${c.items.find((y) => y.id === x.containerId)?.name}. Нагрузка включена в ёмкость. `
+                    : `Нагрузка: ${inventoryLoad(c, x.location).details.find((y) => y.ids.includes(x.id))?.load ?? 0}. `}
                   {x.magic.gift} {x.notes}
                 </td>
               </tr>
             ))}
         </tbody>
       </table>
+      {(c.coinPiles ?? []).map((pile) => (
+        <p key={pile.id}>
+          Монеты ·{" "}
+          {pile.location === "self"
+            ? "При себе"
+            : pile.location === "stashed"
+              ? "Хранилище"
+              : c.companions.find((x) => x.id === pile.location)?.name}
+          : {pile.coins.gold} зол., {pile.coins.silver} сер.,{" "}
+          {pile.coins.bronze} бронз.
+        </p>
+      ))}
       {c.companions.length > 0 && (
         <>
           <h2>Спутники и транспорт</h2>
           {carrierLoads(c).map((x) => (
             <p key={x.id}>
               <b>{x.name}</b> · груз {x.load}/{x.capacity}; скорость{" "}
-              {x.actualSpeed} гекса/день; корм {x.feed}, вода {x.water}.{" "}
-              {x.notes}
+              {x.actualSpeed} гекса/день;{" "}
+              {x.present ? "сопровождает" : "вне отряда"}; корм {x.feed}, вода{" "}
+              {x.water}. {x.notes}
             </p>
           ))}
         </>

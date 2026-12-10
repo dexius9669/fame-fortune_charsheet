@@ -504,7 +504,9 @@ export function App() {
                     <>
                       <Inventory {...props} />
                       <details className="section details">
-                        <summary>Животные, спутники и транспорт</summary>
+                        <summary>
+                          Добавить спутника или другого носильщика
+                        </summary>
                         <Companions {...props} />
                       </details>
                     </>

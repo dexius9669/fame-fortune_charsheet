@@ -1,27 +1,49 @@
 import { useState } from "react";
 import { Shop } from "./Shop";
 import { catalogs, categoryNames, type Gear } from "../data";
-import { magicProperties, newId, type Item } from "../model/character";
+import { newId, type Item, type Character } from "../model/character";
+import { coinCount, formatMoney, moneyValue } from "../engine/core";
 import {
-  coinCount,
-  formatMoney,
-  moneyValue,
-  strengthNames,
-  strengthCategory,
-} from "../engine/core";
-import {
-  changePurchasePacks,
+  ammunitionType,
+  canEquip,
+  carrierLoads,
+  containerCapacity,
+  containerContents,
+  containerCount,
+  containerType,
+  consumeSupply,
+  coinWallets,
   equip,
+  fillContainer,
+  inventoryLoad,
+  inventoryGroups,
+  inventoryName,
+  isAccessible,
+  isCarrierItem,
   itemDefinition,
+  logistics,
+  logisticsWarnings,
+  makeItem,
   makePrimary,
+  mountCarrier,
+  moveCoins,
   movement,
   owned,
+  partyMovement,
+  purchaseKey,
+  recoverAmmunition,
+  removeCarrier,
   returnPurchase,
-  scores,
   sellItem,
+  setWater,
+  spendAmmunition,
+  transferItem,
+  transferStock,
+  waterAmount,
 } from "../engine/equipment";
 import {
   Check,
+  Errors,
   Field,
   Modal,
   Num,
@@ -31,36 +53,666 @@ import {
   type ScreenProps,
 } from "./shared";
 
-export function Inventory({ c, change, notice }: ScreenProps) {
+const burdenName = (rank: number, name: string) =>
+  rank ? name : "Не обременён";
+export function LoadSummary({ c }: { c: Character }) {
+  const personal = movement(c);
+  return (
+    <div className="inventory-load-summary" aria-label="Нагрузка носильщиков">
+      <strong>
+        При себе: {personal.load}/{personal.capacity} ·{" "}
+        {burdenName(personal.rank, personal.name)}
+      </strong>
+      {carrierLoads(c).map((x) => (
+        <span key={x.id}>
+          {x.name}: {x.load}/{x.capacity} ·{" "}
+          {burdenName(x.rank, x.encumbranceName)}
+          {x.present ? "" : " · вне отряда"}
+        </span>
+      ))}
+      <details>
+        <summary>Из чего складывается Нагрузка</summary>
+        {[{ id: "self", name: "При себе" }, ...c.companions].map((x) => (
+          <div key={x.id}>
+            <b>{x.name}</b>
+            <ul>
+              {inventoryLoad(c, x.id)
+                .details.filter((x) => x.load)
+                .map((row, i) => (
+                  <li key={i}>
+                    {row.name}: {row.load}
+                  </li>
+                ))}
+            </ul>
+            {c.companions.find((y) => y.id === x.id)?.rider && (
+              <p>
+                Всадник со снаряжением:{" "}
+                {carrierLoads(c).find((y) => y.id === x.id)?.riderLoad}
+              </p>
+            )}
+          </div>
+        ))}
+      </details>
+    </div>
+  );
+}
+export function LogisticsSummary({ c }: { c: Character }) {
+  const l = logistics(c),
+    pace = partyMovement(c);
+  return (
+    <details className="section logistics-summary">
+      <summary>
+        Припасы и путь · пища {l.consumers[0].foodDays} дн. · вода отряда{" "}
+        {l.waterDays} дн.
+      </summary>
+      <p>
+        Доступно: {l.food} дневных рационов · {l.water} бурдюков воды. Общая
+        потребность воды: {l.waterRate} в сутки.
+      </p>
+      <div className="logistics-consumers">
+        {l.consumers.map((x) => (
+          <div key={x.id}>
+            <b>{x.name}</b>
+            <span>
+              {x.id === "self"
+                ? `${x.foodRate} дневной рацион`
+                : `${x.foodRate} предметов корма`}{" "}
+              в сутки · запас на {x.foodDays} полных дн.
+            </span>
+            <span>Вода: {x.waterRate} бурдюков в сутки</span>
+          </div>
+        ))}
+      </div>
+      <p>
+        Вода общая: {l.waterDays} полных дней для всего отряда. Для одного
+        Персонажа: {Math.floor(l.water / c.vitals.waterFactor)} дн., если всю
+        воду выделить ему. Запас не считается одновременно выделенным каждому
+        потребителю.
+      </p>
+      <p>
+        Отряд: до {pace.day} гексов в день на открытой местности.{" "}
+        {pace.restrictions.join(" ")}
+      </p>
+      <p className="micro">
+        Припасы в лагере и у отсутствующих носильщиков недоступны. Корм не
+        заменяется человеческими рационами. Расход и игровое время отмечает
+        Игрок; выпас, источники и проходимость определяет Рефери.
+      </p>
+      <Errors errors={logisticsWarnings(c)} title="Подготовка к путешествию" />
+    </details>
+  );
+}
+export function Inventory(props: ScreenProps) {
+  const { c, change } = props;
   const [expanded, setExpanded] = useState(""),
     [custom, setCustom] = useState(false),
     [sale, setSale] = useState(""),
-    [salePrice, setSalePrice] = useState(0);
+    [salePrice, setSalePrice] = useState(0),
+    [moving, setMoving] = useState(""),
+    [movingIds, setMovingIds] = useState<string[]>([]),
+    [amount, setAmount] = useState(1),
+    [removing, setRemoving] = useState(""),
+    [cargoTarget, setCargoTarget] = useState("stashed"),
+    [lostCargo, setLostCargo] = useState(false),
+    [mount, setMount] = useState(""),
+    [recover, setRecover] = useState(""),
+    [recoverCount, setRecoverCount] = useState(1),
+    [coinSource, setCoinSource] = useState("self"),
+    [coinTarget, setCoinTarget] = useState(""),
+    [coinMetal, setCoinMetal] = useState<"gold" | "silver" | "bronze">(
+      "bronze",
+    ),
+    [coinQuantity, setCoinQuantity] = useState(1),
+    [feed, setFeed] = useState(""),
+    [feedQuantity, setFeedQuantity] = useState(1);
   const [name, setName] = useState(""),
     [customCategory, setCustomCategory] = useState("gear"),
     [load, setLoad] = useState(1),
     [body, setBody] = useState("");
-  const loadState = movement(c),
-    rows = owned(c),
-    carriers = [
-      { value: "self", label: "При себе" },
-      { value: "stashed", label: "Оставлено / хранится" },
-      ...c.companions.map((x) => ({ value: x.id, label: x.name })),
-    ];
+  const rows = owned(c).filter((x) => !isCarrierItem(x)),
+    loads = carrierLoads(c);
+  const carriers = [
+    { value: "self", label: "При себе" },
+    { value: "stashed", label: "Хранилище" },
+    ...c.companions.map((x) => ({
+      value: x.id,
+      label: x.name + (isAccessible(c, x.id) ? "" : " · вне отряда"),
+    })),
+  ];
   const edit = (id: string, fn: (x: Item) => void) =>
     change((d) => {
       const x = d.items.find((x) => x.id === id);
       if (x) fn(x);
     });
+  const startMove = (item: Item) => {
+    setMoving(item.id);
+    setMovingIds([item.id]);
+    setAmount(item.quantity);
+  };
+  const mark = (item: Item, status: Item["status"]) =>
+    change((d) => {
+      const x = d.items.find((v) => v.id === item.id)!;
+      for (const content of containerContents(d, x.id))
+        content.containerId = "";
+      x.status = status;
+      x.equipped = false;
+      x.primary = false;
+    });
+  const renderItem = (item: Item) => {
+    const def = itemDefinition(item),
+      ammo = ammunitionType(item),
+      container = containerType(item),
+      equipped = canEquip(item) && item.equipped && item.location === "self",
+      water = def.id === "waterskin",
+      details = inventoryLoad(c, item.location).details.find((x) =>
+        x.ids.includes(item.id),
+      ),
+      loadText = item.containerId
+        ? "Включено в ёмкость"
+        : `Нагрузка${(details?.ids.length ?? 0) > 1 && !container ? " группы" : ""} ${details?.load ?? 0}`;
+    return (
+      <article
+        className="inventory-row"
+        data-item={item.id}
+        data-catalog={def.id}
+        key={item.id}
+      >
+        <div className="inventory-item-main">
+          <div>
+            <strong>{inventoryName(item)}</strong>
+            {item.magic.enchanted && <span className="badge">Зачарован</span>}
+            <small>
+              {item.quantity} шт. ·{" "}
+              {carriers.find((x) => x.value === item.location)?.label}
+              {item.containerId ? " · в ёмкости" : ""} · {loadText}
+            </small>
+            <small>
+              {item.primary && item.location === "self"
+                ? "Основное оружие"
+                : def.category === "weapon"
+                  ? item.location === "self"
+                    ? "При себе · доступно"
+                    : "В багаже"
+                  : equipped
+                    ? ["backpack", "sack"].includes(def.id)
+                      ? "Используется"
+                      : "Надето"
+                    : "В имуществе"}
+              {water
+                ? ` · ${waterAmount(item) ? `${Math.round(waterAmount(item) * 100)}% воды` : "Пуст"}`
+                : ""}
+              {container
+                ? ` · ${containerCount(c, item.id)}/${containerCapacity(item)}`
+                : ""}
+            </small>
+          </div>
+          <button
+            className="icon-button"
+            aria-label={`Открыть предмет ${item.name}`}
+            aria-expanded={expanded === item.id}
+            onClick={() => setExpanded(expanded === item.id ? "" : item.id)}
+          >
+            ⋯
+          </button>
+        </div>
+        <div className="inventory-quick-actions">
+          {canEquip(item) &&
+            def.category !== "weapon" &&
+            item.location === "self" && (
+              <button
+                onClick={() => change((d) => equip(d, item.id, !equipped))}
+              >
+                {equipped
+                  ? "Снять"
+                  : ["backpack", "sack"].includes(def.id)
+                    ? "Использовать"
+                    : "Надеть"}
+              </button>
+            )}
+          {def.category === "weapon" && !ammo && item.location === "self" && (
+            <button
+              onClick={() =>
+                item.primary
+                  ? edit(item.id, (x) => {
+                      x.primary = false;
+                    })
+                  : change((d) => makePrimary(d, item.id))
+              }
+            >
+              {item.primary ? "Убрать из основных" : "Сделать основным"}
+            </button>
+          )}
+          {ammo && (
+            <button
+              disabled={!isAccessible(c, item.location)}
+              aria-label={`Потратить: ${item.name}`}
+              onClick={() => change((d) => consumeSupply(d, item.id))}
+            >
+              Потратить 1
+            </button>
+          )}
+          {container && (
+            <button
+              disabled={
+                containerCount(c, item.id) >= containerCapacity(item) ||
+                !owned(c).some(
+                  (x) =>
+                    ammunitionType(x) === container &&
+                    x.location === "self" &&
+                    !x.containerId,
+                )
+              }
+              onClick={() => change((d) => fillContainer(d, item.id))}
+            >
+              Пополнить {container === "arrows" ? "колчан" : "чехол"}
+            </button>
+          )}
+          {water && (
+            <>
+              <button
+                onClick={() =>
+                  change((d) => setWater(d, item.id, waterAmount(item) ? 0 : 1))
+                }
+              >
+                {waterAmount(item) ? "Опустошить" : "Наполнить"}
+              </button>
+              {waterAmount(item) > 0 && (
+                <button
+                  disabled={!isAccessible(c, item.location)}
+                  onClick={() => change((d) => consumeSupply(d, item.id))}
+                >
+                  Израсходовать воду
+                </button>
+              )}
+            </>
+          )}
+          {!ammo &&
+            !water &&
+            (["torches", "ration", "ration-tinned", "oil"].includes(def.id) ||
+              !!item.feedFor) && (
+              <button
+                disabled={!isAccessible(c, item.location)}
+                onClick={() => change((d) => consumeSupply(d, item.id))}
+              >
+                Потратить 1
+              </button>
+            )}
+          <button
+            aria-label={`Переложить: ${item.name}`}
+            onClick={() => startMove(item)}
+          >
+            Переложить
+          </button>
+        </div>
+        {container && (
+          <div className="container-contents">
+            {renderStock(containerContents(c, item.id))}
+            {!containerCount(c, item.id) && (
+              <small>Пусто · боеприпасы приобретаются отдельно</small>
+            )}
+            <details>
+              <summary>Пополнить из другого доступного запаса</summary>
+              {carriers
+                .filter((x) => isAccessible(c, x.value) && x.value !== "self")
+                .map((x) => {
+                  const count = owned(c)
+                    .filter(
+                      (v) =>
+                        v.location === x.value &&
+                        !v.containerId &&
+                        ammunitionType(v) === container,
+                    )
+                    .reduce((n, v) => n + v.quantity, 0);
+                  return (
+                    <button
+                      key={x.value}
+                      disabled={
+                        !count ||
+                        containerCount(c, item.id) >= containerCapacity(item)
+                      }
+                      onClick={() =>
+                        change((d) => fillContainer(d, item.id, x.value))
+                      }
+                    >
+                      {x.label}: {count}
+                    </button>
+                  );
+                })}
+              <p className="micro">
+                Перекладывание требует подходящих обстоятельств и времени по
+                решению Рефери.
+              </p>
+            </details>
+          </div>
+        )}
+        {expanded === item.id && (
+          <div className="row-detail">
+            <div className="fields two">
+              <Field
+                label="Название предмета"
+                value={item.name}
+                onChange={(s) =>
+                  edit(item.id, (x) => {
+                    x.name = s;
+                  })
+                }
+              />
+              <Num
+                label="Количество единиц"
+                value={item.quantity}
+                min={0}
+                onChange={(n) =>
+                  edit(item.id, (x) => {
+                    if (!Number.isSafeInteger(n) || n < 0)
+                      throw new Error("Укажите целое количество.");
+                    if (
+                      container &&
+                      containerCount(c, item.id) >
+                        n * (container === "arrows" ? 20 : 30)
+                    )
+                      throw new Error("Сначала освободите ёмкость.");
+                    x.quantity = n;
+                    if (!n) {
+                      x.status = "used";
+                      x.equipped = false;
+                      x.primary = false;
+                    }
+                  })
+                }
+              />
+              <Select
+                label="Местонахождение вещи"
+                value={item.location}
+                options={carriers}
+                onChange={(s) =>
+                  change((d) => transferItem(d, item.id, item.quantity, s))
+                }
+              />
+              {def.category === "weapon" && (
+                <Select
+                  label="Хват оружия"
+                  value={item.hands}
+                  options={
+                    def.twoHanded
+                      ? [{ value: "two", label: "Две руки" }]
+                      : def.id === "bastard"
+                        ? [
+                            { value: "one", label: "Одна рука" },
+                            { value: "two", label: "Две руки" },
+                          ]
+                        : [{ value: "one", label: "Одна рука" }]
+                  }
+                  onChange={(s) =>
+                    edit(item.id, (x) => {
+                      x.hands = s as "one" | "two";
+                    })
+                  }
+                />
+              )}
+              {water && (
+                <Num
+                  label="Наполненность одного бурдюка, %"
+                  value={Math.round(waterAmount(item) * 100)}
+                  min={0}
+                  max={100}
+                  onChange={(n) => change((d) => setWater(d, item.id, n / 100))}
+                />
+              )}
+            </div>
+            {canEquip(item) && (
+              <Check
+                label={
+                  def.category === "weapon"
+                    ? "Доступно для использования"
+                    : "Экипирован / используется"
+                }
+                value={equipped}
+                disabled={item.location !== "self"}
+                onChange={(v) => change((d) => equip(d, item.id, v))}
+              />
+            )}
+            {(c.mode === "campaign" || c.generation.manual) && (
+              <Check
+                label="Предмет зачарован"
+                value={item.magic.enchanted}
+                onChange={(v) =>
+                  edit(item.id, (x) => {
+                    x.magic.enchanted = v;
+                  })
+                }
+              />
+            )}
+            {item.magic.enchanted && (
+              <MagicItemEditor item={item} edit={(fn) => edit(item.id, fn)} />
+            )}
+            {item.magic.profilePending && (
+              <Select
+                label="Конкретный профиль унаследованного клинка"
+                value=""
+                options={[
+                  { value: "", label: "Определите с Рефери" },
+                  ...catalogs.gear
+                    .filter((x) =>
+                      ["shortsword", "bastard", "greatsword"].includes(x.id),
+                    )
+                    .map((x) => ({ value: x.id, label: x.name })),
+                ]}
+                onChange={(s) =>
+                  edit(item.id, (x) => {
+                    if (s) {
+                      x.catalogId = s;
+                      x.custom = undefined;
+                      x.magic.profilePending = false;
+                      x.hands = s === "greatsword" ? "two" : "one";
+                    }
+                  })
+                }
+              />
+            )}
+            <details>
+              <summary>Нагрузка и условия</summary>
+              <p>
+                {def.loadText ??
+                  `Нагрузка за комплект: ${def.load ?? "по перевозке"}`}
+              </p>
+              <Check
+                label="Нагрузка всей строки согласована с Рефери"
+                value={item.loadOverride !== null}
+                onChange={(v) =>
+                  edit(item.id, (x) => {
+                    x.loadOverride = v ? (def.load ?? 1) : null;
+                  })
+                }
+              />
+              {item.loadOverride !== null && (
+                <Num
+                  label="Нагрузка всей строки"
+                  value={item.loadOverride}
+                  min={0}
+                  step="any"
+                  onChange={(n) =>
+                    edit(item.id, (x) => {
+                      x.loadOverride = n;
+                    })
+                  }
+                />
+              )}
+              <p className="micro">
+                Совместная переноска: каждому доля с округлением вверх.
+                Возможность и руки определяет Рефери.
+              </p>
+              {!item.containerId &&
+                !container &&
+                carriers
+                  .filter(
+                    (x) => x.value !== item.location && x.value !== "stashed",
+                  )
+                  .map((x) => (
+                    <Check
+                      key={x.value}
+                      label={`Совместно несёт: ${x.label}`}
+                      value={item.sharedWith.includes(x.value)}
+                      onChange={(v) =>
+                        edit(item.id, (y) => {
+                          y.sharedWith = v
+                            ? [...y.sharedWith, x.value]
+                            : y.sharedWith.filter((z) => z !== x.value);
+                        })
+                      }
+                    />
+                  ))}
+            </details>
+            <Field
+              label="Заметки о предмете и решениях Рефери"
+              value={item.notes}
+              multiline
+              onChange={(s) =>
+                edit(item.id, (x) => {
+                  x.notes = s;
+                })
+              }
+            />
+            <Rule
+              title="Свойства предмета"
+              body={def.body || "Особые свойства в каталоге не указаны."}
+              line={def.line}
+            />
+            {item.paidBronze > 0 && (
+              <p className="micro">
+                Историческая оплата этой части: {formatMoney(item.paidBronze)}.
+                Расход не уменьшает её. Отмена начальной покупки удаляет все её
+                части.
+              </p>
+            )}
+            <div className="toolbar">
+              {c.mode === "creation" ? (
+                <button
+                  disabled={
+                    !c.items.some(
+                      (x) =>
+                        purchaseKey(x) === purchaseKey(item) &&
+                        x.paidBronze > 0,
+                    )
+                  }
+                  onClick={() => change((d) => returnPurchase(d, item.id))}
+                >
+                  Отменить исходную покупку
+                </button>
+              ) : (
+                <>
+                  <button
+                    onClick={() => {
+                      setSale(item.id);
+                      setSalePrice(0);
+                    }}
+                  >
+                    Продать / передать
+                  </button>
+                  <button onClick={() => mark(item, "lost")}>
+                    Отметить потерю
+                  </button>
+                  <button onClick={() => mark(item, "destroyed")}>
+                    Уничтожен
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+      </article>
+    );
+  };
+  const renderStock = (items: Item[]) =>
+    inventoryGroups(items).map((group) => {
+      if (group.length === 1) return renderItem(group[0]);
+      const first = group[0],
+        quantity = group.reduce((n, x) => n + x.quantity, 0),
+        ids = group.map((x) => x.id);
+      const details = inventoryLoad(c, first.location).details.find((x) =>
+        x.ids.includes(first.id),
+      );
+      return (
+        <article
+          className="inventory-row stock-group"
+          key={first.id}
+          data-stock={first.catalogId}
+        >
+          <div className="inventory-item-main">
+            <div>
+              <strong>{inventoryName(first)}</strong>
+              <small>
+                {quantity} шт. ·{" "}
+                {carriers.find((x) => x.value === first.location)?.label} ·
+                Нагрузка группы {details?.load ?? 0}
+              </small>
+            </div>
+          </div>
+          <div className="inventory-quick-actions">
+            <button
+              onClick={() => {
+                setMoving(first.id);
+                setMovingIds(ids);
+                setAmount(quantity);
+              }}
+            >
+              Переложить
+            </button>
+            {ammunitionType(first) && (
+              <button
+                disabled={!isAccessible(c, first.location)}
+                onClick={() => change((d) => consumeSupply(d, first.id))}
+              >
+                Потратить 1
+              </button>
+            )}
+          </div>
+          <details>
+            <summary>Части запаса и история · {group.length}</summary>
+            {group.map(renderItem)}
+          </details>
+        </article>
+      );
+    });
+  const groupFor = (item: Item) =>
+    item.location !== "self"
+      ? item.location
+      : ["weapon", "shield"].includes(itemDefinition(item).category)
+        ? "weapons"
+        : item.equipped && canEquip(item)
+          ? "worn"
+          : ammunitionType(item) ||
+              ["provisions"].includes(itemDefinition(item).category) ||
+              ["waterskin", "torches", "oil"].includes(itemDefinition(item).id)
+            ? "supplies"
+            : "self";
+  const groups = [
+    { id: "worn", name: "Надето" },
+    { id: "weapons", name: "Вооружение" },
+    { id: "self", name: "При себе" },
+    { id: "supplies", name: "Расходные материалы" },
+  ];
+  const movingItem = c.items.find((x) => x.id === moving),
+    movingQuantity = c.items
+      .filter((x) => movingIds.includes(x.id))
+      .reduce((n, x) => n + x.quantity, 0),
+    mountAnimal = loads.find((x) => x.id === mount);
+  const mountPreview = mountAnimal
+    ? (() => {
+        const d = structuredClone(c);
+        mountCarrier(d, mount, true);
+        return carrierLoads(d).find((x) => x.id === mount)!;
+      })()
+    : undefined;
   return (
     <>
-      <Shop {...{ c, change, notice }} />
+      <LoadSummary c={c} />
+      <Shop {...props} />
+      <LogisticsSummary c={c} />
       <details className="section details">
-        <summary>Кошелёк · монеты и местонахождение</summary>
-        <p>
-          {formatMoney(moneyValue(c.money))} · {coinCount(c.money)} физических
-          монет
-        </p>
+        <summary>
+          Кошелёк · {formatMoney(moneyValue(c.money))} · {coinCount(c.money)}{" "}
+          физических монет
+        </summary>
         <div className="fields three">
           {(
             [
@@ -93,393 +745,639 @@ export function Inventory({ c, change, notice }: ScreenProps) {
             })
           }
         />
-        <p className="hint">
-          1 золотая = 100 серебряных; 1 серебряная = 100 бронзовых. Нагрузка:
-          один предмет на 200 монет.
+        <details>
+          <summary>Переложить часть монет</summary>
+          <div className="fields two">
+            <Select
+              label="Откуда взять монеты"
+              value={coinSource}
+              options={carriers.filter(
+                (x) => coinWallets(c, x.value).length > 0,
+              )}
+              onChange={setCoinSource}
+            />
+            <Select
+              label="Кому передать монеты"
+              value={coinTarget}
+              options={[
+                { value: "", label: "Выберите носильщика" },
+                ...carriers.filter((x) => x.value !== coinSource),
+              ]}
+              onChange={setCoinTarget}
+            />
+            <Select
+              label="Металл монет"
+              value={coinMetal}
+              options={[
+                { value: "gold", label: "Золото" },
+                { value: "silver", label: "Серебро" },
+                { value: "bronze", label: "Бронза" },
+              ]}
+              onChange={(s) => setCoinMetal(s as typeof coinMetal)}
+            />
+            <Num
+              label="Количество передаваемых монет"
+              value={coinQuantity}
+              min={1}
+              onChange={setCoinQuantity}
+            />
+          </div>
+          <button
+            disabled={!coinTarget}
+            onClick={() =>
+              change((d) =>
+                moveCoins(d, coinSource, coinTarget, coinMetal, coinQuantity),
+              )
+            }
+          >
+            Переложить монеты
+          </button>
+        </details>
+        {carriers.map((place) => (
+          <p key={place.value}>
+            {place.label}:{" "}
+            {coinWallets(c, place.value).reduce((n, x) => n + coinCount(x), 0)}{" "}
+            монет ·{" "}
+            {formatMoney(
+              coinWallets(c, place.value).reduce(
+                (n, x) => n + moneyValue(x),
+                0,
+              ),
+            )}
+          </p>
+        ))}
+        <p className="micro">
+          200 полных или неполных монет = 1 Нагрузки. Монеты спутников
+          учитываются в их грузе.
         </p>
       </details>
       <Section
         title="Имущество"
         aside={<button onClick={() => setCustom(true)}>Свой предмет</button>}
       >
-        <div className="ledger">
-          <span>
-            При себе{" "}
-            <b>
-              {loadState.load} / {loadState.capacity}
-            </b>
-          </span>
-          <span>
-            <b>{loadState.name}</b>
-          </span>
-          <span>
-            Сила <b>{strengthNames[strengthCategory(scores(c).strength)]}</b>
-          </span>
-        </div>
         {!rows.length && (
           <p className="empty">
             Вещей пока нет. Приобретите их в магазине или внесите собственный
             предмет.
           </p>
         )}
-        {rows.map((item) => {
-          const def = itemDefinition(item);
-          return (
-            <article className="inventory-row" key={item.id}>
-              <div className="row-main">
+        {groups.map((g) => {
+          const items = rows.filter(
+            (x) => !x.containerId && groupFor(x) === g.id,
+          );
+          return items.length ? (
+            <section className="inventory-group" key={g.id}>
+              <h3>{g.name}</h3>
+              {renderStock(items)}
+            </section>
+          ) : null;
+        })}
+        <div className="toolbar">
+          <button
+            onClick={() => {
+              setRecover("arrows");
+              setRecoverCount(1);
+            }}
+          >
+            Подобрать боеприпасы
+          </button>
+          {["arrows", "bolts"].map((kind) => (
+            <button
+              key={kind}
+              disabled={
+                !rows.some(
+                  (x) => x.location === "self" && ammunitionType(x) === kind,
+                )
+              }
+              onClick={() => change((d) => spendAmmunition(d, kind))}
+            >
+              {kind === "arrows" ? "Выстрелить стрелой" : "Выстрелить болтом"}
+            </button>
+          ))}
+        </div>
+        <details>
+          <summary>Израсходованное, потерянное и переданное</summary>
+          {c.items
+            .filter((x) => x.status !== "owned" && !isCarrierItem(x))
+            .map((x) => (
+              <p key={x.id}>
+                {x.name}: {x.status} · осталось {x.quantity}{" "}
                 <button
-                  className="text-button"
-                  aria-expanded={expanded === item.id}
                   onClick={() =>
-                    setExpanded(expanded === item.id ? "" : item.id)
+                    edit(x.id, (v) => {
+                      v.status = "owned";
+                      if (v.quantity === 0) v.quantity = 1;
+                      v.containerId = "";
+                    })
                   }
                 >
-                  <strong>{item.name}</strong>
-                  {item.magic.enchanted && (
-                    <span className="badge">зачарован</span>
-                  )}
-                  {item.primary && <span className="badge">основное</span>}
-                  <small>{def.category === "weapon" ? def.training : ""}</small>
+                  Вернуть в имущество
                 </button>
-                <span>×{item.quantity}</span>
-                <span className="muted">
-                  {carriers.find((x) => x.value === item.location)?.label}
-                </span>
+              </p>
+            ))}
+        </details>
+      </Section>
+      {loads.length > 0 && (
+        <Section title="Животные и транспорт">
+          {loads.map((x) => (
+            <article key={x.id} className="carrier-card" data-carrier={x.id}>
+              <h3>{x.name}</h3>
+              <p className="carrier-load">
+                Нагрузка: {x.load}/{x.capacity} ·{" "}
+                {burdenName(x.rank, x.encumbranceName)}
+              </p>
+              <p>
+                {x.present
+                  ? "Сопровождает Персонажа"
+                  : x.presence === "camp"
+                    ? "Оставлено в лагере"
+                    : "Отсутствует"}{" "}
+                ·{" "}
+                {x.rider
+                  ? "Есть всадник"
+                  : x.assignment === "draft"
+                    ? "В упряжке"
+                    : "Без всадника"}
+              </p>
+              <p>
+                Походная скорость: {x.actualSpeed} гекса/день ·{" "}
+                {x.actualRoundSpeed} м/раунд
+                {x.rank >= 2 ? " · бег невозможен" : ""}
+              </p>
+              <p>
+                Корм: {x.feed} предметов/сутки · вода:{" "}
+                {x.water * c.vitals.waterFactor} бурдюков/сутки
+              </p>
+              <div className="toolbar">
                 <button
-                  className="icon-button"
-                  aria-label={`Открыть предмет ${item.name}`}
                   onClick={() =>
-                    setExpanded(expanded === item.id ? "" : item.id)
+                    document
+                      .getElementById(`cargo-${x.id}`)
+                      ?.scrollIntoView({ block: "center", behavior: "smooth" })
                   }
                 >
-                  ⋯
+                  Управлять грузом
+                </button>
+                <button
+                  disabled={!x.present}
+                  onClick={() =>
+                    x.rider
+                      ? change((d) => mountCarrier(d, x.id, false))
+                      : setMount(x.id)
+                  }
+                >
+                  {x.rider
+                    ? "Спешиться"
+                    : x.kind === "transport"
+                      ? "Сесть"
+                      : "Оседлать"}
+                </button>
+                <button
+                  onClick={() =>
+                    change((d) => {
+                      const a = d.companions.find((a) => a.id === x.id)!;
+                      a.presence = x.present ? "camp" : "party";
+                      if (a.presence !== "party") a.rider = false;
+                    })
+                  }
+                >
+                  {x.present ? "Оставить в лагере" : "Взять с собой"}
+                </button>
+                {x.kind === "animal" && (
+                  <button
+                    onClick={() => {
+                      setFeed(x.id);
+                      setFeedQuantity(1);
+                    }}
+                  >
+                    Записать полученный корм
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    setRemoving(x.id);
+                    setCargoTarget("stashed");
+                    setLostCargo(false);
+                    setSalePrice(0);
+                  }}
+                >
+                  Продать / удалить
                 </button>
               </div>
-              {expanded === item.id && (
-                <div className="row-detail">
-                  <div className="fields two">
-                    <Field
-                      label="Название предмета"
-                      value={item.name}
-                      onChange={(s) =>
-                        edit(item.id, (x) => {
-                          x.name = s;
-                        })
-                      }
-                    />
-                    {c.mode === "creation" && item.purchasePacks > 0 ? (
-                      <Num
-                        label="Приобретаемых комплектов"
-                        value={item.purchasePacks}
-                        min={0}
-                        disabled={["animal", "transport"].includes(
-                          def.category,
-                        )}
-                        onChange={(n) =>
-                          change((d) => changePurchasePacks(d, item.id, n))
-                        }
-                      />
-                    ) : (
-                      <Num
-                        label="Количество единиц"
-                        value={item.quantity}
-                        min={0}
-                        step="any"
-                        onChange={(n) =>
-                          edit(item.id, (x) => {
-                            x.quantity = n;
-                          })
-                        }
-                      />
-                    )}
-                    <Select
-                      label="Местонахождение вещи"
-                      value={item.location}
-                      options={carriers}
-                      onChange={(s) =>
-                        edit(item.id, (x) => {
-                          x.location = s;
-                          if (s !== "self") {
-                            x.equipped = false;
-                            x.primary = false;
-                          }
-                        })
-                      }
-                    />
-                    {def.category === "weapon" && (
-                      <Select
-                        label="Хват оружия"
-                        value={item.hands}
-                        options={[
-                          { value: "one", label: "Одна рука" },
-                          { value: "two", label: "Две руки" },
-                        ]}
-                        onChange={(s) =>
-                          edit(item.id, (x) => {
-                            x.hands = s as "one" | "two";
-                          })
-                        }
-                      />
-                    )}
-                  </div>
-                  <div className="toolbar">
-                    <Check
-                      label="Экипирован / используется"
-                      value={item.equipped}
-                      disabled={item.location !== "self"}
-                      onChange={(v) => change((d) => equip(d, item.id, v))}
-                    />
-                    {def.category === "weapon" && (
-                      <button
-                        disabled={item.primary || item.catalogId === "javelins"}
-                        onClick={() => change((d) => makePrimary(d, item.id))}
-                      >
-                        Выбрать основным оружием
-                      </button>
-                    )}
-                    {def.id === "waterskin" && (
-                      <Check
-                        label="Бурдюки наполнены"
-                        value={item.full}
-                        onChange={(v) =>
-                          edit(item.id, (x) => {
-                            x.full = v;
-                          })
-                        }
-                      />
-                    )}
-                  </div>
-                  {(c.mode === "campaign" || c.generation.manual) && (
-                    <Check
-                      label="Предмет зачарован"
-                      value={item.magic.enchanted}
-                      onChange={(v) =>
-                        edit(item.id, (x) => {
-                          x.magic.enchanted = v;
-                        })
-                      }
-                    />
-                  )}
-                  {item.magic.enchanted && (
-                    <MagicItemEditor
-                      item={item}
-                      edit={(fn) => edit(item.id, fn)}
-                    />
-                  )}
-                  {item.magic.profilePending && (
-                    <Select
-                      label="Конкретный профиль унаследованного клинка"
-                      value=""
-                      options={[
-                        { value: "", label: "Определите с Рефери" },
-                        ...catalogs.gear
-                          .filter((x) =>
-                            ["shortsword", "bastard", "greatsword"].includes(
-                              x.id,
-                            ),
-                          )
-                          .map((x) => ({ value: x.id, label: x.name })),
-                      ]}
-                      onChange={(s) =>
-                        edit(item.id, (x) => {
-                          if (s) {
-                            x.catalogId = s;
-                            x.custom = undefined;
-                            x.magic.profilePending = false;
-                            x.hands = s === "greatsword" ? "two" : "one";
-                          }
-                        })
-                      }
-                    />
-                  )}
-                  <details>
-                    <summary>Нагрузка и условия</summary>
-                    <p>
-                      {def.loadText ??
-                        `Нагрузка за комплект: ${def.load ?? "определяется по перевозке"}`}
-                    </p>
-                    <Check
-                      label="Нагрузка всей строки согласована с Рефери"
-                      value={item.loadOverride !== null}
-                      onChange={(v) =>
-                        edit(item.id, (x) => {
-                          x.loadOverride = v ? (def.load ?? 1) : null;
-                        })
-                      }
-                    />
-                    {item.loadOverride !== null && (
-                      <Num
-                        label="Нагрузка всей строки"
-                        value={item.loadOverride}
-                        min={0}
-                        step="any"
-                        onChange={(n) =>
-                          edit(item.id, (x) => {
-                            x.loadOverride = n;
-                          })
-                        }
-                      />
-                    )}
-                    <p className="hint">
-                      Для согласованной совместной переноски громоздкого груза
-                      отметьте дополнительных носильщиков. Нагрузка вещи делится
-                      поровну с округлением вверх для каждого.
-                    </p>
-                    {carriers
-                      .filter(
-                        (x) =>
-                          x.value !== item.location && x.value !== "stashed",
-                      )
-                      .map((carrier) => (
-                        <Check
-                          key={carrier.value}
-                          label={`Совместно несёт: ${carrier.label}`}
-                          value={item.sharedWith.includes(carrier.value)}
-                          onChange={(v) =>
-                            edit(item.id, (x) => {
-                              x.sharedWith = v
-                                ? [...x.sharedWith, carrier.value]
-                                : x.sharedWith.filter(
-                                    (y) => y !== carrier.value,
-                                  );
-                            })
-                          }
-                        />
-                      ))}
-                  </details>
+              <details>
+                <summary>Подробнее · состояние и параметры</summary>
+                <div className="fields two">
                   <Field
-                    label="Заметки о предмете и решениях Рефери"
-                    value={item.notes}
-                    multiline
+                    label="Имя носильщика"
+                    value={x.name}
                     onChange={(s) =>
-                      edit(item.id, (x) => {
-                        x.notes = s;
+                      change((d) => {
+                        d.companions.find((a) => a.id === x.id)!.name = s;
                       })
                     }
                   />
-                  <Rule
-                    title="Свойства предмета"
-                    body={def.body || "Особые свойства в каталоге не указаны."}
-                    line={def.line}
+                  <Select
+                    label="Присутствие носильщика"
+                    value={x.presence ?? "party"}
+                    options={[
+                      { value: "party", label: "Сопровождает" },
+                      { value: "camp", label: "В лагере" },
+                      { value: "away", label: "Отсутствует" },
+                    ]}
+                    onChange={(s) =>
+                      change((d) => {
+                        const a = d.companions.find((a) => a.id === x.id)!;
+                        a.presence = s as "party" | "camp" | "away";
+                        if (s !== "party") a.rider = false;
+                      })
+                    }
                   />
-                  <div className="toolbar">
-                    {c.mode === "creation" ? (
-                      <button
-                        disabled={item.purchasePacks <= 0}
-                        onClick={() =>
-                          change((d) => returnPurchase(d, item.id))
-                        }
-                      >
-                        Убрать и вернуть стоимость покупки
-                      </button>
-                    ) : (
-                      <>
-                        <button
-                          onClick={() =>
-                            edit(item.id, (x) => {
-                              x.quantity = Math.max(0, x.quantity - 1);
-                              if (x.quantity === 0) {
-                                x.status = "used";
-                                x.equipped = false;
-                                x.primary = false;
-                              }
-                            })
-                          }
-                        >
-                          Израсходовать 1
-                        </button>
-                        <button
-                          onClick={() => {
-                            setSale(item.id);
-                            setSalePrice(0);
-                          }}
-                        >
-                          Продать / передать
-                        </button>
-                        {item.quantity > 1 && (
-                          <button
-                            onClick={() =>
-                              change((d) => {
-                                const original = d.items.find(
-                                  (x) => x.id === item.id,
-                                )!;
-                                original.quantity--;
-                                const part = structuredClone(original);
-                                part.id = newId();
-                                part.quantity = 1;
-                                part.primary = false;
-                                part.paidBronze = 0;
-                                part.purchasePacks = 0;
-                                d.items.push(part);
-                              })
-                            }
-                          >
-                            Отделить одну единицу
-                          </button>
-                        )}
-                        <button
-                          onClick={() =>
-                            edit(item.id, (x) => {
-                              x.status = "lost";
-                              x.equipped = false;
-                              x.primary = false;
-                            })
-                          }
-                        >
-                          Отметить потерю
-                        </button>
-                        <button
-                          onClick={() =>
-                            edit(item.id, (x) => {
-                              x.status = "destroyed";
-                              x.equipped = false;
-                              x.primary = false;
-                            })
-                          }
-                        >
-                          Уничтожен
-                        </button>
-                      </>
-                    )}
-                  </div>
+                  <Select
+                    label="Назначение носильщика"
+                    value={x.assignment ?? "pack"}
+                    options={[
+                      { value: "pack", label: "Вьючное" },
+                      { value: "mount", label: "Верховое" },
+                      { value: "draft", label: "В упряжке" },
+                    ]}
+                    onChange={(s) =>
+                      change((d) => {
+                        d.companions.find((a) => a.id === x.id)!.assignment =
+                          s as "pack" | "mount" | "draft";
+                      })
+                    }
+                  />
+                  {(
+                    [
+                      ["capacity", "Вместимость носильщика"],
+                      ["speed", "Походная скорость, гексов в день"],
+                      ["roundSpeed", "Скорость, метров в раунд"],
+                      ["feed", "Корм, предметов в сутки"],
+                      ["water", "Вода, бурдюков в сутки"],
+                      ["passengers", "Дополнительные взрослые пассажиры"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <Num
+                      key={key}
+                      label={label}
+                      value={x[key]}
+                      min={0}
+                      step="any"
+                      onChange={(n) =>
+                        change((d) => {
+                          d.companions.find((a) => a.id === x.id)![key] = n;
+                        })
+                      }
+                    />
+                  ))}
+                  <Select
+                    label="Запряжено в транспорт"
+                    value={x.draftFor ?? ""}
+                    options={[
+                      { value: "", label: "Не запряжено" },
+                      ...c.companions
+                        .filter((v) => v.kind === "transport" && v.id !== x.id)
+                        .map((v) => ({ value: v.id, label: v.name })),
+                    ]}
+                    onChange={(s) =>
+                      change((d) => {
+                        const a = d.companions.find((a) => a.id === x.id)!;
+                        a.draftFor = s;
+                        if (s) a.assignment = "draft";
+                      })
+                    }
+                  />
+                  {x.kind === "transport" && (
+                    <Check
+                      label="Против течения (для лодки)"
+                      value={!!x.upstream}
+                      onChange={(v) =>
+                        change((d) => {
+                          d.companions.find((a) => a.id === x.id)!.upstream = v;
+                        })
+                      }
+                    />
+                  )}
+                  {(["gold", "silver", "bronze"] as const).map((metal) => (
+                    <Num
+                      key={metal}
+                      label={`Монеты носильщика: ${metal}`}
+                      value={x.coins[metal]}
+                      min={0}
+                      onChange={(n) =>
+                        change((d) => {
+                          d.companions.find((a) => a.id === x.id)!.coins[
+                            metal
+                          ] = n;
+                        })
+                      }
+                    />
+                  ))}
                 </div>
-              )}
-            </article>
-          );
-        })}
-        {c.items.some((x) => x.status !== "owned") && (
-          <details>
-            <summary>Израсходованное, потерянное и переданное</summary>
-            {c.items
-              .filter((x) => x.status !== "owned")
-              .map((x) => (
-                <p key={x.id}>
-                  {x.name} —{" "}
-                  {
-                    (
-                      {
-                        used: "израсходован",
-                        lost: "потерян",
-                        given: "передан",
-                        destroyed: "уничтожен",
-                      } as Record<string, string>
-                    )[x.status]
-                  }{" "}
-                  <button
-                    onClick={() =>
-                      edit(x.id, (v) => {
-                        v.status = "owned";
-                        if (v.quantity === 0) v.quantity = 1;
-                      })
-                    }
-                  >
-                    Вернуть в имущество
-                  </button>
+                <Field
+                  label="Состояние и заметки носильщика"
+                  value={x.notes}
+                  multiline
+                  onChange={(s) =>
+                    change((d) => {
+                      d.companions.find((a) => a.id === x.id)!.notes = s;
+                    })
+                  }
+                />
+                <p>
+                  Всадник со всем снаряжением: {x.riderLoad}.{" "}
+                  {x.unsafe
+                    ? "Вместимость транспорта превышена; безопасное использование невозможно."
+                    : ""}
                 </p>
-              ))}
-          </details>
-        )}
-      </Section>
+              </details>
+              <div id={`cargo-${x.id}`} className="carrier-cargo">
+                <h4>Груз</h4>
+                {renderStock(
+                  rows.filter((v) => v.location === x.id && !v.containerId),
+                )}
+                {!rows.some((v) => v.location === x.id) && (
+                  <p className="empty">
+                    Груза нет. Используйте «Переложить» у вещи.
+                  </p>
+                )}
+              </div>
+            </article>
+          ))}
+        </Section>
+      )}
+      {rows.some((x) => x.location === "stashed") && (
+        <Section title="Хранилище">
+          {renderStock(
+            rows.filter((x) => x.location === "stashed" && !x.containerId),
+          )}
+        </Section>
+      )}
+      {movingItem && (
+        <Modal
+          title={`Переложить: ${movingItem.name}`}
+          close={() => setMoving("")}
+        >
+          {movingQuantity > 1 && (
+            <>
+              <Num
+                label="Сколько переложить"
+                value={amount}
+                min={1}
+                max={movingQuantity}
+                onChange={setAmount}
+              />
+              <button onClick={() => setAmount(movingQuantity)}>
+                Переложить всё · {movingQuantity}
+              </button>
+            </>
+          )}
+          <div className="transfer-destinations">
+            {[
+              ...carriers.map((x) => ({ ...x, containerId: "" })),
+              ...owned(c)
+                .filter(
+                  (x) =>
+                    containerType(x) === ammunitionType(movingItem) &&
+                    containerType(x),
+                )
+                .map((x) => ({
+                  value: x.location,
+                  label: `${x.name} · ${containerCount(c, x.id)}/${containerCapacity(x)} · ${carriers.find((y) => y.value === x.location)?.label}`,
+                  containerId: x.id,
+                })),
+            ]
+              .filter(
+                (x) =>
+                  x.value !== movingItem.location ||
+                  x.containerId !== (movingItem.containerId ?? ""),
+              )
+              .map((target, i) => {
+                let preview = "",
+                  error = "";
+                try {
+                  const copy = structuredClone(c);
+                  transferStock(
+                    copy,
+                    movingIds,
+                    amount,
+                    target.value,
+                    target.containerId,
+                  );
+                  preview = [...new Set([movingItem.location, target.value])]
+                    .map((id) => {
+                      const personal =
+                        id === "self"
+                          ? movement(copy)
+                          : carrierLoads(copy).find((x) => x.id === id);
+                      return personal
+                        ? `${carriers.find((x) => x.value === id)?.label}: ${personal.load}/${personal.capacity} · ${"rank" in personal && personal.rank ? (personal.rank === 2 ? "Перегрузка" : "Обременение") : "Обычное"}`
+                        : `Хранилище: ${inventoryLoad(copy, id).load}`;
+                    })
+                    .join("; ");
+                } catch (e) {
+                  error = e instanceof Error ? e.message : String(e);
+                }
+                return (
+                  <button
+                    key={i}
+                    disabled={!!error}
+                    onClick={() => {
+                      change((d) =>
+                        transferStock(
+                          d,
+                          movingIds,
+                          amount,
+                          target.value,
+                          target.containerId,
+                        ),
+                      );
+                      setMoving("");
+                    }}
+                  >
+                    <b>{target.label}</b>
+                    <small>{error || preview}</small>
+                  </button>
+                );
+              })}
+          </div>
+          <p className="micro">
+            Перенос меняет учёт. Игровое время и доступность груза в этих
+            обстоятельствах определяет Рефери.
+          </p>
+        </Modal>
+      )}
+      {mountPreview && (
+        <Modal title="Посадка всадника" close={() => setMount("")}>
+          <p>
+            После посадки Нагрузка {mountPreview.name}: {mountPreview.load}/
+            {mountPreview.capacity} ·{" "}
+            {burdenName(mountPreview.rank, mountPreview.encumbranceName)}.
+          </p>
+          <p>
+            Всадник: {mountPreview.riderLoad} = 10 плюс всё снаряжение, включая
+            основное оружие. Вещи остаются при Персонаже.
+          </p>
+          <button
+            className="primary"
+            onClick={() => {
+              change((d) => mountCarrier(d, mount, true));
+              setMount("");
+            }}
+          >
+            Подтвердить посадку
+          </button>
+        </Modal>
+      )}
+      {removing && (
+        <Modal title="Судьба груза носильщика" close={() => setRemoving("")}>
+          <p>Вещи и монеты не удаляются вместе с носильщиком.</p>
+          <Select
+            label="Куда переместить груз"
+            value={cargoTarget}
+            options={carriers.filter((x) => x.value !== removing)}
+            onChange={setCargoTarget}
+          />
+          <Check
+            label="Отметить вещи утраченными"
+            value={lostCargo}
+            onChange={setLostCargo}
+          />
+          <Num
+            label="Фактически получено бронзовых за животное или транспорт"
+            value={salePrice}
+            min={0}
+            onChange={setSalePrice}
+          />
+          <button
+            className="primary"
+            onClick={() => {
+              change((d) => {
+                removeCarrier(d, removing, cargoTarget, lostCargo);
+                if (salePrice) {
+                  d.money.bronze += salePrice;
+                }
+              });
+              setRemoving("");
+            }}
+          >
+            Переместить груз и удалить носильщика
+          </button>
+          {c.mode === "creation" && (
+            <button
+              onClick={() => {
+                change((d) => {
+                  const purchase = d.items.find((x) =>
+                    x.carrierIds?.includes(removing),
+                  );
+                  if (!purchase)
+                    throw new Error("У носильщика нет начальной покупки.");
+                  const ids = [...(purchase.carrierIds ?? [])];
+                  for (const id of ids)
+                    removeCarrier(d, id, cargoTarget, lostCargo);
+                  returnPurchase(d, purchase.id);
+                });
+                setRemoving("");
+              }}
+            >
+              Переместить груз и отменить исходную покупку
+            </button>
+          )}
+        </Modal>
+      )}
+      {recover && (
+        <Modal
+          title="Фактически подобранные боеприпасы"
+          close={() => setRecover("")}
+        >
+          <Select
+            label="Какие боеприпасы подобраны"
+            value={recover}
+            options={[
+              { value: "arrows", label: "Обычные стрелы" },
+              { value: "bolts", label: "Обычные болты" },
+              { value: "javelins", label: "Дротики" },
+              { value: "stones", label: "Камни" },
+              ...c.items
+                .filter(
+                  (x) => ammunitionType(x) && (x.magic.enchanted || x.notes),
+                )
+                .map((x) => ({
+                  value: x.id,
+                  label: x.name + " · сохранить свойства",
+                })),
+            ]}
+            onChange={setRecover}
+          />
+          <Num
+            label="Подобрано единиц"
+            value={recoverCount}
+            min={1}
+            onChange={setRecoverCount}
+          />
+          <button
+            onClick={() => {
+              change((d) =>
+                recoverAmmunition(
+                  d,
+                  recover,
+                  recoverCount,
+                  c.items.some((x) => x.id === recover) ? recover : undefined,
+                ),
+              );
+              setRecover("");
+            }}
+          >
+            Записать подобранное
+          </button>
+          <p className="micro">
+            Сохранность определяет Рефери. Автоматического возвращения нет.
+          </p>
+        </Modal>
+      )}
+      {feed && (
+        <Modal title="Полученный корм" close={() => setFeed("")}>
+          <p>
+            Одна единица — один предмет Нагрузки корма для выбранного животного.
+            Цена и способ получения согласуются с Рефери.
+          </p>
+          <Num
+            label="Корм, предметов Нагрузки"
+            value={feedQuantity}
+            min={1}
+            onChange={setFeedQuantity}
+          />
+          <button
+            onClick={() => {
+              change((d) => {
+                if (!Number.isSafeInteger(feedQuantity) || feedQuantity <= 0)
+                  throw new Error("Укажите целое положительное количество.");
+                const item = makeItem("ration");
+                item.catalogId = "custom";
+                item.custom = {
+                  id: "animal-feed",
+                  name: "Корм",
+                  category: "provisions",
+                  priceBronze: null,
+                  packSize: 1,
+                  load: 1,
+                  loadGroup: "feed:" + feed,
+                  line: 1562,
+                  body: "Корм животного; количество отражает предметы Нагрузки.",
+                };
+                item.name = `Корм для ${d.companions.find((x) => x.id === feed)!.name}`;
+                item.feedFor = feed;
+                item.quantity = feedQuantity;
+                item.location = feed;
+                d.items.push(item);
+              });
+              setFeed("");
+            }}
+          >
+            Записать полученный корм
+          </button>
+        </Modal>
+      )}
       {custom && (
         <Modal title="Свой предмет" close={() => setCustom(false)}>
           <div className="fields">
@@ -491,10 +1389,14 @@ export function Inventory({ c, change, notice }: ScreenProps) {
             <Select
               label="Вид собственного предмета"
               value={customCategory}
-              options={Object.entries(categoryNames).map(([value, label]) => ({
-                value,
-                label,
-              }))}
+              options={Object.entries(categoryNames)
+                .filter(
+                  ([id]) => !["animal", "transport", "service"].includes(id),
+                )
+                .map(([value, label]) => ({
+                  value,
+                  label,
+                }))}
               onChange={setCustomCategory}
             />
             <Num
@@ -528,23 +1430,11 @@ export function Inventory({ c, change, notice }: ScreenProps) {
               };
               change((d) => {
                 d.items.push({
-                  id: newId(),
+                  ...makeItem("rope"),
                   catalogId: "custom",
                   custom: definition,
                   name,
-                  quantity: 1,
-                  location: "self",
-                  equipped: false,
-                  primary: false,
-                  hands: "one",
-                  status: "owned",
-                  paidBronze: 0,
-                  purchasePacks: 0,
-                  full: false,
-                  loadOverride: null,
-                  magic: magicProperties(),
                   notes: body,
-                  sharedWith: [],
                 });
               });
               setCustom(false);
@@ -564,8 +1454,8 @@ export function Inventory({ c, change, notice }: ScreenProps) {
             onChange={setSalePrice}
           />
           <p className="hint">
-            Цена продажи определяется отдельно. Ноль означает передачу без
-            оплаты.
+            Ноль означает передачу без оплаты. Передаётся выбранная запись;
+            часть сначала отделите через перенос.
           </p>
           <button
             className="primary"
