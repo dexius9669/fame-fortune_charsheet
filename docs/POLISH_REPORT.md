@@ -162,7 +162,13 @@ Safari, физические iOS/Android, VoiceOver/NVDA и пользовате
 
 ## Публикация
 
-Рабочая ветка `polish/iteration-v`. После финальных локальных проверок создаётся Pull Request в единственный целевой репозиторий. История не переписывается; `.github/workflows` и конфигурация Pages не меняются. Точное состояние PR и запуска публикации будет записано после отправки.
+[PR #4](https://github.com/dexius9669/fame-fortune_charsheet/pull/4) слит в `main`. Коммит слияния: `fecd8379e2752db5b460cdaffb687452d0f86048`. Пять логических коммитов сохранены; история репозитория не переписывалась. Совпадение опубликованного дерева файлов с проверенным локальным состоянием подтверждено.
+
+[Проверки PR в GitHub Actions](https://github.com/dexius9669/fame-fortune_charsheet/actions/runs/48632415294) завершились **success**, включая установку по lockfile, каталоги, TypeScript, ESLint, 395 модульных проверок, production build и полный браузерный прогон.
+
+Публикация **инициирована** существующим `quality-pages.yml` после обновления `main`; завершение раскатки не ожидается по условию задания. Актуальный запуск доступен в [Actions для main](https://github.com/dexius9669/fame-fortune_charsheet/actions?query=branch%3Amain). Конфигурации Actions и Pages сохранены. Обновление самого отчёта также вызывает штатный push workflow.
+
+[Опубликованное приложение](https://dexius9669.github.io/fame-fortune_charsheet/). Проверка новой production-версии после завершения развёртывания отдельно не заявляется.
 
 ## Воспроизведение
 
