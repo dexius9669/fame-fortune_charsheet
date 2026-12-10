@@ -1,0 +1,63 @@
+{
+  "applicationVersion": "2.1.0",
+  "schemaVersion": 3,
+  "rulesVersion": "3.3.15",
+  "date": "2026-12-10",
+  "unit": {
+    "passed": 347,
+    "baseline": 242,
+    "new": 105
+  },
+  "browser": {
+    "passed": 44,
+    "baseline": 26,
+    "new": 18,
+    "engine": "Chromium 141 / Playwright",
+    "themes": [
+      "dark",
+      "light"
+    ],
+    "inventoryWidths": [
+      320,
+      390,
+      768,
+      1024,
+      1440
+    ]
+  },
+  "checks": [
+    "catalogs:check",
+    "typecheck",
+    "lint",
+    "test",
+    "build",
+    "test:e2e -- --workers=2",
+    "git diff --check"
+  ],
+  "erzhan": {
+    "original": {
+      "arrows": 40,
+      "personalLoad": 10,
+      "muleLoad": 7
+    },
+    "moved20ToQuiver": {
+      "arrows": 40,
+      "personalLoad": 10,
+      "muleLoad": 6
+    },
+    "separate60CopyAfter7ShotsAndRefill": {
+      "arrows": 53,
+      "quiver": 20,
+      "personalReserve": 13,
+      "muleArrows": 20,
+      "personalLoad": 11,
+      "muleLoad": 6
+    },
+    "money": {
+      "gold": 0,
+      "silver": 2,
+      "bronze": 60
+    }
+  },
+  "productionVerified": false
+}
