@@ -1,0 +1,57 @@
+{
+  "date": "2026-12-10",
+  "path": "/fame-fortune_charsheet/",
+  "errors": [],
+  "resources": [],
+  "checks": [
+    {
+      "width": 320,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "width": 320,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "theme": "light",
+      "overflow": false
+    }
+  ],
+  "restoredStage": "origin",
+  "rollsPreserved": true,
+  "timing": {
+    "navigation": [
+      {
+        "duration": 138.39999999990687,
+        "domContentLoaded": 138.39999999990687
+      }
+    ],
+    "fonts": [
+      "Gentium Book Plus",
+      "Gentium Book Plus",
+      "Gentium Book Plus",
+      "Gentium Book Plus",
+      "Averia Serif Libre",
+      "Aladin",
+      "Noto Sans Runic"
+    ]
+  }
+}

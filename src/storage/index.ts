@@ -16,7 +16,7 @@ const repositorySchema = z.object({
   version: z.literal(1),
   revision: z.number().int().nonnegative(),
   activeId: z.string(),
-  characters: z.array(characterSchema).max(1000),
+  characters: z.array(z.unknown()).max(1000),
 });
 const forbidden = new Set(["__proto__", "constructor", "prototype"]);
 function safeKeys(value: unknown, depth = 0) {
@@ -110,8 +110,11 @@ export function loadRepository(
     if (!raw) return { repository: emptyRepository(), error: "", raw: "" };
     const value = JSON.parse(raw);
     safeKeys(value);
-    const repository = repositorySchema.parse(value);
-    repository.characters = repository.characters.map(validateCharacter);
+    const parsed = repositorySchema.parse(value);
+    const repository: Repository = {
+      ...parsed,
+      characters: parsed.characters.map(validateCharacter),
+    };
     if (
       new Set(repository.characters.map((x) => x.id)).size !==
       repository.characters.length
@@ -135,7 +138,7 @@ export function saveRepository(
 ): Repository {
   const previous = storage.getItem(STORAGE_KEY);
   if (previous) {
-    let remote: Repository;
+    let remote: { revision: number };
     try {
       remote = repositorySchema.parse(JSON.parse(previous));
     } catch {
@@ -164,7 +167,7 @@ export function exportCharacter(c: Character) {
   return JSON.stringify(
     {
       format: "psiu-character",
-      schemaVersion: 1,
+      schemaVersion: 2,
       rulesVersion: c.rulesVersion,
       exportedAt: new Date().toISOString(),
       character: c,
@@ -177,7 +180,7 @@ export function exportBackup(repository: Repository) {
   return JSON.stringify(
     {
       format: "psiu-backup",
-      schemaVersion: 1,
+      schemaVersion: 2,
       exportedAt: new Date().toISOString(),
       characters: repository.characters,
       activeId: repository.activeId,
@@ -202,7 +205,7 @@ export function importJson(text: string, existing: Character[] = []) {
       "JSON должен содержать объект персонажа или резервную копию.",
     );
   const data = value as Record<string, unknown>;
-  if (data.schemaVersion !== 1)
+  if (data.schemaVersion !== 1 && data.schemaVersion !== 2)
     throw new Error(
       "Версия схемы не поддерживается. Старые листы ПсИУ и AiF переносят вручную: их механики отличаются.",
     );

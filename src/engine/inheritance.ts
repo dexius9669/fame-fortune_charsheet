@@ -7,7 +7,6 @@ import {
 } from "../model/character";
 import { die, roll2d6, sum, type Random } from "./core";
 import { makeItem } from "./equipment";
-import { arts } from "./magic";
 
 export function inheritanceSeven(age: number): number | null {
   const thresholds: Record<number, number> = {
@@ -61,7 +60,7 @@ const gifts = [
   "Рассекатель душ",
 ];
 export function generateSword(
-  c: Character,
+  _c: Character,
   random: Random = Math.random,
   log: Log = () => {},
   forceSpell = false,
@@ -174,10 +173,7 @@ export function generateSword(
       (giftIndex + 1) +
       (affiliation === "Тьма" ? 5 : affiliation === "Свет" ? -10 : 0),
     poolKind: gift === "Меч заклинаний" ? "half" : "none",
-    save:
-      gift === "Меч заклинаний" && !arts(c).some((x) => x.id === "sorcery")
-        ? 1
-        : 0,
+    save: 0, // Spell-sword protection is derived from the current holder, never stored.
     notes:
       catalogs.sections.find((x) => x.title === "Мечи" && x.depth === 3)
         ?.body ?? "",
@@ -327,6 +323,7 @@ export function rollInheritance(c: Character, random: Random = Math.random) {
     throw new Error(
       "Право на проверку наследства даёт однократное удвоение возраста при создании.",
     );
+  const beforeItems = new Set(c.items.map((x) => x.id));
   const record = c.generation.inheritance;
   if (record.checked) throw new Error("Проверка наследства уже проведена.");
   record.checked = true;
@@ -368,11 +365,23 @@ export function rollInheritance(c: Character, random: Random = Math.random) {
     );
     if (category <= 11) c.money.silver += 10 * dice.d("Серебро наследства");
     else if (dice.three("Дополнительное наследство") === 1) {
-      if (arts(c).some((x) => x.id === "sorcery"))
-        c.items.push(generateSword(c, random, log, true));
-      else
-        record.pending =
-          "Выпал меч заклинаний, доступный только Заклинателю. Награда не заменена; требуется решение Рефери.";
+      c.items.push(generateSword(c, random, log, true));
     } else c.money.silver += 10 * dice.d("Серебро наследства");
   }
+  record.itemIds = c.items
+    .filter((x) => !beforeItems.has(x.id))
+    .map((x) => x.id);
+}
+
+export function inheritanceMoney(c: Character) {
+  const record = c.generation.inheritance;
+  if (!record.received) return 0;
+  if (record.category === 3 || record.category === 4) return 5000;
+  const roll = record.rolls.find((x) => x.label === "Серебро наследства");
+  return roll ? sum(roll.dice) * (record.category! <= 9 ? 20 : 10) * 100 : 0;
+}
+
+export function inheritanceProbability(age: number) {
+  const threshold = inheritanceSeven(age);
+  return threshold === null ? null : (15 + threshold) / 36;
 }

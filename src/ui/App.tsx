@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { catalogs } from "../data";
 import {
   createCharacter,
+  creationStages,
   newId,
   origins,
   traitNames,
@@ -12,10 +13,12 @@ import {
   characterWarnings,
   creationErrors,
   creationStepStatus,
+  creationStageErrors,
+  setCreationStage,
   finishCreation,
 } from "../engine/character";
 import { educationResult, languageList } from "../engine/education";
-import { knownSpells } from "../engine/magic";
+import { arts, knownSpells } from "../engine/magic";
 import { healthStatus, scores } from "../engine/equipment";
 import {
   BACKUP_KEY,
@@ -30,11 +33,12 @@ import {
   saveRepository,
   type Repository,
 } from "../storage";
-import { Identity, OriginScreen } from "./Identity";
-import { Education } from "./Education";
+import { Identity } from "./Identity";
+import { Education } from "./EducationBuilder";
 import { Inventory } from "./Inventory";
-import { Inheritance } from "./Inheritance";
-import { Derived, Overview, Summary } from "./Sheet";
+import { Overview } from "./PlaySheet";
+import { TraitStep, OriginStep, FinalIdentity } from "./Generation";
+import { Summary } from "./Sheet";
 import { Magic } from "./Magic";
 import { Companions, Records } from "./Campaign";
 import {
@@ -51,19 +55,15 @@ const steps = [
   "Черты",
   "Происхождение",
   "Образование",
-  "Показатели",
   "Снаряжение",
-  "Наследство",
+  "Завершение",
 ];
 const tabs = [
-  ["sheet", "Лист персонажа"],
-  ["identity", "Общие сведения"],
-  ["education", "Образование"],
+  ["sheet", "Персонаж"],
   ["inventory", "Имущество"],
+  ["education", "Образование"],
   ["magic", "Магия"],
-  ["companions", "Спутники"],
-  ["records", "Цели и журнал"],
-  ["reference", "Справочник"],
+  ["records", "Журнал"],
 ];
 const initial = loadRepository();
 function initialTheme() {
@@ -84,11 +84,13 @@ export function App() {
     [tab, setTab] = useState("sheet"),
     [compact, setCompact] = useState(true),
     [manage, setManage] = useState(false),
+    [reference, setReference] = useState(false),
     [search, setSearch] = useState(""),
     [dice, setDice] = useState("");
   const importRef = useRef<HTMLInputElement>(null),
     c =
       repo.characters.find((x) => x.id === repo.activeId) ?? repo.characters[0];
+  const step = c ? creationStages.indexOf(c.creationStage) : 0;
   const [recoveryRaw, setRecoveryRaw] = useState(
     initial.error ? initial.raw : "",
   );
@@ -129,7 +131,7 @@ export function App() {
       activeId: character.id,
       characters: [...repo.characters, character],
     });
-    setTab(manual ? "identity" : "sheet");
+    setTab("sheet");
     setManage(false);
   };
   const print = (short: boolean) => {
@@ -195,6 +197,7 @@ export function App() {
             </span>
           </a>
           <div className="header-actions">
+            <button onClick={() => setReference(true)}>Справочник</button>
             <button onClick={() => setManage(true)}>
               Персонажи <span className="count">{repo.characters.length}</span>
             </button>
@@ -292,10 +295,10 @@ export function App() {
             </div>
             <div className="welcome-notes">
               <p>
-                <b>Шесть шагов</b>
+                <b>Пять шагов</b>
                 <span>
-                  Черты, происхождение, образование, показатели, снаряжение и
-                  наследство.
+                  Черты, происхождение с наследством, образование, снаряжение и
+                  имя.
                 </span>
               </p>
               <p>
@@ -320,10 +323,15 @@ export function App() {
               <div>
                 <p className="eyebrow">
                   {c.mode === "creation"
-                    ? `Создание персонажа · шаг ${c.step + 1} из 6`
+                    ? `Создание персонажа · шаг ${step + 1} из 5`
                     : "Кампания"}
                 </p>
-                <h1>{c.identity.name || "Новый искатель приключений"}</h1>
+                <h1>
+                  {c.identity.name ||
+                    (c.mode === "creation"
+                      ? steps[step]
+                      : "Искатель приключений")}
+                </h1>
                 <p>
                   {c.age} лет ·{" "}
                   {origins[c.generation.origin].name.toLowerCase()}{" "}
@@ -349,7 +357,7 @@ export function App() {
                 </details>
               </div>
             </div>
-            <Summary c={c} />
+            {c.mode === "campaign" && <Summary c={c} />}
             {c.rulesVersion !== "3.3.15" && (
               <p className="warning">
                 Персонаж отмечен версией правил {c.rulesVersion}. Расчёты
@@ -364,78 +372,74 @@ export function App() {
                     <button
                       key={label}
                       aria-label={`${i + 1} ${label}`}
-                      aria-current={c.step === i ? "step" : undefined}
-                      className={c.step === i ? "active" : ""}
+                      aria-current={step === i ? "step" : undefined}
+                      className={step === i ? "active" : ""}
                       onClick={() =>
                         change((d) => {
-                          d.step = i;
+                          setCreationStage(d, creationStages[i]);
                         })
                       }
                     >
                       <span>{i + 1}</span>
-                      {label}
-                      {creationStepStatus(c)[i] && (
+                      <span className="step-label-desktop">{label}</span>
+                      <span className="step-label-mobile">
+                        {["Черты", "Возраст", "Учёба", "Вещи", "Итог"][i]}
+                      </span>
+                      {i <= step && creationStepStatus(c)[i] && (
                         <small aria-hidden="true">✓</small>
                       )}
                     </button>
                   ))}
                 </nav>
                 <main id="workspace" className="creation-workspace" key={c.id}>
-                  {c.step === 0 && <Identity {...props} />}
-                  {c.step === 1 && <OriginScreen {...props} />}
-                  {c.step === 2 && (
+                  {step === 0 && <TraitStep {...props} />}
+                  {step === 1 && <OriginStep {...props} />}
+                  {step === 2 && <Education {...props} />}
+                  {step === 3 && <Inventory {...props} />}
+                  {step === 4 && (
                     <>
-                      <Education {...props} />
-                      <details className="details section">
-                        <summary>
-                          Начальное обучение Песням и Рунам фэйри
-                        </summary>
-                        <Magic {...props} />
-                      </details>
-                    </>
-                  )}
-                  {c.step === 3 && (
-                    <>
-                      <Derived {...props} />
-                      <Magic {...props} />
-                    </>
-                  )}
-                  {c.step === 4 && <Inventory {...props} />}
-                  {c.step === 5 && (
-                    <>
-                      <Inheritance {...props} />
+                      <FinalIdentity {...props} />
                       <CreationReview {...props} />
                       <Errors
-                        errors={creationErrors(c)}
-                        title="До завершения создания"
-                      />
-                      <Errors
                         errors={characterWarnings(c)}
-                        title="Проверьте условия снаряжения"
+                        title="Рекомендации по снаряжению"
                       />
                     </>
+                  )}
+                  {(step !== 0 ||
+                    c.generation.manual ||
+                    Object.keys(c.generation.traitRolls).length > 0) && (
+                    <Errors
+                      errors={creationStageErrors(c, c.creationStage)}
+                      title={
+                        step === 4 ? "До завершения создания" : "На этом этапе"
+                      }
+                    />
                   )}
                   <div className="step-actions">
                     <button
-                      disabled={c.step === 0}
+                      disabled={step === 0}
                       onClick={() =>
                         change((d) => {
-                          d.step--;
+                          setCreationStage(d, creationStages[step - 1]);
                         })
                       }
                     >
                       ← Назад
                     </button>
-                    {c.step < 5 ? (
+                    {step < 4 ? (
                       <button
                         className="primary"
+                        disabled={
+                          creationStageErrors(c, c.creationStage).length > 0
+                        }
                         onClick={() =>
                           change((d) => {
-                            d.step++;
+                            setCreationStage(d, creationStages[step + 1]);
                           })
                         }
                       >
-                        Далее: {steps[c.step + 1]} →
+                        Далее: {steps[step + 1]} →
                       </button>
                     ) : (
                       <button
@@ -446,7 +450,7 @@ export function App() {
                           setTab("sheet");
                         }}
                       >
-                        Завершить создание и открыть лист
+                        Завершить создание персонажа
                       </button>
                     )}
                   </div>
@@ -456,16 +460,18 @@ export function App() {
               <div className="workspace-grid">
                 <aside className="sidebar">
                   <nav aria-label="Разделы листа">
-                    {tabs.map(([id, label]) => (
-                      <button
-                        key={id}
-                        className={tab === id ? "active" : ""}
-                        aria-current={tab === id ? "page" : undefined}
-                        onClick={() => setTab(id)}
-                      >
-                        {label}
-                      </button>
-                    ))}
+                    {tabs
+                      .filter(([id]) => id !== "magic" || arts(c).length > 0)
+                      .map(([id, label]) => (
+                        <button
+                          key={id}
+                          className={tab === id ? "active" : ""}
+                          aria-current={tab === id ? "page" : undefined}
+                          onClick={() => setTab(id)}
+                        >
+                          {label}
+                        </button>
+                      ))}
                   </nav>
                   <div className="dice-tool">
                     <button
@@ -479,16 +485,30 @@ export function App() {
                     <output aria-live="polite">{dice || "—"}</output>
                   </div>
                   <p className="micro">
-                    БА 8+ · БЗ 9+
+                    Бросок Атаки 8+ · Бросок Защиты 9+
                     <br />
                     Каждое деяние имеет последствия.
                   </p>
                 </aside>
                 <main id="workspace" key={c.id + "-" + tab}>
-                  {tab === "sheet" && <Overview {...props} />}
+                  {tab === "sheet" && (
+                    <Overview
+                      {...props}
+                      openMagic={() => setTab("magic")}
+                      openInventory={() => setTab("inventory")}
+                    />
+                  )}
                   {tab === "identity" && <Identity {...props} />}
                   {tab === "education" && <Education {...props} />}
-                  {tab === "inventory" && <Inventory {...props} />}
+                  {tab === "inventory" && (
+                    <>
+                      <Inventory {...props} />
+                      <details className="section details">
+                        <summary>Животные, спутники и транспорт</summary>
+                        <Companions {...props} />
+                      </details>
+                    </>
+                  )}
                   {tab === "magic" && <Magic {...props} />}
                   {tab === "companions" && <Companions {...props} />}
                   {tab === "records" && <Records {...props} />}
@@ -570,6 +590,21 @@ export function App() {
             e.target.value = "";
           }}
         />
+        {reference && (
+          <Modal
+            title="Справочник правил 3.3.15"
+            close={() => setReference(false)}
+          >
+            <Field
+              label="Поиск раздела правил"
+              value={search}
+              onChange={setSearch}
+            />
+            {refs.map((x) => (
+              <Rule key={x.line} title={x.title} body={x.body} line={x.line} />
+            ))}
+          </Modal>
+        )}
         {manage && (
           <Modal title="Ваши персонажи" close={() => setManage(false)}>
             <div className="toolbar">
@@ -651,10 +686,22 @@ export function App() {
     </>
   );
 }
-function CreationReview({ c }: ScreenProps) {
+function CreationReview({ c, change }: ScreenProps) {
   const edu = educationResult(c);
   return (
     <Section title="Проверьте готового персонажа">
+      <div className="toolbar">
+        {steps.slice(0, 4).map((label, i) => (
+          <button
+            key={label}
+            onClick={() =>
+              change((d) => setCreationStage(d, creationStages[i]))
+            }
+          >
+            Изменить: {label}
+          </button>
+        ))}
+      </div>
       <dl className="review">
         <dt>Черты</dt>
         <dd>

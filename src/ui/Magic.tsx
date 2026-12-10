@@ -19,6 +19,7 @@ import {
   addStrainIncrease,
   rechargeWard,
   startCast,
+  spellSaveModifier,
   starterFormulas,
   strainLimit,
   syncArts,
@@ -442,7 +443,9 @@ export function Magic({ c, change }: ScreenProps) {
               Фактическое Напряжение:{" "}
               {multiplier === null ? "формула недоступна" : cost * multiplier}.
               Базовое время и спасбросок берутся из выбранного режима. Личный
-              Предел: {limit}.
+              Предел: {limit}.{" "}
+              {spellSaveModifier(c, formula) === -1 &&
+                "Меч заклинаний: −1 к спасброскам против ваших Чар."}
             </p>
           )}
           <button

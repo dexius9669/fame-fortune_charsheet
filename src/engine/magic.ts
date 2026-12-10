@@ -234,6 +234,13 @@ export function assistanceAvailable(c: Character, item: Item) {
       ? item.magic.absorbs
       : 0;
 }
+export function spellSaveModifier(c: Character, formula: Spell) {
+  return !["song", "rune"].includes(formula.group) &&
+    arts(c).some((x) => x.id === "sorcery") &&
+    activeItems(c).some((x) => x.magic.gift === "Меч заклинаний")
+    ? -1
+    : 0;
+}
 export function startCast(
   c: Character,
   formulaId: string,
@@ -311,6 +318,7 @@ export function startCast(
     baseCost,
     actualCost,
     ownCost,
+    saveModifier: spellSaveModifier(c, formula),
     rounds,
     remaining: rounds,
     target,
@@ -550,6 +558,7 @@ export function useScroll(
     baseCost: cost,
     actualCost: 0,
     ownCost: 0,
+    saveModifier: 0,
     rounds: mode.rounds,
     remaining: mode.rounds,
     target: "Свиток",
@@ -585,6 +594,7 @@ export function activateTalisman(
     baseCost: cost,
     actualCost: cost,
     ownCost: cost,
+    saveModifier: 0,
     rounds: fast ? 1 : 3,
     remaining: fast ? 1 : 3,
     target: mode,
@@ -627,6 +637,7 @@ export function activateRenewable(
     baseCost,
     actualCost: 0,
     ownCost: 0,
+    saveModifier: 0,
     rounds: 1,
     remaining: 1,
     target: "Возобновляемая формула",

@@ -44,6 +44,7 @@ import {
 } from "../engine/magic";
 import {
   Check,
+  Help,
   Errors,
   Field,
   Num,
@@ -61,7 +62,9 @@ export function Summary({ c }: { c: Character }) {
   return (
     <div className="summary-strip" aria-label="Основные показатели">
       <div className={state === "Погиб" ? "danger" : ""}>
-        <span>Ранения</span>
+        <Help term="Ранения">
+          При достижении предела персонаж погибает, если нет особого исключения.
+        </Help>
         <strong>
           {c.vitals.wounds} <i>/ {limit}</i>
         </strong>
@@ -71,7 +74,10 @@ export function Summary({ c }: { c: Character }) {
         </small>
       </div>
       <div>
-        <span>Нагрузка</span>
+        <Help term="Нагрузка">
+          Переносимое снаряжение в условных предметах. Вместимость = Сила + 4;
+          выше неё движение ограничивается.
+        </Help>
         <strong>
           {pace.load} <i>/ {pace.capacity}</i>
         </strong>
@@ -88,7 +94,10 @@ export function Summary({ c }: { c: Character }) {
       </div>
       {hasMagic && (
         <div>
-          <span>Напряжение</span>
+          <Help term="Напряжение">
+            Накопленное усилие при использовании магии. Предел общий для
+            освоенных искусств.
+          </Help>
           <strong>
             {c.magic.strain} <i>/ {strainLimit(c)}</i>
           </strong>
@@ -243,7 +252,7 @@ const conditionTemplates: Record<
 };
 export function Health({ c, change, notice }: ScreenProps) {
   const [hours, setHours] = useState(8),
-    [safe, setSafe] = useState(true),
+    [safe, setSafe] = useState(false),
     [healer, setHealer] = useState(false),
     [condition, setCondition] = useState("injury"),
     [effort, setEffort] = useState(1),

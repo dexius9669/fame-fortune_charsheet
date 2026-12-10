@@ -9,6 +9,14 @@ export const traits = [
   "courage",
   "appearance",
 ] as const;
+export const creationStages = [
+  "traits",
+  "origin",
+  "education",
+  "equipment",
+  "review",
+] as const;
+export type CreationStage = (typeof creationStages)[number];
 export type Trait = (typeof traits)[number];
 export const traitNames: Record<Trait, string> = {
   strength: "Сила",
@@ -148,6 +156,7 @@ export const itemSchema = z
     status: z.enum(["owned", "used", "lost", "given", "destroyed"]),
     paidBronze: integer,
     purchasePacks: nonnegative,
+    carrierIds: z.array(string).optional(),
     full: z.boolean(),
     loadOverride: nonnegative.nullable(),
     magic: magicPropertiesSchema,
@@ -216,7 +225,7 @@ const companionSchema = z
 export type Companion = z.infer<typeof companionSchema>;
 export const characterSchema = z
   .object({
-    schemaVersion: z.literal(1),
+    schemaVersion: z.literal(2),
     rulesVersion: string,
     id: string.min(1),
     createdAt: string,
@@ -224,6 +233,7 @@ export const characterSchema = z
     revision: integer,
     mode: z.enum(["creation", "campaign"]),
     step: integer.max(5),
+    creationStage: z.enum(creationStages),
     identity: z
       .object({
         name: string,
@@ -249,10 +259,13 @@ export const characterSchema = z
         doubled: z.boolean(),
         origin: z.enum(["poor", "common", "wealthy", "noble"]),
         manual: z.boolean(),
+        ageChoiceMade: z.boolean().default(false),
+        educationApproved: z.boolean().default(false),
         manualReason: string,
         unavailableDays: nonnegative,
         inheritance: z
           .object({
+            itemIds: z.array(string).default([]),
             checked: z.boolean(),
             age: nonnegative,
             rolls: z.array(z.object({ label: string, dice: z.array(integer) })),
@@ -373,6 +386,7 @@ export const characterSchema = z
             baseCost: nonnegative,
             actualCost: nonnegative,
             ownCost: nonnegative,
+            saveModifier: finite.default(0),
             rounds: nonnegative,
             remaining: nonnegative,
             target: string,
@@ -433,7 +447,7 @@ export function magicProperties(): MagicProperties {
 export function createCharacter(manual = false): Character {
   const at = new Date().toISOString();
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     rulesVersion: "3.3.15",
     id: newId(),
     createdAt: at,
@@ -441,6 +455,7 @@ export function createCharacter(manual = false): Character {
     revision: 0,
     mode: manual ? "campaign" : "creation",
     step: 0,
+    creationStage: "traits",
     identity: {
       name: "",
       player: "",
@@ -463,9 +478,12 @@ export function createCharacter(manual = false): Character {
       doubled: false,
       origin: "poor",
       manual,
+      ageChoiceMade: false,
+      educationApproved: false,
       manualReason: manual ? "Перенос существующего персонажа" : "",
       unavailableDays: 0,
       inheritance: {
+        itemIds: [],
         checked: false,
         age: 0,
         rolls: [],

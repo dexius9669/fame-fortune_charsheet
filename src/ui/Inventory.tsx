@@ -1,16 +1,15 @@
 import { useState } from "react";
+import { Shop } from "./Shop";
 import { catalogs, categoryNames, type Gear } from "../data";
 import { magicProperties, newId, type Item } from "../model/character";
 import {
   coinCount,
   formatMoney,
   moneyValue,
-  rollCapital,
   strengthNames,
   strengthCategory,
 } from "../engine/core";
 import {
-  buyItem,
   changePurchasePacks,
   equip,
   itemDefinition,
@@ -32,11 +31,8 @@ import {
   type ScreenProps,
 } from "./shared";
 
-export function Inventory({ c, change }: ScreenProps) {
-  const [query, setQuery] = useState(""),
-    [category, setCategory] = useState(""),
-    [packs, setPacks] = useState(1),
-    [expanded, setExpanded] = useState(""),
+export function Inventory({ c, change, notice }: ScreenProps) {
+  const [expanded, setExpanded] = useState(""),
     [custom, setCustom] = useState(false),
     [sale, setSale] = useState(""),
     [salePrice, setSalePrice] = useState(0);
@@ -51,11 +47,6 @@ export function Inventory({ c, change }: ScreenProps) {
       { value: "stashed", label: "Оставлено / хранится" },
       ...c.companions.map((x) => ({ value: x.id, label: x.name })),
     ];
-  const goods = catalogs.gear.filter(
-    (x) =>
-      (!category || x.category === category) &&
-      (!query || x.name.toLowerCase().includes(query.toLowerCase())),
-  );
   const edit = (id: string, fn: (x: Item) => void) =>
     change((d) => {
       const x = d.items.find((x) => x.id === id);
@@ -63,74 +54,35 @@ export function Inventory({ c, change }: ScreenProps) {
     });
   return (
     <>
-      <Section
-        title="Кошелёк"
-        aside={
-          c.mode === "creation" ? (
-            <button
-              className="primary"
-              disabled={!!c.generation.capitalRoll}
-              onClick={() => change((d) => rollCapital(d))}
-            >
-              Начальный капитал · 2к6 × 10
-            </button>
-          ) : undefined
-        }
-      >
+      <Shop {...{ c, change, notice }} />
+      <details className="section details">
+        <summary>Кошелёк · монеты и местонахождение</summary>
+        <p>
+          {formatMoney(moneyValue(c.money))} · {coinCount(c.money)} физических
+          монет
+        </p>
         <div className="fields three">
-          <Num
-            label="Золотые монеты"
-            value={c.money.gold}
-            min={0}
-            onChange={(n) =>
-              change((d) => {
-                d.money.gold = n;
-              })
-            }
-            disabled={c.mode === "creation" && !c.generation.manual}
-          />
-          <Num
-            label="Серебряные монеты"
-            value={c.money.silver}
-            min={0}
-            onChange={(n) =>
-              change((d) => {
-                d.money.silver = n;
-              })
-            }
-            disabled={c.mode === "creation" && !c.generation.manual}
-          />
-          <Num
-            label="Бронзовые монеты"
-            value={c.money.bronze}
-            min={0}
-            onChange={(n) =>
-              change((d) => {
-                d.money.bronze = n;
-              })
-            }
-            disabled={c.mode === "creation" && !c.generation.manual}
-          />
+          {(
+            [
+              ["gold", "Золотые монеты"],
+              ["silver", "Серебряные монеты"],
+              ["bronze", "Бронзовые монеты"],
+            ] as const
+          ).map(([key, label]) => (
+            <Num
+              key={key}
+              label={label}
+              value={c.money[key]}
+              min={0}
+              disabled={c.mode === "creation" && !c.generation.manual}
+              onChange={(n) =>
+                change((d) => {
+                  d.money[key] = n;
+                })
+              }
+            />
+          ))}
         </div>
-        <div className="ledger">
-          <span>
-            Стоимость <b>{formatMoney(moneyValue(c.money))}</b>
-          </span>
-          <span>
-            Физические монеты <b>{coinCount(c.money)}</b>
-          </span>
-          <span>
-            Нагрузка кошелька <b>{Math.ceil(coinCount(c.money) / 200)}</b>
-          </span>
-        </div>
-        {c.generation.capitalRoll && (
-          <p className="micro">
-            Исходный капитал: {c.generation.capitalRoll.join(" + ")} × 10 ={" "}
-            {(c.generation.capitalRoll[0] + c.generation.capitalRoll[1]) * 10}{" "}
-            серебряных. Куплено на{" "}
-            {formatMoney(c.items.reduce((n, x) => n + x.paidBronze, 0))}.
-          </p>
-        )}
         <Select
           label="Где находится кошелёк"
           value={c.moneyLocation}
@@ -142,79 +94,9 @@ export function Inventory({ c, change }: ScreenProps) {
           }
         />
         <p className="hint">
-          1 золотая = 100 серебряных; 1 серебряная = 100 бронзовых. Монеты
-          разных металлов хранятся отдельно. Размен при оплате учитывается в
-          сдаче.
+          1 золотая = 100 серебряных; 1 серебряная = 100 бронзовых. Нагрузка:
+          один предмет на 200 монет.
         </p>
-      </Section>
-      <details className="section details" open={c.mode === "creation"}>
-        <summary>Магазин · полный каталог</summary>
-        <div className="fields two">
-          <Field label="Поиск товара" value={query} onChange={setQuery} />
-          <Select
-            label="Категория товара"
-            value={category}
-            onChange={setCategory}
-            options={[
-              { value: "", label: "Все категории" },
-              ...[...new Set(catalogs.gear.map((x) => x.category))].map(
-                (x) => ({ value: x, label: categoryNames[x] ?? x }),
-              ),
-            ]}
-          />
-        </div>
-        <Num
-          label="Количество приобретаемых комплектов"
-          value={packs}
-          min={1}
-          max={1000}
-          onChange={setPacks}
-        />
-        <div className="shop-list">
-          {goods.map((g) => (
-            <article className="shop-row" key={g.id}>
-              <div>
-                <strong>{g.name}</strong>
-                <small>
-                  {categoryNames[g.category]} · Нагрузка{" "}
-                  {g.load === null ? "по условиям перевозки" : g.load}
-                  {g.packSize > 1 ? ` за ${g.packSize} шт.` : ""}
-                  {g.grade !== undefined
-                    ? ` · ${["лёгкое", "среднее", "тяжёлое"][g.grade]}`
-                    : ""}
-                </small>
-                <details>
-                  <summary>Свойства</summary>
-                  <p>
-                    {g.body ||
-                      g.loadText ||
-                      "Обычная вещь; применение зависит от обстоятельств."}
-                  </p>
-                  {g.ranges && <p>Дальность: {g.ranges.join(" / ")} м.</p>}
-                  <small>Строка правил {g.line}.</small>
-                </details>
-              </div>
-              <div className="shop-price">
-                {g.priceBronze === null
-                  ? "Цена Рефери"
-                  : formatMoney(g.priceBronze)}
-                <button
-                  aria-label={`Купить ${g.name}`}
-                  disabled={
-                    g.priceBronze === null ||
-                    g.priceBronze * packs > moneyValue(c.money)
-                  }
-                  onClick={() => change((d) => buyItem(d, g.id, packs))}
-                >
-                  Купить
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
-        {!goods.length && (
-          <p className="empty">Товаров по этому запросу нет.</p>
-        )}
       </details>
       <Section
         title="Имущество"
@@ -483,6 +365,7 @@ export function Inventory({ c, change }: ScreenProps) {
                   <div className="toolbar">
                     {c.mode === "creation" ? (
                       <button
+                        disabled={item.purchasePacks <= 0}
                         onClick={() =>
                           change((d) => returnPurchase(d, item.id))
                         }

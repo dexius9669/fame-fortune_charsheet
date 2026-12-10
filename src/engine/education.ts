@@ -454,7 +454,7 @@ export function languageList(c: Character) {
     const key = normalized(name),
       previous = map.get(key);
     map.set(key, {
-      name,
+      name: previous?.name || name,
       spoken: spoken || !!previous?.spoken,
       literate: literate || !!previous?.literate,
     });

@@ -1,8 +1,99 @@
-export const CURRENT_SCHEMA_VERSION = 1;
+import { magicProperties } from "../model/character";
+import { makeItem } from "../engine/equipment";
+
+export const CURRENT_SCHEMA_VERSION = 2;
 type Migration = (value: Record<string, unknown>) => Record<string, unknown>;
-// Add an explicit n -> n+1 adapter when the persisted schema changes.
-// AiF and the old DOM-field sheet do not have a safe numerical conversion.
-const migrations: Record<number, Migration> = {};
+const migrations: Record<number, Migration> = {
+  1: (value) => {
+    const generation = value.generation as Record<string, unknown> | undefined;
+    const inheritance = generation?.inheritance as
+      | Record<string, unknown>
+      | undefined;
+    const oldStep = Number(value.step);
+    const stages = [
+      "traits",
+      "origin",
+      "education",
+      "education",
+      "equipment",
+      "review",
+    ];
+    value.creationStage =
+      oldStep === 5 && generation?.doubled && !inheritance?.checked
+        ? "origin"
+        : stages[oldStep];
+    value.step = [
+      "traits",
+      "origin",
+      "education",
+      "equipment",
+      "review",
+    ].indexOf(String(value.creationStage));
+    if (generation) {
+      generation.ageChoiceMade = !!(generation.ageRoll || generation.manual);
+      generation.educationApproved =
+        Array.isArray(value.education) &&
+        value.education.length > 0 &&
+        value.education.every(
+          (x) => (x as Record<string, unknown>).requirementsConfirmed,
+        );
+    }
+    if (
+      inheritance?.checked &&
+      inheritance.received &&
+      typeof inheritance.pending === "string" &&
+      inheritance.pending.includes(
+        "меч заклинаний, доступный только Заклинателю",
+      ) &&
+      Array.isArray(value.items)
+    ) {
+      const alreadyExists = value.items.some(
+        (x) =>
+          (x as { magic?: { gift?: string } }).magic?.gift === "Меч заклинаний",
+      );
+      if (!alreadyExists) {
+        const sword = makeItem("shortsword");
+        // Missing historical properties were never rolled by the old engine.
+        // Do not invent them during a deterministic migration.
+        sword.id = String(value.id) + ":legacy-spell-sword";
+        sword.name = "Меч заклинаний";
+        sword.custom = {
+          id: "legacy-spell-sword",
+          name: sword.name,
+          category: "weapon",
+          priceBronze: null,
+          packSize: 1,
+          load: 1,
+          loadGroup: "",
+          line: 6619,
+          body: "Профиль и прежние неопределённые свойства клинка требуют уточнения. Владеть может любой Персонаж.",
+          training: "sword",
+          grade: 1,
+        };
+        sword.catalogId = "custom";
+        sword.magic = {
+          ...magicProperties(),
+          enchanted: true,
+          gift: "Меч заклинаний",
+          poolKind: "half",
+          profilePending: true,
+        };
+        sword.notes =
+          "Восстановлен прежний результат наследства без новых бросков. Исходная версия не определила профиль клинка, Б, металл, интеллект и запреты; уточните эти свойства с Рефери. Право владения от образования не зависит.";
+        value.items.push(sword);
+      }
+      inheritance.pending = "";
+      inheritance.resolution = [
+        inheritance.resolution,
+        "Исправлено прежнее ограничение владения мечом заклинаний; результат сохранён без повторных бросков.",
+      ]
+        .filter(Boolean)
+        .join("\n");
+    }
+    value.schemaVersion = 2;
+    return value;
+  },
+};
 export function migrateCharacter(value: unknown): unknown {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new Error("В файле отсутствует объект персонажа.");

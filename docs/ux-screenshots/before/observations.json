@@ -1,0 +1,201 @@
+[
+  {
+    "publishedError": "page.goto: net::ERR_EMPTY_RESPONSE at https://dexius9669.github.io/fame-fortune_charsheet/\nCall log:\n\u001b[2m  - navigating to \"https://dexius9669.github.io/fame-fortune_charsheet/\", waiting until \"load\"\u001b[22m\n"
+  },
+  {
+    "width": 1440,
+    "theme": "dark",
+    "screen": "traits",
+    "visibleInputs": 16,
+    "overflow": false
+  },
+  {
+    "width": 1440,
+    "theme": "dark",
+    "screen": "origin",
+    "visibleInputs": 6,
+    "overflow": false
+  },
+  {
+    "width": 1440,
+    "theme": "dark",
+    "screen": "education",
+    "visibleInputs": 5,
+    "overflow": false
+  },
+  {
+    "width": 1440,
+    "theme": "dark",
+    "screen": "magic",
+    "visibleInputs": 6,
+    "overflow": false
+  },
+  {
+    "width": 1440,
+    "theme": "dark",
+    "screen": "shop",
+    "visibleInputs": 6,
+    "overflow": false
+  },
+  {
+    "width": 1440,
+    "theme": "dark",
+    "screen": "inheritance",
+    "visibleInputs": 1,
+    "overflow": false
+  },
+  {
+    "width": 1440,
+    "theme": "dark",
+    "screen": "sheet",
+    "visibleInputs": 13,
+    "overflow": false
+  },
+  {
+    "width": 1440,
+    "theme": "light",
+    "screen": "traits",
+    "visibleInputs": 16,
+    "overflow": false
+  },
+  {
+    "width": 1440,
+    "theme": "light",
+    "screen": "origin",
+    "visibleInputs": 6,
+    "overflow": false
+  },
+  {
+    "width": 1440,
+    "theme": "light",
+    "screen": "education",
+    "visibleInputs": 5,
+    "overflow": false
+  },
+  {
+    "width": 1440,
+    "theme": "light",
+    "screen": "magic",
+    "visibleInputs": 6,
+    "overflow": false
+  },
+  {
+    "width": 1440,
+    "theme": "light",
+    "screen": "shop",
+    "visibleInputs": 6,
+    "overflow": false
+  },
+  {
+    "width": 1440,
+    "theme": "light",
+    "screen": "inheritance",
+    "visibleInputs": 1,
+    "overflow": false
+  },
+  {
+    "width": 1440,
+    "theme": "light",
+    "screen": "sheet",
+    "visibleInputs": 13,
+    "overflow": false
+  },
+  {
+    "width": 390,
+    "theme": "dark",
+    "screen": "traits",
+    "visibleInputs": 16,
+    "overflow": false
+  },
+  {
+    "width": 390,
+    "theme": "dark",
+    "screen": "origin",
+    "visibleInputs": 6,
+    "overflow": false
+  },
+  {
+    "width": 390,
+    "theme": "dark",
+    "screen": "education",
+    "visibleInputs": 5,
+    "overflow": false
+  },
+  {
+    "width": 390,
+    "theme": "dark",
+    "screen": "magic",
+    "visibleInputs": 6,
+    "overflow": false
+  },
+  {
+    "width": 390,
+    "theme": "dark",
+    "screen": "shop",
+    "visibleInputs": 6,
+    "overflow": false
+  },
+  {
+    "width": 390,
+    "theme": "dark",
+    "screen": "inheritance",
+    "visibleInputs": 1,
+    "overflow": false
+  },
+  {
+    "width": 390,
+    "theme": "dark",
+    "screen": "sheet",
+    "visibleInputs": 13,
+    "overflow": false
+  },
+  {
+    "width": 390,
+    "theme": "light",
+    "screen": "traits",
+    "visibleInputs": 16,
+    "overflow": false
+  },
+  {
+    "width": 390,
+    "theme": "light",
+    "screen": "origin",
+    "visibleInputs": 6,
+    "overflow": false
+  },
+  {
+    "width": 390,
+    "theme": "light",
+    "screen": "education",
+    "visibleInputs": 5,
+    "overflow": false
+  },
+  {
+    "width": 390,
+    "theme": "light",
+    "screen": "magic",
+    "visibleInputs": 6,
+    "overflow": false
+  },
+  {
+    "width": 390,
+    "theme": "light",
+    "screen": "shop",
+    "visibleInputs": 6,
+    "overflow": false
+  },
+  {
+    "width": 390,
+    "theme": "light",
+    "screen": "inheritance",
+    "visibleInputs": 1,
+    "overflow": false
+  },
+  {
+    "width": 390,
+    "theme": "light",
+    "screen": "sheet",
+    "visibleInputs": 13,
+    "overflow": false
+  }
+]
