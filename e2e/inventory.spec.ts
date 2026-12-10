@@ -29,6 +29,9 @@ async function saved(page: Page): Promise<Character> {
 async function openInventory(page: Page) {
   await page.getByRole("button", { name: "Имущество", exact: true }).click();
 }
+async function openActions(page: Page) {
+  await page.locator(".character-menu > summary").click();
+}
 const total = (c: Character) =>
   owned(c)
     .filter((x) => ammunitionType(x) === "arrows")
@@ -43,6 +46,12 @@ async function expectLoads(page: Page, self: number, mule: number) {
   await expect(page.locator(".carrier-load")).toContainText(`${mule}/18`);
 }
 async function fromMule(page: Page, amount: number, toQuiver: boolean) {
+  if (!(await page.locator(".carrier-cargo").first().isVisible()))
+    await page
+      .locator(".carrier-card")
+      .getByRole("button", { name: /^Груз/ })
+      .first()
+      .click();
   await page
     .locator('.carrier-cargo [data-catalog="arrows"]')
     .getByRole("button", { name: "Переложить: Стрелы, 20 шт.", exact: true })
@@ -110,14 +119,16 @@ test("Ержан: отдельная копия 60 → 53, пополнение,
   await expectLoads(page, 11, 6);
   for (let i = 0; i < 7; i++)
     await page
-      .getByRole("button", { name: "Выстрелить стрелой", exact: true })
+      .locator('[data-catalog="quiver"] .container-contents')
+      .getByRole("button", { name: "Израсходовать: Стрелы", exact: true })
+      .first()
       .click();
   let c = await saved(page);
   const q = c.items.find((x) => x.catalogId === "quiver")!;
   expect(containerCount(c, q.id)).toBe(13);
   await page
     .locator('[data-catalog="quiver"] > .inventory-quick-actions')
-    .getByRole("button", { name: "Пополнить колчан", exact: true })
+    .getByRole("button", { name: "Наполнить", exact: true })
     .click();
   c = await saved(page);
   expect(total(c)).toBe(53);
@@ -133,6 +144,7 @@ test("Ержан: отдельная копия 60 → 53, пополнение,
   await openInventory(page);
   await expectLoads(page, 11, 6);
   const download = page.waitForEvent("download");
+  await openActions(page);
   await page.getByRole("button", { name: "Экспорт JSON", exact: true }).click();
   const file = await download;
   await importText(page, await readFile((await file.path())!, "utf8"));
@@ -150,8 +162,10 @@ test("Ержан: отдельная копия 60 → 53, пополнение,
   await page.evaluate(() => {
     window.print = () => {};
   });
-  await page.locator(".print-menu > summary").click();
-  await page.getByRole("button", { name: "Полный лист", exact: true }).click();
+  await openActions(page);
+  await page
+    .getByRole("button", { name: "Печать: полный лист", exact: true })
+    .click();
   await page.emulateMedia({ media: "print" });
   await expect(page.locator(".print-sheet")).toContainText("20/20");
   await expect(page.locator(".print-sheet")).toContainText("6/18");
@@ -314,6 +328,7 @@ test("животное: preview всадника, лагерь, перенос �
     .getByRole("dialog")
     .getByRole("button", { name: /^Пони \/ мул/ })
     .click();
+  await page.locator(".carrier-card").locator(".action-menu > summary").click();
   await page
     .locator(".carrier-card")
     .getByRole("button", { name: "Продать / удалить", exact: true })
@@ -383,6 +398,12 @@ test("имущество: обе темы, мобильные размеры, б
         path,
         contentType: "image/png",
       });
+      if (!(await page.locator(".carrier-cargo").first().isVisible()))
+        await page
+          .locator(".carrier-card")
+          .getByRole("button", { name: /^Груз/ })
+          .first()
+          .click();
       await page
         .locator('.carrier-cargo [data-catalog="arrows"]')
         .getByRole("button", {
@@ -415,12 +436,14 @@ test("болты: комплект 30, быстрый расход до нуля
   await openInventory(page);
   expect(containerCount(await saved(page), box.id)).toBe(30);
   await page
-    .getByRole("button", { name: "Выстрелить болтом", exact: true })
+    .locator('[data-catalog="boltcase"] .container-contents')
+    .getByRole("button", { name: "Израсходовать: Болты", exact: true })
+    .first()
     .click();
   expect(containerCount(await saved(page), box.id)).toBe(29);
   await page
     .locator('[data-catalog="boltcase"] > .inventory-quick-actions')
-    .getByRole("button", { name: "Пополнить чехол", exact: true })
+    .getByRole("button", { name: "Наполнить", exact: true })
     .click();
   expect(containerCount(await saved(page), box.id)).toBe(30);
   const empty = createCharacter(true);
@@ -430,7 +453,10 @@ test("болты: комплект 30, быстрый расход до нуля
   await openInventory(page);
   await expect(
     page.getByRole("button", { name: "Выстрелить стрелой", exact: true }),
-  ).toBeDisabled();
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Подобрать боеприпасы", exact: true }),
+  ).toHaveCount(0);
 });
 
 test("разделённые покупки: общий запас, частичный перенос, reload и однократный возврат", async ({
@@ -502,7 +528,10 @@ test("фактически используемое оружие меняет з
   const before = inventoryLoad(await saved(page)).load;
   await expect(page.locator(".defense-value")).toContainText("+1");
   await page
-    .getByRole("button", { name: "Использовать: Лук, составной", exact: true })
+    .getByRole("button", {
+      name: "Взять в руку: Лук, составной",
+      exact: true,
+    })
     .click();
   await expect(page.locator(".defense-value")).toContainText("Нет применимого");
   let current = await saved(page);
@@ -511,7 +540,7 @@ test("фактически используемое оружие меняет з
   );
   expect(inventoryLoad(current).load).toBe(before);
   await page
-    .getByRole("button", { name: "Использовать: Кинжал", exact: true })
+    .getByRole("button", { name: "Взять в руку: Кинжал", exact: true })
     .click();
   await expect(page.locator(".defense-value")).toContainText("+1");
   current = await saved(page);

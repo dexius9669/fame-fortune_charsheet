@@ -1,16 +1,9 @@
 import { useState } from "react";
 import { catalogs } from "../data";
-import {
-  newId,
-  physicalTraits,
-  recordRuling,
-  traitNames,
-  type Character,
-} from "../model/character";
+import { newId, recordRuling, type Character } from "../model/character";
 import {
   canRaiseWounds,
   fatigueState,
-  fmtDays,
   healthModifier,
   modifiers,
   permanentScores,
@@ -38,7 +31,6 @@ import {
   arts,
   exertion,
   advanceTime,
-  knownSpells,
   rest,
   strainLimit,
 } from "../engine/magic";
@@ -52,6 +44,7 @@ import {
   Select,
   type ScreenProps,
 } from "./shared";
+import { hexText, itemText, roundText, woundText } from "./text";
 import { characterWarnings } from "../engine/character";
 
 export function Summary({ c }: { c: Character }) {
@@ -84,7 +77,7 @@ export function Summary({ c }: { c: Character }) {
         <small>{pace.name}</small>
       </div>
       <div>
-        <span>Движение</span>
+        <span className="stat-label">Движение</span>
         <strong>
           {pace.round} <i>м/раунд</i>
         </strong>
@@ -142,7 +135,7 @@ export function Derived({ c, change }: ScreenProps) {
             </h3>
             <p>
               Слабый: Сила 2–4; средний: 5–9; сильный: 10+. Вместимость = Сила +
-              4 = {current.strength + 4} предметов.
+              4 = {itemText(current.strength + 4)}.
             </p>
           </div>
           <div>
@@ -266,7 +259,7 @@ export function Health({ c, change, notice }: ScreenProps) {
         <div className="health-toolbar">
           <div className="large-value">
             {c.vitals.wounds}
-            <span> / {woundLimit(c)} ранений</span>
+            <span> / {woundText(woundLimit(c))}</span>
           </div>
           <div className="toolbar">
             <button
@@ -362,9 +355,12 @@ export function Health({ c, change, notice }: ScreenProps) {
             />
           </div>
           <p className="micro">
-            Уже учтено: {c.vitals.effortElapsed}{" "}
-            {c.vitals.effortKind === "heavy" ? "ч." : "раундов"}. При переноске
-            Нагрузки выше Вместимости интервалы усталости сокращаются вдвое.
+            Уже учтено:{" "}
+            {c.vitals.effortKind === "heavy"
+              ? `${c.vitals.effortElapsed} ч.`
+              : roundText(c.vitals.effortElapsed)}
+            . При переноске Нагрузки выше Вместимости интервалы усталости
+            сокращаются вдвое.
           </p>
           <button onClick={() => change((d) => exertion(d, kind, effort))}>
             Учесть продолжение усилия
@@ -694,7 +690,7 @@ export function Combat({ c, change }: ScreenProps) {
               <p>
                 {p.wounds === 0
                   ? "Приём без ранений"
-                  : `Обычное попадание: ${p.wounds} ранений.`}{" "}
+                  : `Обычное попадание: ${woundText(p.wounds)}.`}{" "}
                 {d.body}
               </p>
               <small>
@@ -819,7 +815,7 @@ export function Combat({ c, change }: ScreenProps) {
             Бег <b>{pace.run ?? "невозможен"}</b>
           </span>
           <span>
-            По открытой местности <b>{pace.day} гекса/день</b>
+            По открытой местности <b>{hexText(pace.day)} в день</b>
           </span>
         </div>
         <p className="hint">
@@ -831,38 +827,6 @@ export function Combat({ c, change }: ScreenProps) {
           title="Условия использования снаряжения"
         />
       </Section>
-    </>
-  );
-}
-export function Overview(props: ScreenProps) {
-  const { c } = props,
-    t = scores(c);
-  return (
-    <>
-      <div className="trait-ribbon">
-        {Object.entries(t).map(([key, value]) => (
-          <div key={key}>
-            <small>{traitNames[key as keyof typeof traitNames]}</small>
-            <b>{value}</b>
-          </div>
-        ))}
-      </div>
-      <Health {...props} />
-      <Combat {...props} />
-      <Derived {...props} />
-      <details className="section details">
-        <summary>Физические Черты без временных воздействий</summary>
-        {physicalTraits.map((key) => (
-          <p key={key}>
-            {traitNames[key]}: {permanentScores(c)[key]}
-          </p>
-        ))}
-        <p>
-          Пройденное начальное образование:{" "}
-          {fmtDays(educationResult(c).initialSpent)}. Известно магических
-          формул: {knownSpells(c).length}.
-        </p>
-      </details>
     </>
   );
 }

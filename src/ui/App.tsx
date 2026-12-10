@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type MouseEvent } from "react";
 import { catalogs } from "../data";
 import {
   createCharacter,
@@ -33,7 +33,6 @@ import {
   saveRepository,
   type Repository,
 } from "../storage";
-import { Identity } from "./Identity";
 import { Education } from "./EducationBuilder";
 import { Inventory } from "./Inventory";
 import { Overview } from "./PlaySheet";
@@ -50,6 +49,7 @@ import {
   type ScreenProps,
 } from "./shared";
 import { PrintSheet } from "../print/PrintSheet";
+import { ageText } from "./text";
 
 const steps = [
   "Черты",
@@ -173,9 +173,29 @@ export function App() {
       x.body &&
       (!search || x.title.toLowerCase().includes(search.toLowerCase())),
   );
+  const appScreen = !c
+    ? "sheet"
+    : c.mode === "creation"
+      ? step === 2 || step === 3
+        ? "catalog"
+        : "creation"
+      : tab === "inventory"
+        ? "inventory"
+        : tab === "education"
+          ? "catalog"
+          : "sheet";
+  const professions = c
+    ? educationResult(c)
+        .entries.filter((x) => x.complete && x.course.category === "Профессии")
+        .map((x) => x.course.name)
+    : [];
+  const closeActionMenu = (event: MouseEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).closest("button"))
+      event.currentTarget.closest("details")?.removeAttribute("open");
+  };
   return (
     <>
-      <div className="app-shell">
+      <div className="app-shell" data-screen={appScreen}>
         <a className="skip-link" href="#workspace">
           К основному содержимому
         </a>
@@ -319,41 +339,69 @@ export function App() {
           </main>
         ) : (
           <>
-            <div className="character-heading">
+            <div className="character-bar">
               <div>
-                <p className="eyebrow">
-                  {c.mode === "creation"
-                    ? `Создание персонажа · шаг ${step + 1} из 5`
-                    : "Кампания"}
-                </p>
-                <h1>
+                <h1
+                  className={c.mode === "creation" ? "page-title" : undefined}
+                  aria-live="polite"
+                >
                   {c.identity.name ||
                     (c.mode === "creation"
                       ? steps[step]
                       : "Искатель приключений")}
                 </h1>
-                <p>
-                  {c.age} лет ·{" "}
-                  {origins[c.generation.origin].name.toLowerCase()}{" "}
-                  происхождение
-                  {c.identity.community ? " · " + c.identity.community : ""}
+                <p className="character-meta">
+                  {c.mode === "creation"
+                    ? [
+                        `Создание персонажа · шаг ${step + 1} из ${steps.length}`,
+                        ageText(c.age),
+                        `${origins[c.generation.origin].name.toLowerCase()} происхождение`,
+                      ].join(" · ")
+                    : [
+                        professions.join(" · ") || "Искатель приключений",
+                        ageText(c.age),
+                        `${origins[c.generation.origin].name.toLowerCase()} происхождение`,
+                        c.identity.community,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                 </p>
               </div>
-              <div className="toolbar">
-                <button
-                  onClick={() =>
-                    download(
-                      filename(c.identity.name) + ".json",
-                      exportCharacter(c),
-                    )
-                  }
-                >
-                  Экспорт JSON
-                </button>
-                <details className="print-menu">
-                  <summary>Печать / PDF</summary>
-                  <button onClick={() => print(true)}>Компактный лист</button>
-                  <button onClick={() => print(false)}>Полный лист</button>
+              <div className="character-tools">
+                <div className="dice-tool" aria-label="Быстрый бросок 2к6">
+                  <button
+                    onClick={() => {
+                      const result = roll2d6();
+                      setDice(result.join(" + ") + " = " + sum(result));
+                    }}
+                  >
+                    Бросить 2к6
+                  </button>
+                  <output aria-live="polite">2к6: {dice || "—"}</output>
+                </div>
+                <details className="action-menu character-menu">
+                  <summary aria-label="Действия персонажа">Действия</summary>
+                  <div className="action-menu-panel" onClick={closeActionMenu}>
+                    <button
+                      onClick={() =>
+                        download(
+                          filename(c.identity.name) + ".json",
+                          exportCharacter(c),
+                        )
+                      }
+                    >
+                      Экспорт JSON
+                    </button>
+                    <button onClick={() => print(true)}>
+                      Печать: компактный лист
+                    </button>
+                    <button onClick={() => print(false)}>
+                      Печать: полный лист
+                    </button>
+                    <p className="micro">
+                      A4 · PDF через диалог печати браузера
+                    </p>
+                  </div>
                 </details>
               </div>
             </div>
@@ -457,39 +505,21 @@ export function App() {
                 </main>
               </>
             ) : (
-              <div className="workspace-grid">
-                <aside className="sidebar">
-                  <nav aria-label="Разделы листа">
-                    {tabs
-                      .filter(([id]) => id !== "magic" || arts(c).length > 0)
-                      .map(([id, label]) => (
-                        <button
-                          key={id}
-                          className={tab === id ? "active" : ""}
-                          aria-current={tab === id ? "page" : undefined}
-                          onClick={() => setTab(id)}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                  </nav>
-                  <div className="dice-tool">
-                    <button
-                      onClick={() => {
-                        const result = roll2d6();
-                        setDice(result.join(" + ") + " = " + sum(result));
-                      }}
-                    >
-                      Бросить 2к6
-                    </button>
-                    <output aria-live="polite">{dice || "—"}</output>
-                  </div>
-                  <p className="micro">
-                    Бросок Атаки 8+ · Бросок Защиты 9+
-                    <br />
-                    Каждое деяние имеет последствия.
-                  </p>
-                </aside>
+              <>
+                <nav className="tab-bar" aria-label="Разделы листа">
+                  {tabs
+                    .filter(([id]) => id !== "magic" || arts(c).length > 0)
+                    .map(([id, label]) => (
+                      <button
+                        key={id}
+                        className={tab === id ? "active" : ""}
+                        aria-current={tab === id ? "page" : undefined}
+                        onClick={() => setTab(id)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                </nav>
                 <main id="workspace" key={c.id + "-" + tab}>
                   {tab === "sheet" && (
                     <Overview
@@ -498,7 +528,6 @@ export function App() {
                       openInventory={() => setTab("inventory")}
                     />
                   )}
-                  {tab === "identity" && <Identity {...props} />}
                   {tab === "education" && <Education {...props} />}
                   {tab === "inventory" && (
                     <>
@@ -512,32 +541,9 @@ export function App() {
                     </>
                   )}
                   {tab === "magic" && <Magic {...props} />}
-                  {tab === "companions" && <Companions {...props} />}
                   {tab === "records" && <Records {...props} />}
-                  {tab === "reference" && (
-                    <Section title="Справочник правил 3.3_15">
-                      <Field
-                        label="Поиск раздела правил"
-                        value={search}
-                        onChange={setSearch}
-                      />
-                      <p className="micro">
-                        Дословные разделы предоставленного автором файла. В
-                        исходной шапке сохранилась отметка 3.3.14; используется
-                        содержимое файла 15-й версии.
-                      </p>
-                      {refs.map((x) => (
-                        <Rule
-                          key={x.line}
-                          title={x.title}
-                          body={x.body}
-                          line={x.line}
-                        />
-                      ))}
-                    </Section>
-                  )}
                 </main>
-              </div>
+              </>
             )}
           </>
         )}
@@ -634,7 +640,7 @@ export function App() {
                     {x.mode === "creation"
                       ? `Создание · шаг ${x.step + 1}`
                       : "Кампания"}{" "}
-                    · {x.age} лет
+                    · {ageText(x.age)}
                   </small>
                 </button>
                 <div className="toolbar">

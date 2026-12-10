@@ -26,6 +26,7 @@ import { inheritanceProbability } from "../engine/inheritance";
 import { Identity, OriginScreen } from "./Identity";
 import { Inheritance } from "./Inheritance";
 import { Check, Field, Num, Section, type ScreenProps } from "./shared";
+import { ageText } from "./text";
 
 export function TraitStep(props: ScreenProps) {
   const { c, change } = props,
@@ -208,8 +209,8 @@ export function OriginStep(props: ScreenProps) {
         ) : (
           <>
             <p className="origin-result">
-              <b>{origins[c.generation.origin].name} происхождение</b> · {c.age}{" "}
-              лет
+              <b>{origins[c.generation.origin].name} происхождение</b> ·{" "}
+              {ageText(c.age)}
             </p>
             <p>{descriptions[c.generation.origin]}</p>
             <p>
@@ -223,7 +224,7 @@ export function OriginStep(props: ScreenProps) {
                   <h3>Сохранить возраст</h3>
                   <dl>
                     <dt>Возраст</dt>
-                    <dd>{old.age} лет</dd>
+                    <dd>{ageText(old.age)}</dd>
                     <dt>Образование</dt>
                     <dd>{fmtDays(educationBudget(old).total)}</dd>
                     <dt>Потеря физических Черт</dt>
@@ -248,7 +249,7 @@ export function OriginStep(props: ScreenProps) {
                   <h3>Удвоить возраст</h3>
                   <dl>
                     <dt>Возраст</dt>
-                    <dd>{older.age} лет</dd>
+                    <dd>{ageText(older.age)}</dd>
                     <dt>Образование</dt>
                     <dd>{fmtDays(educationBudget(older).total)}</dd>
                     <dt>Потеря физических Черт</dt>

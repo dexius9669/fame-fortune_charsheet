@@ -38,6 +38,7 @@ import {
   Select,
   type ScreenProps,
 } from "./shared";
+import { count } from "./text";
 const talismanMode = (name: string) =>
   (
     ({
@@ -466,7 +467,8 @@ export function Magic({ c, change }: ScreenProps) {
                 · {prepared.status}
               </h3>
               <p>
-                Осталось {prepared.remaining} из {prepared.rounds} раундов.
+                Осталось {prepared.remaining} из{" "}
+                {count(prepared.rounds, "раунда", "раундов", "раундов")}.
                 Собственного Напряжения оплачено {prepared.ownCost}; цель:{" "}
                 {prepared.target || "не указана"}.
               </p>

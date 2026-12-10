@@ -23,6 +23,7 @@ import { attackProfile } from "../engine/combat";
 import { educationResult, languageList } from "../engine/education";
 import { arts, knownSpells, strainLimit } from "../engine/magic";
 import { Markdown } from "../ui/shared";
+import { ageText, count, hexText } from "../ui/text";
 
 export function PrintSheet({ c, compact }: { c: Character; compact: boolean }) {
   const pace = movement(c),
@@ -41,7 +42,7 @@ export function PrintSheet({ c, compact }: { c: Character; compact: boolean }) {
         <h1>{c.identity.name || "Без имени"}</h1>
         <p>
           {c.identity.player && "Игрок: " + c.identity.player + " · "}
-          {c.age} лет · {c.identity.people} ·{" "}
+          {ageText(c.age)} · {c.identity.people} ·{" "}
           {origins[c.generation.origin].name} происхождение
         </p>
         <p>
@@ -157,7 +158,7 @@ export function PrintSheet({ c, compact }: { c: Character; compact: boolean }) {
           </b>{" "}
           {x.complete
             ? "Освоено"
-            : `${x.progress} из ${x.plan.days} учебных дней`}
+            : `${x.progress} из ${count(x.plan.days, "учебного дня", "учебных дней", "учебных дней")}`}
           {!compact && x.entry.notes ? " · " + x.entry.notes : ""}
         </p>
       ))}
@@ -236,7 +237,7 @@ export function PrintSheet({ c, compact }: { c: Character; compact: boolean }) {
           {carrierLoads(c).map((x) => (
             <p key={x.id}>
               <b>{x.name}</b> · груз {x.load}/{x.capacity}; скорость{" "}
-              {x.actualSpeed} гекса/день;{" "}
+              {hexText(x.actualSpeed)} в день;{" "}
               {x.present ? "сопровождает" : "вне отряда"}; корм {x.feed}, вода{" "}
               {x.water}. {x.notes}
             </p>

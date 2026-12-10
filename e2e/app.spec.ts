@@ -18,6 +18,9 @@ async function importCharacter(
     buffer: Buffer.from(exportCharacter(character)),
   });
 }
+async function openActions(page: Page) {
+  await page.locator(".character-menu > summary").click();
+}
 async function assertNoOverflow(page: Page) {
   expect(
     await page.evaluate(
@@ -50,7 +53,7 @@ test("применение чужой традиции, отмена и сохр
       exact: true,
     })
     .click();
-  await expect(page.locator(".preparation")).toContainText("из 1 раундов");
+  await expect(page.locator(".preparation")).toContainText("из 1 раунда");
   await expect(page.locator(".summary-strip")).toContainText("4 / 6");
   await page
     .getByRole("button", { name: "Отменить подготовку", exact: true })
@@ -81,7 +84,10 @@ test("планшет, ноутбук и узкий телефон: ресурс�
       .getByRole("button", { name: "Персонаж", exact: true })
       .click();
     await page
-      .getByRole("button", { name: "Изменить общие сведения", exact: true })
+      .getByRole("button", {
+        name: "Изменить Черты и общие сведения",
+        exact: true,
+      })
       .click();
     await assertNoOverflow(page);
     await page.getByLabel("Закрыть диалог").click();
@@ -335,6 +341,7 @@ test("JSON, конфликт идентификаторов, поврежден�
     page.getByRole("heading", { name: "Герой JSON (копия)", exact: true }),
   ).toBeVisible();
   const download = page.waitForEvent("download");
+  await openActions(page);
   await page.getByRole("button", { name: "Экспорт JSON", exact: true }).click();
   expect((await download).suggestedFilename()).toContain(".json");
   const saved = await page.evaluate(
@@ -377,8 +384,10 @@ test("большой лист, длинные русские строки, пе�
     path: testInfo.outputPath("large-dark.png"),
     fullPage: true,
   });
-  await page.locator(".print-menu>summary").click();
-  await page.getByRole("button", { name: "Полный лист", exact: true }).click();
+  await openActions(page);
+  await page
+    .getByRole("button", { name: "Печать: полный лист", exact: true })
+    .click();
   await page.emulateMedia({ media: "print" });
   await page.waitForTimeout(300);
   await expect(page.locator(".print-sheet")).toBeVisible();

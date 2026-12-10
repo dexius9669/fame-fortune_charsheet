@@ -33,6 +33,9 @@ async function noOverflow(page: Page) {
   ).toBe(true);
 }
 
+async function openActions(page: Page) {
+  await page.locator(".character-menu > summary").click();
+}
 async function approveEducation(page: Page) {
   const approval = page.getByLabel(
     "Начальное образование согласовано с Рефери",
@@ -114,7 +117,7 @@ test("A и D: создание без ручных полей, припасы и
   await page.getByRole("button", { name: "Ранение +1", exact: true }).click();
   expect((await saved(page)).vitals.wounds).toBe(before.vitals.wounds + 1);
   await page
-    .getByRole("button", { name: "Израсходовать: Факелы, 6 шт.", exact: true })
+    .getByRole("button", { name: "Израсходовать: Факелы", exact: true })
     .click();
   expect(
     (await saved(page)).items.find(
@@ -150,9 +153,7 @@ test("B: возраст, раннее наследство, связанные �
   c.traits.base.strength = 11;
   setCreationStage(c, "origin");
   await importCharacter(page, c);
-  await expect(page.locator(".age-comparison")).toContainText(
-    "52 года".replace(" года", " лет"),
-  );
+  await expect(page.locator(".age-comparison")).toContainText("52 года");
   await page
     .getByRole("button", { name: "Удвоить возраст", exact: true })
     .first()
@@ -334,6 +335,54 @@ test("магазин: количество в строке, наследство
   );
 });
 
+test("журнал: компактная запись, категории и общие заметки", async ({
+  page,
+}) => {
+  await page.goto("./");
+  const c = person();
+  finishCreation(c);
+  await importCharacter(page, c);
+  await page.getByRole("button", { name: "Журнал", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Журнал", exact: true }),
+  ).toBeVisible();
+  const add = page.getByRole("button", {
+    name: "+ Новая запись",
+    exact: true,
+  });
+  await expect(add).toBeVisible();
+  const box = await add.boundingBox();
+  expect(box!.width).toBeLessThan(240);
+  await add.click();
+  await page.getByLabel("Название записи").fill("Вернуть клинок отца");
+  await page.getByRole("button", { name: "Готово", exact: true }).click();
+  await expect(page.locator(".record-card")).toContainText(
+    "Вернуть клинок отца",
+  );
+  await page
+    .getByRole("button", { name: "Общие заметки", exact: true })
+    .click();
+  await expect(page.locator(".empty-state")).toContainText(
+    "Общих заметок пока нет",
+  );
+  await page
+    .getByRole("button", { name: "Редактировать заметки", exact: true })
+    .click();
+  await page
+    .getByLabel("Общие заметки персонажа")
+    .fill("Держать путь на север до заморозков.");
+  await page.getByRole("button", { name: "Готово", exact: true }).click();
+  await page.reload();
+  await page.getByRole("button", { name: "Журнал", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Общие заметки", exact: true })
+    .click();
+  await expect(page.locator(".notes-text")).toContainText(
+    "Держать путь на север",
+  );
+  await noOverflow(page);
+});
+
 test("E: после приключения обучение, добыча, экспорт и повторный импорт", async ({
   page,
 }) => {
@@ -369,6 +418,7 @@ test("E: после приключения обучение, добыча, эк�
     ),
   ).toBe(true);
   const download = page.waitForEvent("download");
+  await openActions(page);
   await page.getByRole("button", { name: "Экспорт JSON", exact: true }).click();
   expect((await download).suggestedFilename()).toContain(".json");
   const after = await saved(page);

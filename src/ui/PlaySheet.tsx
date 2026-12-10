@@ -5,21 +5,23 @@ import { attackProfile } from "../engine/combat";
 import { educationResult } from "../engine/education";
 import {
   addWounds,
+  ammunitionType,
+  containerCapacity,
+  containerCount,
+  containerType,
+  consumeSupply,
   defense,
+  fillContainer,
   healWounds,
   healthStatus,
+  inventoryName,
   itemDefinition,
-  useWeapon,
-  ammunitionType,
-  containerType,
-  containerCount,
-  containerCapacity,
-  fillContainer,
-  spendAmmunition,
-  setWater,
-  consumeSupply,
   owned,
+  recoverAmmunition,
   scores,
+  setWater,
+  spendAmmunition,
+  useWeapon,
   type DefenseContext,
 } from "../engine/equipment";
 import { arts, knownSpells } from "../engine/magic";
@@ -28,6 +30,7 @@ import { Combat, Derived, Health } from "./Sheet";
 import { Errors, Modal, Section, type ScreenProps } from "./shared";
 import { LogisticsSummary } from "./Inventory";
 import { characterWarnings } from "../engine/character";
+import { itemText } from "./text";
 
 const supplies = new Set([
   "torches",
@@ -40,15 +43,52 @@ const supplies = new Set([
   "stones",
   "javelins",
 ]);
+
+const defenseContexts: { id: DefenseContext; label: string }[] = [
+  { id: "melee", label: "Ближняя атака" },
+  { id: "heavy", label: "Тяжёлое оружие" },
+  { id: "ranged", label: "Стрельба и метание" },
+  { id: "piercing-close", label: "Бронебойное вблизи" },
+  { id: "special-piercing", label: "Особое пробитие" },
+];
+
+const ammoLabels: Record<string, { one: string; many: string; label: string }> =
+  {
+    arrows: { one: "стрела", many: "стрелы", label: "Стрелы" },
+    bolts: { one: "болт", many: "болты", label: "Болты" },
+    stones: { one: "камень", many: "камни", label: "Камни" },
+  };
+
+function ammoKindFor(training?: string) {
+  return training === "crossbow"
+    ? "bolts"
+    : training === "sling"
+      ? "stones"
+      : "arrows";
+}
+
+function weaponLimitation(
+  c: ScreenProps["c"],
+  p: ReturnType<typeof attackProfile>,
+) {
+  if (c.combat.blind) return "Атака недоступна: Полная Слепота.";
+  if (c.combat.paralyzed) return "Атака недоступна: Паралич.";
+  if (!p.canAttack) return "Атака недоступна: уточните профиль оружия.";
+  if (p.training < 1)
+    return "Нет полной оружейной подготовки: особые свойства ограничены.";
+  if (p.strengthPenalty < 0)
+    return `Сила ниже категории оружия: ${p.strengthPenalty} к БА.`;
+  return "";
+}
+
 export function Overview(
   props: ScreenProps & { openMagic: () => void; openInventory: () => void },
 ) {
   const { c, change, openMagic, openInventory } = props;
   const [editor, setEditor] = useState(""),
-    [context, setContext] = useState<DefenseContext>("melee");
+    [expandedWeapon, setExpandedWeapon] = useState("");
   const values = scores(c),
-    education = educationResult(c),
-    protection = defense(c, context);
+    education = educationResult(c);
   const weapons = owned(c).filter(
     (x) => itemDefinition(x).category === "weapon" && x.location === "self",
   );
@@ -58,50 +98,41 @@ export function Overview(
       ["owned", "used"].includes(x.status) &&
       supplies.has(itemDefinition(x).id),
   );
+  const containers = owned(c).filter(
+    (x) => x.location === "self" && containerType(x),
+  );
   const activeConditions = c.vitals.conditions.filter((x) => x.active),
     state = modifiers(c);
-  const professions = education.entries
-    .filter((x) => x.complete && x.course.category === "Профессии")
-    .map((x) => x.course.name);
+  const protections = defenseContexts.map((context) => ({
+    ...context,
+    ...defense(c, context.id),
+  }));
+  const mainProtection = protections[0];
+  const fatigue = ["Отдохнувший", "Утомлённый", "Изнурённый"][fatigueState(c)];
+
   return (
     <>
-      <div className="play-heading">
-        <p>
-          {professions.join(" · ") || "Искатель приключений"} · {c.age} лет
-        </p>
-        <button className="text-button" onClick={() => setEditor("identity")}>
-          Изменить общие сведения
-        </button>
-      </div>
-      <div className="trait-ribbon">
-        {traits.map((t) => (
-          <div key={t}>
-            <small>{traitNames[t]}</small>
-            <b>{values[t]}</b>
-          </div>
-        ))}
-      </div>
-      <div className="play-actions" aria-label="Быстрые действия">
-        <button
-          className="danger-button"
-          onClick={() => change((d) => addWounds(d, 1))}
-        >
-          Ранение +1
-        </button>
-        <button
-          disabled={c.vitals.wounds === 0 || healthStatus(c) === "Погиб"}
-          onClick={() => change((d) => healWounds(d, 1))}
-        >
-          Лечение −1
-        </button>
-        <button onClick={() => setEditor("health")}>Состояние и отдых</button>
-        <button onClick={openInventory}>Экипировать / предметы</button>
-        {arts(c).length > 0 && (
-          <button onClick={openMagic}>
-            Применить формулу · {knownSpells(c).length}
+      <section className="trait-section" aria-labelledby="traits-heading">
+        <div className="section-heading">
+          <h2 id="traits-heading">Черты</h2>
+          <button
+            className="text-button"
+            aria-label="Изменить Черты и общие сведения"
+            onClick={() => setEditor("identity")}
+          >
+            Изменить
           </button>
-        )}
-      </div>
+        </div>
+        <dl className="trait-table">
+          {traits.map((t) => (
+            <div className="trait-cell" key={t}>
+              <dt className="trait-name">{traitNames[t]}</dt>
+              <dd className="trait-value">{values[t]}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
       <Section
         title="Состояние"
         aside={
@@ -110,13 +141,35 @@ export function Overview(
           </button>
         }
       >
-        <p>
-          {healthStatus(c)} ·{" "}
-          {["Отдохнувший", "Утомлённый", "Изнурённый"][fatigueState(c)]}
-          {weakened(c)
-            ? " · Ослаблен: −2 к применимым действиям, скорость не быстрее половины"
-            : ""}
-        </p>
+        <div className="state-row">
+          <p className="state-line">
+            <strong>{healthStatus(c)}</strong>
+            <span>· {fatigue}</span>
+            {weakened(c) && (
+              <span>
+                · Ослаблен: −2 к применимым действиям, скорость не быстрее
+                половины
+              </span>
+            )}
+          </p>
+          <div className="context-actions" aria-label="Действия состояния">
+            <button
+              className="danger-button"
+              onClick={() => change((d) => addWounds(d, 1))}
+            >
+              Ранение +1
+            </button>
+            <button
+              disabled={c.vitals.wounds === 0 || healthStatus(c) === "Погиб"}
+              onClick={() => change((d) => healWounds(d, 1))}
+            >
+              Лечение −1
+            </button>
+            <button onClick={() => setEditor("health")}>
+              Отдых и усталость
+            </button>
+          </div>
+        </div>
         {activeConditions.length > 0 && (
           <ul className="active-conditions">
             {activeConditions.map((x) => (
@@ -151,8 +204,9 @@ export function Overview(
           </p>
         )}
       </Section>
+
       <Section
-        title="Оружие"
+        title="Вооружение"
         aside={
           <button className="text-button" onClick={() => setEditor("combat")}>
             Подробнее о бое
@@ -160,202 +214,289 @@ export function Overview(
         }
       >
         <p className="hint">
-          Бросок Атаки: 2к6 + поправка, успех на 8+. Боевые свойства зависят от
-          оружия и подготовки.
+          БА: 2к6 + поправка, успех на 8+. Свойства учитывают подготовку и Силу.
         </p>
-        <div className="play-weapons">
-          {weapons.map((x) => {
-            const p = attackProfile(c, x),
-              def = itemDefinition(x);
-            return (
-              <article className="play-weapon" key={x.id}>
-                <div>
-                  <h3>
-                    {x.name}
-                    {x.primary ? " · основное" : ""}
-                    {(
-                      c.combat.activeWeaponId === undefined
-                        ? x.primary
-                        : c.combat.activeWeaponId === x.id
-                    )
-                      ? " · используется"
-                      : ""}
-                  </h3>
-                  <small>
-                    {def.twoHanded || x.hands === "two"
-                      ? "Двуручный хват"
-                      : "Одноручный хват"}
-                    {p.advantages
-                      ? " · особые преимущества доступны"
-                      : " · особые преимущества ограничены"}
-                  </small>
-                </div>
-                <div>
-                  <b>
-                    {p.canAttack
-                      ? `БА ${plus(p.modifier)}`
-                      : "Уточните профиль / состояние"}
-                  </b>
-                  <small>
-                    {p.wounds
-                      ? `${p.wounds} ранений при обычном попадании`
-                      : "Приём без ранений"}
-                  </small>
-                </div>
-                {(c.combat.activeWeaponId === undefined
-                  ? !x.primary
-                  : c.combat.activeWeaponId !== x.id) && (
-                  <button
-                    aria-label={`Использовать: ${x.name}`}
-                    onClick={() => change((d) => useWeapon(d, x.id))}
-                  >
-                    Использовать
-                  </button>
-                )}
-                {def.ranged && (
-                  <button
-                    aria-label={`Выстрелить: ${x.name}`}
-                    disabled={
-                      !c.items.some(
+        {weapons.length > 0 ? (
+          <div className="weapon-table" role="table" aria-label="Вооружение">
+            <div className="weapon-head" role="row">
+              <span role="columnheader">Оружие</span>
+              <span role="columnheader">БА</span>
+              <span role="columnheader">Ранения</span>
+              <span role="columnheader">Свойства</span>
+              <span role="columnheader" aria-label="Действия" />
+            </div>
+            {weapons.map((x) => {
+              const p = attackProfile(c, x),
+                def = itemDefinition(x),
+                active =
+                  c.combat.activeWeaponId === undefined
+                    ? x.primary
+                    : c.combat.activeWeaponId === x.id,
+                ammoKind = def.ranged ? ammoKindFor(def.training) : "",
+                ammoQuantity = ammoKind
+                  ? owned(c)
+                      .filter(
                         (v) =>
-                          v.status === "owned" &&
-                          v.quantity > 0 &&
                           v.location === "self" &&
-                          ammunitionType(v) ===
-                            (def.training === "crossbow"
-                              ? "bolts"
-                              : def.training === "sling"
-                                ? "stones"
-                                : "arrows"),
+                          ammunitionType(v) === ammoKind,
                       )
-                    }
-                    onClick={() =>
-                      change((d) => {
-                        useWeapon(d, x.id);
-                        spendAmmunition(
-                          d,
-                          def.training === "crossbow"
-                            ? "bolts"
-                            : def.training === "sling"
-                              ? "stones"
-                              : "arrows",
-                        );
-                      })
-                    }
+                      .reduce((n, v) => n + v.quantity, 0)
+                  : 0,
+                limitation = weaponLimitation(c, p),
+                detailsOpen = expandedWeapon === x.id;
+              return (
+                <div className="weapon-row" role="row" key={x.id}>
+                  <div className="weapon-name" role="cell">
+                    <b>{x.name}</b>
+                    <span className="badges">
+                      {x.primary && (
+                        <span className="badge accent">основное</span>
+                      )}
+                      {active && <span className="badge">в руке</span>}
+                    </span>
+                    <small>
+                      {def.twoHanded || x.hands === "two"
+                        ? "Двуручный хват"
+                        : def.id === "bastard"
+                          ? "Одна или две руки"
+                          : "Одноручный хват"}
+                    </small>
+                  </div>
+                  <div
+                    className="weapon-ba"
+                    role="cell"
+                    data-wounds={p.wounds}
+                    aria-label={`БА ${p.canAttack ? plus(p.modifier) : "недоступен"}, ранения ${p.wounds}`}
                   >
-                    Выстрелить
-                  </button>
-                )}
-                <details>
-                  <summary>Расчёт и свойства</summary>
-                  <p>{p.detail}</p>
-                  <p>{def.body}</p>
-                </details>
-              </article>
-            );
-          })}
-        </div>
-        {!weapons.length && (
-          <p>
+                    {p.canAttack ? plus(p.modifier) : "—"}
+                  </div>
+                  <div className="weapon-wounds" role="cell">
+                    {p.wounds}
+                  </div>
+                  <div className="weapon-props" role="cell">
+                    {def.body || "Без особых свойств."}
+                    {limitation && (
+                      <span className="limitation">{limitation}</span>
+                    )}
+                  </div>
+                  <div className="weapon-actions" role="cell">
+                    {!active && (
+                      <button
+                        aria-label={`Взять в руку: ${x.name}`}
+                        onClick={() => change((d) => useWeapon(d, x.id))}
+                      >
+                        Взять в руку
+                      </button>
+                    )}
+                    {ammoKind && (
+                      <span
+                        className="ammo-chip"
+                        aria-label={`${ammoLabels[ammoKind].label}: ${ammoQuantity}`}
+                      >
+                        <span>{ammoLabels[ammoKind].label}</span>
+                        <button
+                          className="qty-button"
+                          aria-label={`Израсходовать: ${ammoLabels[ammoKind].one} для ${x.name}`}
+                          disabled={ammoQuantity <= 0}
+                          onClick={() =>
+                            change((d) => spendAmmunition(d, ammoKind))
+                          }
+                        >
+                          −
+                        </button>
+                        <b>{ammoQuantity}</b>
+                        <button
+                          className="qty-button"
+                          aria-label={`Записать полученное: ${ammoLabels[ammoKind].many} для ${x.name}`}
+                          onClick={() =>
+                            change((d) => recoverAmmunition(d, ammoKind, 1))
+                          }
+                        >
+                          +
+                        </button>
+                      </span>
+                    )}
+                    <button
+                      aria-expanded={detailsOpen}
+                      aria-controls={`weapon-detail-${x.id}`}
+                      onClick={() => setExpandedWeapon(detailsOpen ? "" : x.id)}
+                    >
+                      Расчёт
+                    </button>
+                  </div>
+                  {detailsOpen && (
+                    <div
+                      className="weapon-details"
+                      id={`weapon-detail-${x.id}`}
+                      role="cell"
+                    >
+                      <p>{p.detail}</p>
+                      <p>
+                        Хват:{" "}
+                        {def.twoHanded || x.hands === "two"
+                          ? "две руки"
+                          : "одна рука"}
+                        . Темп: {def.rate || "по обстоятельствам"}.
+                        {def.ranges
+                          ? ` Дальность: ${def.ranges.join(" / ")} м.`
+                          : ""}
+                      </p>
+                      <p>
+                        {def.body || "Особые свойства в каталоге не указаны."}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="empty">
             Оружия при себе пока нет. Добавьте или экипируйте его в имуществе.
           </p>
         )}
-      </Section>
-      <Section title="Защита">
-        <div
-          className="filter-tabs"
-          role="group"
-          aria-label="Применимость защиты"
-        >
-          {(
-            [
-              ["melee", "Ближняя атака"],
-              ["heavy", "Тяжёлое оружие"],
-              ["ranged", "Стрельба"],
-              ["piercing-close", "Бронебойное вблизи"],
-              ["special-piercing", "Особое пробитие"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              aria-pressed={context === id}
-              onClick={() => setContext(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <p className="defense-value">
-          <b>
-            {protection.right
-              ? `Бросок Защиты ${plus(protection.modifier)}`
-              : "Нет применимого Броска Защиты"}
-          </b>
-          {protection.right ? " · 2к6, успех на 9+" : ""}
+        <p className="micro">
+          0 ранений — приём без ранений. Боеприпасы расходуются из запаса.
         </p>
+      </Section>
+
+      <Section title="Защита">
+        <div className="defense-main">
+          <div
+            className={`defense-value ${mainProtection.right ? "" : "no-right"}`}
+          >
+            <span className="stat-label">Бросок Защиты</span>
+            <strong>
+              {mainProtection.right
+                ? `БЗ ${plus(mainProtection.modifier)}`
+                : "Нет"}
+            </strong>
+            <span className="defense-caption">
+              {mainProtection.right
+                ? "Ближняя атака · 2к6, успех на 9+"
+                : "Нет применимого БЗ для ближней атаки"}
+            </span>
+          </div>
+          <table className="defense-table">
+            <thead>
+              <tr>
+                <th scope="col">Вид входящей атаки</th>
+                <th scope="col">БЗ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {protections.map((x) => (
+                <tr key={x.id}>
+                  <td>{x.label}</td>
+                  <td>{x.right ? plus(x.modifier) : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <details>
           <summary>Условия и расчёт защиты</summary>
-          <p>{protection.detail}</p>
+          <p>{mainProtection.detail}</p>
           <p>
             Наибольшая применимая магическая прибавка к спасброску:{" "}
-            {plus(protection.magicSave)}.
+            {plus(mainProtection.magicSave)}.
+          </p>
+          <p className="micro">
+            БЗ не является постоянным Классом Брони: он зависит от оружия в
+            руке, щита, доспеха, хвата и обстоятельств. Итоговое право на защиту
+            определяет Рефери.
           </p>
         </details>
       </Section>
-      <LogisticsSummary c={c} />
-      {owned(c)
-        .filter((x) => x.location === "self" && containerType(x))
-        .map((x) => (
-          <div className="supply-row" key={x.id}>
-            <span>
-              {x.name}: {containerCount(c, x.id)}/{containerCapacity(x)}
-            </span>
-            <button
-              disabled={
-                containerCount(c, x.id) >= containerCapacity(x) ||
-                !owned(c).some(
-                  (v) =>
-                    v.location === "self" &&
-                    !v.containerId &&
-                    ammunitionType(v) === containerType(x),
-                )
-              }
-              onClick={() => change((d) => fillContainer(d, x.id))}
-            >
-              Пополнить {containerType(x) === "arrows" ? "колчан" : "чехол"}
-            </button>
-            <button onClick={openInventory}>Переложить / источники</button>
+
+      <Section
+        title="Припасы"
+        aside={
+          <button className="text-button" onClick={openInventory}>
+            Всё имущество
+          </button>
+        }
+      >
+        {containers.length > 0 && (
+          <div className="supplies-list">
+            {containers.map((x) => (
+              <div className="supply-row" key={x.id}>
+                <span className="supply-name">
+                  <b>{x.name}</b>
+                  <small>
+                    {containerCount(c, x.id)}/{containerCapacity(x)} ·{" "}
+                    {containerType(x) === "arrows" ? "стрелы" : "болты"}
+                  </small>
+                </span>
+                <span className="supply-controls">
+                  <b className="item-qty">
+                    {containerCount(c, x.id)}/{containerCapacity(x)}
+                  </b>
+                  <button
+                    disabled={
+                      containerCount(c, x.id) >= containerCapacity(x) ||
+                      !owned(c).some(
+                        (v) =>
+                          v.location === "self" &&
+                          !v.containerId &&
+                          ammunitionType(v) === containerType(x),
+                      )
+                    }
+                    onClick={() => change((d) => fillContainer(d, x.id))}
+                  >
+                    Наполнить
+                  </button>
+                </span>
+                <button className="text-button" onClick={openInventory}>
+                  Переложить
+                </button>
+              </div>
+            ))}
           </div>
-        ))}
-      {stock.length > 0 && (
-        <Section title="Припасы под рукой">
+        )}
+        {stock.length > 0 ? (
           <div className="supplies-list">
             {stock.map((x) => {
               const water = itemDefinition(x).id === "waterskin",
                 available =
-                  x.quantity > 0 && x.status === "owned" && (!water || x.full);
+                  x.quantity > 0 && x.status === "owned" && (!water || x.full),
+                kind =
+                  ammunitionType(x) === "bolts"
+                    ? "болт"
+                    : ammunitionType(x) === "arrows"
+                      ? "стрела"
+                      : inventoryName(x);
               return (
-                <div key={x.id} className="supply-row">
-                  <span>
+                <div className="supply-row" key={x.id}>
+                  <span className="supply-name">
                     <b>{x.name}</b>
                     <small>
                       {water
                         ? x.full
-                          ? `Полных: ${x.quantity}`
-                          : `Пустых: ${x.quantity}`
-                        : `Осталось единиц: ${x.quantity}${x.containerId ? " · в ёмкости" : " · личный запас"}`}
+                          ? `Полных бурдюков: ${x.quantity}`
+                          : `Пустых бурдюков: ${x.quantity}`
+                        : `${itemText(x.quantity)} · ${x.containerId ? "в ёмкости" : "при себе"}`}
                     </small>
                   </span>
-                  <div className="toolbar">
+                  <span className="supply-controls">
                     <button
+                      aria-label={
+                        water
+                          ? "Выпить воду из бурдюка"
+                          : `Израсходовать: ${kind}`
+                      }
                       disabled={!available}
-                      aria-label={`Израсходовать: ${x.name}`}
                       onClick={() => change((d) => consumeSupply(d, x.id))}
                     >
-                      {water ? "Выпить" : "−1"}
+                      −
                     </button>
+                    <b className="item-qty">{x.quantity}</b>
                     <button
-                      aria-label={`Пополнить: ${x.name}`}
+                      aria-label={
+                        water
+                          ? "Наполнить бурдюк"
+                          : `Записать полученное: ${x.name}`
+                      }
                       onClick={() =>
                         change((d) => {
                           const item = d.items.find((v) => v.id === x.id)!;
@@ -367,20 +508,33 @@ export function Overview(
                         })
                       }
                     >
-                      {water ? "Наполнить" : "+1"}
+                      +
                     </button>
-                  </div>
+                  </span>
+                  <button className="text-button" onClick={openInventory}>
+                    Переложить
+                  </button>
                 </div>
               );
             })}
           </div>
-          <p className="micro">
-            Пополнение фиксирует полученные припасы. Покупки и их стоимость
-            учитываются в имуществе.
-          </p>
-        </Section>
-      )}
+        ) : (
+          !containers.length && (
+            <p className="empty">
+              Припасов при себе нет. Запас воды, пищи и боеприпасов ведётся в
+              имуществе.
+            </p>
+          )
+        )}
+        <p className="micro">
+          «+» фиксирует фактически полученный предмет, а не покупку. Стоимость
+          покупок учитывается в имуществе.
+        </p>
+      </Section>
+
+      <LogisticsSummary c={c} />
       <Errors errors={characterWarnings(c)} title="Условия снаряжения" />
+
       <details className="section details">
         <summary>Знания, биография и заметки</summary>
         <p>{c.identity.background || "Предыстория пока не записана."}</p>
@@ -390,13 +544,21 @@ export function Overview(
             .join(" · ") || "Курсы не выбраны"}
         </p>
         <p>{c.identity.notes}</p>
-        <button onClick={() => setEditor("identity")}>
-          Изменить Черты и биографию
-        </button>
-        <button onClick={() => setEditor("derived")}>
-          Расчёты и особые изменения пределов
-        </button>
+        <div className="toolbar">
+          <button onClick={() => setEditor("identity")}>
+            Изменить Черты и биографию
+          </button>
+          <button onClick={() => setEditor("derived")}>
+            Расчёты и особые изменения пределов
+          </button>
+          {arts(c).length > 0 && (
+            <button onClick={openMagic}>
+              Магия · {knownSpells(c).length} формул
+            </button>
+          )}
+        </div>
       </details>
+
       {editor && (
         <Modal
           title={

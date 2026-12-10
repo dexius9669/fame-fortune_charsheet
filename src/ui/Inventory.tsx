@@ -36,7 +36,6 @@ import {
   returnPurchase,
   sellItem,
   setWater,
-  spendAmmunition,
   transferItem,
   transferStock,
   waterAmount,
@@ -52,6 +51,7 @@ import {
   Select,
   type ScreenProps,
 } from "./shared";
+import { coinText, count, hexText, itemText } from "./text";
 
 const burdenName = (rank: number, name: string) =>
   rank ? name : "Не обременён";
@@ -115,22 +115,27 @@ export function LogisticsSummary({ c }: { c: Character }) {
             <b>{x.name}</b>
             <span>
               {x.id === "self"
-                ? `${x.foodRate} дневной рацион`
-                : `${x.foodRate} предметов корма`}{" "}
-              в сутки · запас на {x.foodDays} полных дн.
+                ? `${count(x.foodRate, "дневной рацион", "дневных рациона", "дневных рационов")}`
+                : `${count(x.foodRate, "предмет", "предмета", "предметов")} корма`}{" "}
+              в сутки · запас на{" "}
+              {count(x.foodDays, "полный день", "полных дня", "полных дней")}
             </span>
-            <span>Вода: {x.waterRate} бурдюков в сутки</span>
+            <span>
+              Вода: {count(x.waterRate, "бурдюк", "бурдюка", "бурдюков")} в
+              сутки
+            </span>
           </div>
         ))}
       </div>
       <p>
-        Вода общая: {l.waterDays} полных дней для всего отряда. Для одного
-        Персонажа: {Math.floor(l.water / c.vitals.waterFactor)} дн., если всю
-        воду выделить ему. Запас не считается одновременно выделенным каждому
-        потребителю.
+        Вода общая:{" "}
+        {count(l.waterDays, "полный день", "полных дня", "полных дней")} для
+        всего отряда. Для одного Персонажа:{" "}
+        {Math.floor(l.water / c.vitals.waterFactor)} дн., если всю воду выделить
+        ему. Запас не считается одновременно выделенным каждому потребителю.
       </p>
       <p>
-        Отряд: до {pace.day} гексов в день на открытой местности.{" "}
+        Отряд: до {hexText(pace.day)} в день на открытой местности.{" "}
         {pace.restrictions.join(" ")}
       </p>
       <p className="micro">
@@ -155,8 +160,6 @@ export function Inventory(props: ScreenProps) {
     [cargoTarget, setCargoTarget] = useState("stashed"),
     [lostCargo, setLostCargo] = useState(false),
     [mount, setMount] = useState(""),
-    [recover, setRecover] = useState(""),
-    [recoverCount, setRecoverCount] = useState(1),
     [coinSource, setCoinSource] = useState("self"),
     [coinTarget, setCoinTarget] = useState(""),
     [coinMetal, setCoinMetal] = useState<"gold" | "silver" | "bronze">(
@@ -164,13 +167,15 @@ export function Inventory(props: ScreenProps) {
     ),
     [coinQuantity, setCoinQuantity] = useState(1),
     [feed, setFeed] = useState(""),
-    [feedQuantity, setFeedQuantity] = useState(1);
+    [feedQuantity, setFeedQuantity] = useState(1),
+    [cargoOpen, setCargoOpen] = useState<string[]>([]);
   const [name, setName] = useState(""),
     [customCategory, setCustomCategory] = useState("gear"),
     [load, setLoad] = useState(1),
     [body, setBody] = useState("");
   const rows = owned(c).filter((x) => !isCarrierItem(x)),
-    loads = carrierLoads(c);
+    loads = carrierLoads(c),
+    quantityEditable = c.mode !== "creation";
   const carriers = [
     { value: "self", label: "При себе" },
     { value: "stashed", label: "Хранилище" },
@@ -200,16 +205,14 @@ export function Inventory(props: ScreenProps) {
     });
   const renderItem = (item: Item) => {
     const def = itemDefinition(item),
+      displayName = inventoryName(item),
       ammo = ammunitionType(item),
       container = containerType(item),
       equipped = canEquip(item) && item.equipped && item.location === "self",
       water = def.id === "waterskin",
       details = inventoryLoad(c, item.location).details.find((x) =>
         x.ids.includes(item.id),
-      ),
-      loadText = item.containerId
-        ? "Включено в ёмкость"
-        : `Нагрузка${(details?.ids.length ?? 0) > 1 && !container ? " группы" : ""} ${details?.load ?? 0}`;
+      );
     return (
       <article
         className="inventory-row"
@@ -218,42 +221,36 @@ export function Inventory(props: ScreenProps) {
         key={item.id}
       >
         <div className="inventory-item-main">
-          <div>
-            <strong>{inventoryName(item)}</strong>
-            {item.magic.enchanted && <span className="badge">Зачарован</span>}
-            <small>
-              {item.quantity} шт. ·{" "}
-              {carriers.find((x) => x.value === item.location)?.label}
-              {item.containerId ? " · в ёмкости" : ""} · {loadText}
-            </small>
-            <small>
-              {item.primary && item.location === "self"
-                ? "Основное оружие"
-                : def.category === "weapon"
-                  ? item.location === "self"
-                    ? "При себе · доступно"
-                    : "В багаже"
-                  : equipped
-                    ? ["backpack", "sack"].includes(def.id)
-                      ? "Используется"
-                      : "Надето"
-                    : "В имуществе"}
-              {water
-                ? ` · ${waterAmount(item) ? `${Math.round(waterAmount(item) * 100)}% воды` : "Пуст"}`
-                : ""}
-              {container
-                ? ` · ${containerCount(c, item.id)}/${containerCapacity(item)}`
-                : ""}
-            </small>
-          </div>
-          <button
-            className="icon-button"
-            aria-label={`Открыть предмет ${item.name}`}
-            aria-expanded={expanded === item.id}
-            onClick={() => setExpanded(expanded === item.id ? "" : item.id)}
-          >
-            ⋯
-          </button>
+          <strong>{inventoryName(item)}</strong>
+          {item.magic.enchanted && <span className="badge">Зачарован</span>}
+          {(() => {
+            const status: string[] = [];
+            if (item.primary && item.location === "self")
+              status.push("Основное оружие");
+            else if (def.category === "weapon" && item.location === "self")
+              status.push("Запасное оружие");
+            if (equipped) status.push("Надето");
+            if (water)
+              status.push(
+                waterAmount(item)
+                  ? `${Math.round(waterAmount(item) * 100)}% воды`
+                  : "Пуст",
+              );
+            if (container)
+              status.push(
+                `${containerCount(c, item.id)}/${containerCapacity(item)}`,
+              );
+            if (item.containerId) status.push("В ёмкости");
+            return status.length ? (
+              <span className="item-status">{status.join(" · ")}</span>
+            ) : null;
+          })()}
+        </div>
+        <div className="item-qty">
+          {item.quantity} <small>шт.</small>
+        </div>
+        <div className="item-load">
+          {item.containerId ? "—" : (details?.load ?? 0)}
         </div>
         <div className="inventory-quick-actions">
           {canEquip(item) &&
@@ -262,11 +259,7 @@ export function Inventory(props: ScreenProps) {
               <button
                 onClick={() => change((d) => equip(d, item.id, !equipped))}
               >
-                {equipped
-                  ? "Снять"
-                  : ["backpack", "sack"].includes(def.id)
-                    ? "Использовать"
-                    : "Надеть"}
+                {equipped ? "Снять" : "Надеть"}
               </button>
             )}
           {def.category === "weapon" && !ammo && item.location === "self" && (
@@ -282,14 +275,25 @@ export function Inventory(props: ScreenProps) {
               {item.primary ? "Убрать из основных" : "Сделать основным"}
             </button>
           )}
-          {ammo && (
-            <button
-              disabled={!isAccessible(c, item.location)}
-              aria-label={`Потратить: ${item.name}`}
-              onClick={() => change((d) => consumeSupply(d, item.id))}
-            >
-              Потратить 1
-            </button>
+          {ammo && quantityEditable && (
+            <>
+              <button
+                className="qty-button"
+                disabled={!isAccessible(c, item.location) || item.quantity <= 0}
+                aria-label={`Израсходовать: ${displayName}`}
+                onClick={() => change((d) => consumeSupply(d, item.id))}
+              >
+                −
+              </button>
+              <button
+                className="qty-button"
+                disabled={!isAccessible(c, item.location)}
+                aria-label={`Записать полученное: ${displayName}`}
+                onClick={() => change((d) => recoverAmmunition(d, ammo, 1))}
+              >
+                +
+              </button>
+            </>
           )}
           {container && (
             <button
@@ -304,44 +308,71 @@ export function Inventory(props: ScreenProps) {
               }
               onClick={() => change((d) => fillContainer(d, item.id))}
             >
-              Пополнить {container === "arrows" ? "колчан" : "чехол"}
+              Наполнить
             </button>
           )}
           {water && (
             <>
-              <button
-                onClick={() =>
-                  change((d) => setWater(d, item.id, waterAmount(item) ? 0 : 1))
-                }
-              >
-                {waterAmount(item) ? "Опустошить" : "Наполнить"}
-              </button>
-              {waterAmount(item) > 0 && (
+              {waterAmount(item) > 0 ? (
                 <button
                   disabled={!isAccessible(c, item.location)}
                   onClick={() => change((d) => consumeSupply(d, item.id))}
                 >
-                  Израсходовать воду
+                  Выпить
+                </button>
+              ) : (
+                <button onClick={() => change((d) => setWater(d, item.id, 1))}>
+                  Наполнить
                 </button>
               )}
             </>
           )}
-          {!ammo &&
+          {quantityEditable &&
+            !ammo &&
             !water &&
+            !container &&
             (["torches", "ration", "ration-tinned", "oil"].includes(def.id) ||
               !!item.feedFor) && (
-              <button
-                disabled={!isAccessible(c, item.location)}
-                onClick={() => change((d) => consumeSupply(d, item.id))}
-              >
-                Потратить 1
-              </button>
+              <>
+                <button
+                  className="qty-button"
+                  disabled={
+                    !isAccessible(c, item.location) || item.quantity <= 0
+                  }
+                  aria-label={`Израсходовать: ${displayName}`}
+                  onClick={() => change((d) => consumeSupply(d, item.id))}
+                >
+                  −
+                </button>
+                <button
+                  className="qty-button"
+                  disabled={!isAccessible(c, item.location)}
+                  aria-label={`Записать полученное: ${displayName}`}
+                  onClick={() =>
+                    change((d) => {
+                      const target = d.items.find((v) => v.id === item.id)!;
+                      target.quantity++;
+                      target.status = "owned";
+                    })
+                  }
+                >
+                  +
+                </button>
+              </>
             )}
           <button
             aria-label={`Переложить: ${item.name}`}
             onClick={() => startMove(item)}
           >
             Переложить
+          </button>
+          <button
+            className="icon-button"
+            aria-label={`Подробнее: ${item.name}`}
+            aria-expanded={expanded === item.id}
+            onClick={() => setExpanded(expanded === item.id ? "" : item.id)}
+          >
+            ⋯
           </button>
         </div>
         {container && (
@@ -401,6 +432,7 @@ export function Inventory(props: ScreenProps) {
                 label="Количество единиц"
                 value={item.quantity}
                 min={0}
+                disabled={c.mode === "creation" && item.paidBronze > 0}
                 onChange={(n) =>
                   edit(item.id, (x) => {
                     if (!Number.isSafeInteger(n) || n < 0)
@@ -459,6 +491,12 @@ export function Inventory(props: ScreenProps) {
                 />
               )}
             </div>
+            {c.mode === "creation" && item.paidBronze > 0 && (
+              <p className="micro">
+                Количество начальной покупки меняется в магазине: стоимость
+                пересчитается. Здесь поле заблокировано.
+              </p>
+            )}
             {canEquip(item) && (
               <Check
                 label={
@@ -627,7 +665,13 @@ export function Inventory(props: ScreenProps) {
       if (group.length === 1) return renderItem(group[0]);
       const first = group[0],
         quantity = group.reduce((n, x) => n + x.quantity, 0),
-        ids = group.map((x) => x.id);
+        ids = group.map((x) => x.id),
+        groupDefinition = itemDefinition(first),
+        groupAmmo = ammunitionType(first),
+        groupConsumable =
+          ["torches", "ration", "ration-tinned", "oil"].includes(
+            groupDefinition.id,
+          ) || !!first.feedFor;
       const details = inventoryLoad(c, first.location).details.find((x) =>
         x.ids.includes(first.id),
       );
@@ -638,15 +682,13 @@ export function Inventory(props: ScreenProps) {
           data-stock={first.catalogId}
         >
           <div className="inventory-item-main">
-            <div>
-              <strong>{inventoryName(first)}</strong>
-              <small>
-                {quantity} шт. ·{" "}
-                {carriers.find((x) => x.value === first.location)?.label} ·
-                Нагрузка группы {details?.load ?? 0}
-              </small>
-            </div>
+            <strong>{inventoryName(first)}</strong>
+            <small>Несколько комплектов в одном месте</small>
           </div>
+          <div className="item-qty">
+            {quantity} <small>шт.</small>
+          </div>
+          <div className="item-load">{details?.load ?? 0}</div>
           <div className="inventory-quick-actions">
             <button
               onClick={() => {
@@ -657,16 +699,39 @@ export function Inventory(props: ScreenProps) {
             >
               Переложить
             </button>
-            {ammunitionType(first) && (
-              <button
-                disabled={!isAccessible(c, first.location)}
-                onClick={() => change((d) => consumeSupply(d, first.id))}
-              >
-                Потратить 1
-              </button>
+            {quantityEditable && (groupAmmo || groupConsumable) && (
+              <>
+                <button
+                  className="qty-button"
+                  disabled={
+                    !isAccessible(c, first.location) || first.quantity <= 0
+                  }
+                  aria-label={`Израсходовать: ${inventoryName(first)}`}
+                  onClick={() => change((d) => consumeSupply(d, first.id))}
+                >
+                  −
+                </button>
+                <button
+                  className="qty-button"
+                  disabled={!isAccessible(c, first.location)}
+                  aria-label={`Записать полученное: ${inventoryName(first)}`}
+                  onClick={() =>
+                    change((d) => {
+                      if (groupAmmo) recoverAmmunition(d, groupAmmo, 1);
+                      else {
+                        const target = d.items.find((v) => v.id === first.id)!;
+                        target.quantity++;
+                        target.status = "owned";
+                      }
+                    })
+                  }
+                >
+                  +
+                </button>
+              </>
             )}
           </div>
-          <details>
+          <details className="inventory-expand">
             <summary>Части запаса и история · {group.length}</summary>
             {group.map(renderItem)}
           </details>
@@ -710,8 +775,8 @@ export function Inventory(props: ScreenProps) {
       <LogisticsSummary c={c} />
       <details className="section details">
         <summary>
-          Кошелёк · {formatMoney(moneyValue(c.money))} · {coinCount(c.money)}{" "}
-          физических монет
+          Кошелёк · {formatMoney(moneyValue(c.money))} ·{" "}
+          {coinText(coinCount(c.money))}
         </summary>
         <div className="fields three">
           {(
@@ -828,33 +893,16 @@ export function Inventory(props: ScreenProps) {
           return items.length ? (
             <section className="inventory-group" key={g.id}>
               <h3>{g.name}</h3>
+              <div className="inventory-head" aria-hidden="true">
+                <span>Предмет</span>
+                <span>Кол-во</span>
+                <span>Нагрузка</span>
+                <span />
+              </div>
               {renderStock(items)}
             </section>
           ) : null;
         })}
-        <div className="toolbar">
-          <button
-            onClick={() => {
-              setRecover("arrows");
-              setRecoverCount(1);
-            }}
-          >
-            Подобрать боеприпасы
-          </button>
-          {["arrows", "bolts"].map((kind) => (
-            <button
-              key={kind}
-              disabled={
-                !rows.some(
-                  (x) => x.location === "self" && ammunitionType(x) === kind,
-                )
-              }
-              onClick={() => change((d) => spendAmmunition(d, kind))}
-            >
-              {kind === "arrows" ? "Выстрелить стрелой" : "Выстрелить болтом"}
-            </button>
-          ))}
-        </div>
         <details>
           <summary>Израсходованное, потерянное и переданное</summary>
           {c.items
@@ -881,43 +929,56 @@ export function Inventory(props: ScreenProps) {
         <Section title="Животные и транспорт">
           {loads.map((x) => (
             <article key={x.id} className="carrier-card" data-carrier={x.id}>
-              <h3>{x.name}</h3>
-              <p className="carrier-load">
-                Нагрузка: {x.load}/{x.capacity} ·{" "}
-                {burdenName(x.rank, x.encumbranceName)}
+              <div className="carrier-head">
+                <h3>{x.name}</h3>
+                <span className="status-badge">
+                  {x.present
+                    ? "В отряде"
+                    : x.presence === "camp"
+                      ? "В лагере"
+                      : "Отсутствует"}
+                  {" · "}
+                  {x.rider
+                    ? "всадник"
+                    : x.assignment === "draft"
+                      ? "в упряжке"
+                      : "без всадника"}
+                </span>
+              </div>
+              <p className="carrier-stats">
+                <span>
+                  Нагрузка{" "}
+                  <b className="carrier-load">
+                    {x.load}/{x.capacity}
+                  </b>{" "}
+                  · {burdenName(x.rank, x.encumbranceName)}
+                </span>
+                <span>
+                  <b>{hexText(x.actualSpeed)}</b> в день
+                </span>
+                <span>
+                  <b>{x.actualRoundSpeed} м</b> за раунд
+                </span>
+                <span>
+                  Корм{" "}
+                  <b>{count(x.feed, "предмет", "предмета", "предметов")}</b> в
+                  сутки
+                </span>
+                <span>
+                  Вода{" "}
+                  <b>
+                    {count(
+                      x.water * c.vitals.waterFactor,
+                      "бурдюк",
+                      "бурдюка",
+                      "бурдюков",
+                    )}
+                  </b>{" "}
+                  в сутки
+                </span>
+                {x.rank >= 2 && <span>Бег невозможен</span>}
               </p>
-              <p>
-                {x.present
-                  ? "Сопровождает Персонажа"
-                  : x.presence === "camp"
-                    ? "Оставлено в лагере"
-                    : "Отсутствует"}{" "}
-                ·{" "}
-                {x.rider
-                  ? "Есть всадник"
-                  : x.assignment === "draft"
-                    ? "В упряжке"
-                    : "Без всадника"}
-              </p>
-              <p>
-                Походная скорость: {x.actualSpeed} гекса/день ·{" "}
-                {x.actualRoundSpeed} м/раунд
-                {x.rank >= 2 ? " · бег невозможен" : ""}
-              </p>
-              <p>
-                Корм: {x.feed} предметов/сутки · вода:{" "}
-                {x.water * c.vitals.waterFactor} бурдюков/сутки
-              </p>
-              <div className="toolbar">
-                <button
-                  onClick={() =>
-                    document
-                      .getElementById(`cargo-${x.id}`)
-                      ?.scrollIntoView({ block: "center", behavior: "smooth" })
-                  }
-                >
-                  Управлять грузом
-                </button>
+              <div className="carrier-actions">
                 <button
                   disabled={!x.present}
                   onClick={() =>
@@ -943,26 +1004,47 @@ export function Inventory(props: ScreenProps) {
                 >
                   {x.present ? "Оставить в лагере" : "Взять с собой"}
                 </button>
-                {x.kind === "animal" && (
-                  <button
-                    onClick={() => {
-                      setFeed(x.id);
-                      setFeedQuantity(1);
-                    }}
-                  >
-                    Записать полученный корм
-                  </button>
-                )}
                 <button
-                  onClick={() => {
-                    setRemoving(x.id);
-                    setCargoTarget("stashed");
-                    setLostCargo(false);
-                    setSalePrice(0);
-                  }}
+                  aria-expanded={cargoOpen.includes(x.id)}
+                  aria-controls={`cargo-${x.id}`}
+                  onClick={() =>
+                    setCargoOpen((open) =>
+                      open.includes(x.id)
+                        ? open.filter((id) => id !== x.id)
+                        : [...open, x.id],
+                    )
+                  }
                 >
-                  Продать / удалить
+                  Груз · {x.load}
                 </button>
+                <details className="action-menu">
+                  <summary aria-label={`Дополнительные действия: ${x.name}`}>
+                    Ещё
+                  </summary>
+                  <div className="action-menu-panel">
+                    {x.kind === "animal" && (
+                      <button
+                        onClick={() => {
+                          setFeed(x.id);
+                          setFeedQuantity(1);
+                        }}
+                      >
+                        Записать полученный корм
+                      </button>
+                    )}
+                    <button
+                      className="danger-button"
+                      onClick={() => {
+                        setRemoving(x.id);
+                        setCargoTarget("stashed");
+                        setLostCargo(false);
+                        setSalePrice(0);
+                      }}
+                    >
+                      Продать / удалить
+                    </button>
+                  </div>
+                </details>
               </div>
               <details>
                 <summary>Подробнее · состояние и параметры</summary>
@@ -1091,8 +1173,12 @@ export function Inventory(props: ScreenProps) {
                     : ""}
                 </p>
               </details>
-              <div id={`cargo-${x.id}`} className="carrier-cargo">
-                <h4>Груз</h4>
+              <div
+                id={`cargo-${x.id}`}
+                className="carrier-cargo"
+                hidden={!cargoOpen.includes(x.id)}
+              >
+                <h4>Груз · {itemText(x.load)}</h4>
                 {renderStock(
                   rows.filter((v) => v.location === x.id && !v.containerId),
                 )}
@@ -1283,56 +1369,6 @@ export function Inventory(props: ScreenProps) {
               Переместить груз и отменить исходную покупку
             </button>
           )}
-        </Modal>
-      )}
-      {recover && (
-        <Modal
-          title="Фактически подобранные боеприпасы"
-          close={() => setRecover("")}
-        >
-          <Select
-            label="Какие боеприпасы подобраны"
-            value={recover}
-            options={[
-              { value: "arrows", label: "Обычные стрелы" },
-              { value: "bolts", label: "Обычные болты" },
-              { value: "javelins", label: "Дротики" },
-              { value: "stones", label: "Камни" },
-              ...c.items
-                .filter(
-                  (x) => ammunitionType(x) && (x.magic.enchanted || x.notes),
-                )
-                .map((x) => ({
-                  value: x.id,
-                  label: x.name + " · сохранить свойства",
-                })),
-            ]}
-            onChange={setRecover}
-          />
-          <Num
-            label="Подобрано единиц"
-            value={recoverCount}
-            min={1}
-            onChange={setRecoverCount}
-          />
-          <button
-            onClick={() => {
-              change((d) =>
-                recoverAmmunition(
-                  d,
-                  recover,
-                  recoverCount,
-                  c.items.some((x) => x.id === recover) ? recover : undefined,
-                ),
-              );
-              setRecover("");
-            }}
-          >
-            Записать подобранное
-          </button>
-          <p className="micro">
-            Сохранность определяет Рефери. Автоматического возвращения нет.
-          </p>
         </Modal>
       )}
       {feed && (
