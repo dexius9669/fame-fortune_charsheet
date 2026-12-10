@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-10",
+  "baseline": {
+    "unit": 215,
+    "e2e": 12
+  },
+  "final": {
+    "unit": 242,
+    "e2e": 26,
+    "typecheck": "passed",
+    "lint": "passed",
+    "catalogs": "passed",
+    "build": "passed"
+  },
+  "viewportWidths": [
+    320,
+    360,
+    390,
+    430,
+    768,
+    1024,
+    1440,
+    1920
+  ],
+  "themes": [
+    "dark",
+    "light"
+  ],
+  "pdf": {
+    "pages": 11,
+    "format": "A4",
+    "textLayer": true,
+    "cyrillic": true,
+    "runes": true
+  },
+  "humanStudy": false,
+  "realIOSAndSafariTested": false
+}

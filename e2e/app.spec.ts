@@ -4,6 +4,7 @@ import { exportCharacter, STORAGE_KEY } from "../src/storage";
 import { catalogs } from "../src/data";
 import { person, magician, trained } from "../tests/helpers";
 import { makeItem, buyItem, makePrimary } from "../src/engine/equipment";
+import { arts } from "../src/engine/magic";
 import { finishCreation } from "../src/engine/character";
 import { makeStudy } from "../src/engine/education";
 
@@ -76,9 +77,14 @@ test("планшет, ноутбук и узкий телефон: ресурс�
     await page.setViewportSize({ width, height: 900 });
     await assertNoOverflow(page);
     await page
-      .getByRole("button", { name: "Общие сведения", exact: true })
+      .getByRole("navigation", { name: "Разделы листа" })
+      .getByRole("button", { name: "Персонаж", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Изменить общие сведения", exact: true })
       .click();
     await assertNoOverflow(page);
+    await page.getByLabel("Закрыть диалог").click();
     await page.getByRole("button", { name: "Имущество", exact: true }).click();
     await assertNoOverflow(page);
   }
@@ -98,7 +104,9 @@ test("полный генератор, восстановление чернов
   await page
     .getByRole("button", { name: "Создать персонажа", exact: true })
     .click();
-  await page.getByLabel("Имя персонажа", { exact: true }).fill("Хальвдан");
+  await page
+    .getByText("Дополнительно: ручной ввод, броски и формулы", { exact: true })
+    .click();
   await page
     .getByLabel("Ручной ввод по решению Рефери", { exact: true })
     .check();
@@ -110,40 +118,52 @@ test("полный генератор, восстановление чернов
   await page
     .getByRole("button", { name: "2 Происхождение", exact: true })
     .click();
+  await page
+    .getByText(
+      "Дополнительно: происхождение, возраст и недоступное для обучения время",
+      { exact: true },
+    )
+    .click();
   await page.getByLabel("Возраст, лет").fill("23");
   await page.getByLabel("Возраст, лет").blur();
   await page
     .getByRole("button", { name: "3 Образование", exact: true })
     .click();
-  await page.getByLabel("Курс или профессия").selectOption("ranger");
   await page
-    .getByLabel("Наставник, практика и требования курса согласованы")
-    .check();
-  await page
-    .getByRole("button", {
-      name: "Добавить к начальному образованию",
-      exact: true,
-    })
+    .getByRole("button", { name: "Добавить: Егерь", exact: true })
     .click();
+  const approval = page.getByLabel(
+    "Начальное образование согласовано с Рефери",
+    { exact: true },
+  );
+  if (!(await approval.isVisible()))
+    await page.locator(".mobile-selection-disclosure > summary").click();
+  await approval.check();
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "Хальвдан", exact: true }),
+    page.getByRole("heading", { name: "Образование", exact: true }),
   ).toBeVisible();
+  if (!(await page.locator(".selected-course").first().isVisible()))
+    await page.locator(".mobile-selection-disclosure > summary").click();
   await expect(
-    page.getByText("Освоено", { exact: true }).first(),
+    page
+      .locator(".selected-course")
+      .getByText(/Освоено/)
+      .first(),
   ).toBeVisible();
-  await page.getByRole("button", { name: "5 Снаряжение", exact: true }).click();
+  await page.getByRole("button", { name: "4 Снаряжение", exact: true }).click();
   await page
-    .getByRole("button", { name: "Начальный капитал · 2к6 × 10", exact: true })
+    .getByRole("button", { name: "Определить начальный капитал", exact: true })
     .click();
   await page.getByLabel("Поиск товара").fill("Кинжал");
   await page
     .getByRole("button", { name: "Купить Кинжал", exact: true })
     .click();
-  await page.getByRole("button", { name: "6 Наследство", exact: true }).click();
+  await page.getByRole("button", { name: "5 Завершение", exact: true }).click();
+  await page.getByLabel("Имя персонажа", { exact: true }).fill("Хальвдан");
   await page
     .getByRole("button", {
-      name: "Завершить создание и открыть лист",
+      name: "Завершить создание персонажа",
       exact: true,
     })
     .click();
@@ -256,11 +276,13 @@ test("браузерный сценарий девяти разных персо
     for (const name of [
       "Имущество",
       "Образование",
-      "Магия",
-      "Спутники",
-      "Цели и журнал",
+      ...(arts(c).length ? ["Магия"] : []),
+      "Журнал",
     ]) {
-      await page.getByRole("button", { name, exact: true }).click();
+      await page
+        .getByRole("navigation", { name: "Разделы листа" })
+        .getByRole("button", { name, exact: true })
+        .click();
       await assertNoOverflow(page);
     }
     await page

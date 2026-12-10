@@ -127,6 +127,7 @@ export function Select({
     <label className="field">
       <span>{label}</span>
       <select
+        aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
@@ -261,3 +262,18 @@ export function Modal({
 }
 export const options = (values: string[]) =>
   values.map((value) => ({ value, label: value }));
+
+export function Help({
+  term,
+  children,
+}: {
+  term: string;
+  children: ReactNode;
+}) {
+  return (
+    <details className="term-help">
+      <summary aria-label={`Что означает: ${term}`}>{term}</summary>
+      <p>{children}</p>
+    </details>
+  );
+}

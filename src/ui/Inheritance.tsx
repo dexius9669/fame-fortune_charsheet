@@ -1,26 +1,36 @@
-import { rollInheritance } from "../engine/inheritance";
+import { inheritanceMoney, rollInheritance } from "../engine/inheritance";
+import { formatMoney } from "../engine/core";
 import { equip } from "../engine/equipment";
 import { Check, Field, Section, type ScreenProps } from "./shared";
 import { MagicItemEditor } from "./Inventory";
 
 export function Inheritance({ c, change }: ScreenProps) {
   const inheritance = c.generation.inheritance,
-    items = c.items.filter((x) => x.magic.enchanted);
+    items = c.items.filter((x) =>
+      inheritance.itemIds.length
+        ? inheritance.itemIds.includes(x.id)
+        : x.magic.enchanted && x.paidBronze === 0,
+    );
   return (
     <Section title="Наследство">
-      <p>
-        Проверка доступна только при однократном удвоении возраста до завершения
-        создания. При 8+ наследство получено; результат 7 зависит от возраста.
-      </p>
-      <button
-        className="primary"
-        disabled={!c.generation.doubled || inheritance.checked}
-        onClick={() => change((d) => rollInheritance(d))}
-      >
-        {inheritance.checked
-          ? "Проверка уже проведена"
-          : "Провести одну проверку наследства"}
-      </button>
+      {!inheritance.checked && (
+        <p>
+          Проверка доступна только при однократном удвоении возраста до
+          завершения создания. При 8+ наследство получено; результат 7 зависит
+          от возраста.
+        </p>
+      )}
+      {!inheritance.checked && (
+        <button
+          className="primary"
+          disabled={!c.generation.doubled || inheritance.checked}
+          onClick={() => change((d) => rollInheritance(d))}
+        >
+          {inheritance.checked
+            ? "Проверка уже проведена"
+            : "Провести одну проверку наследства"}
+        </button>
+      )}
       {!c.generation.doubled && (
         <p className="hint">
           Возраст не удваивался: права на проверку наследства нет.
@@ -58,6 +68,22 @@ export function Inheritance({ c, change }: ScreenProps) {
               </tbody>
             </table>
           </details>
+        </>
+      )}
+      {inheritance.received && (
+        <>
+          <ul>
+            {items.map((x) => (
+              <li key={x.id}>{x.name}</li>
+            ))}
+            {inheritanceMoney(c) > 0 && (
+              <li>{formatMoney(inheritanceMoney(c))}</li>
+            )}
+          </ul>
+          <p className="hint">
+            Имущество и деньги уже добавлены. Вы можете выбрать образование с
+            учётом наследства.
+          </p>
         </>
       )}
       {inheritance.received && (
@@ -114,14 +140,17 @@ export function Inheritance({ c, change }: ScreenProps) {
               })
             }
           />
-          <MagicItemEditor
-            item={item}
-            edit={(fn) =>
-              change((d) => {
-                fn(d.items.find((x) => x.id === item.id)!);
-              })
-            }
-          />
+          <details>
+            <summary>Подробнее: свойства и профиль предмета</summary>
+            <MagicItemEditor
+              item={item}
+              edit={(fn) =>
+                change((d) => {
+                  fn(d.items.find((x) => x.id === item.id)!);
+                })
+              }
+            />
+          </details>
         </div>
       ))}
     </Section>
