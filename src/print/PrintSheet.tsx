@@ -211,7 +211,7 @@ export function PrintSheet({ c, compact }: { c: Character; compact: boolean }) {
                     : ""}
                   {x.containerId
                     ? `В ёмкости: ${c.items.find((y) => y.id === x.containerId)?.name}. Нагрузка включена в ёмкость. `
-                    : `Нагрузка: ${inventoryLoad(c, x.location).details.find((y) => y.ids.includes(x.id))?.load ?? 0}. `}
+                    : `Нагрузка${(inventoryLoad(c, x.location).details.find((y) => y.ids.includes(x.id))?.ids.length ?? 0) > 1 && !containerType(x) ? " группы" : ""}: ${inventoryLoad(c, x.location).details.find((y) => y.ids.includes(x.id))?.load ?? 0}. `}
                   {x.magic.gift} {x.notes}
                 </td>
               </tr>

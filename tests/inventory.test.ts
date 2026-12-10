@@ -865,3 +865,17 @@ describe("явные действия кампании", () => {
     expect(stock(c, "dagger")[0].primary).toBe(true);
   });
 });
+
+describe("печатная Нагрузка группы", () => {
+  it("объединённые 8+12 стрел помечены одной группой в обеих строках", () => {
+    const c = person(),
+      a = makeItem("arrows"),
+      b = makeItem("arrows");
+    a.quantity = 8;
+    b.quantity = 12;
+    c.items.push(a, b);
+    expect(inventoryLoad(c).load).toBe(1);
+    const html = renderToStaticMarkup(PrintSheet({ c, compact: false }));
+    expect(html.match(/Нагрузка группы: 1/g)).toHaveLength(2);
+  });
+});
