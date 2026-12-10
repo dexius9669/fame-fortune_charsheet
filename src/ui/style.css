@@ -2220,8 +2220,164 @@ dialog {
   }
 }
 /* Text and control boundaries use higher-contrast variants of the palette. */
-:root { --control-line: #928374; --danger-text: #ff7b65; }
-:root[data-theme="light"] { --control-line: #7c6f64; --danger-text: #9d0006; --positive: #536000; }
-button { border-color: var(--control-line); }
-input,textarea,select { border-color: var(--control-line); }
-.danger { color: var(--danger-text); }
+:root {
+  --control-line: #928374;
+  --danger-text: #ff7b65;
+}
+:root[data-theme="light"] {
+  --control-line: #7c6f64;
+  --danger-text: #9d0006;
+  --positive: #536000;
+}
+button {
+  border-color: var(--control-line);
+}
+input,
+textarea,
+select {
+  border-color: var(--control-line);
+}
+.danger {
+  color: var(--danger-text);
+}
+
+/* Inventory III: one physical stock, contextual actions, existing Gruvbox tokens. */
+.inventory-load-summary {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding: 14px 18px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--accent);
+  margin-bottom: 16px;
+}
+.inventory-load-summary > strong {
+  color: var(--accent);
+}
+.inventory-load-summary details {
+  width: 100%;
+}
+.inventory-load-summary details[open] {
+  max-height: 45vh;
+  overflow-y: auto;
+}
+.inventory-group {
+  margin: 18px 0;
+}
+.inventory-group > h3 {
+  border-bottom: 2px solid var(--line);
+  padding-bottom: 8px;
+}
+.inventory-row {
+  margin-top: 0;
+  min-width: 0;
+}
+.inventory-item-main {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.inventory-item-main > div {
+  min-width: 0;
+}
+.inventory-item-main strong {
+  overflow-wrap: anywhere;
+}
+.inventory-item-main small {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.inventory-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+.inventory-quick-actions button {
+  min-height: 36px;
+  font-size: 0.9rem;
+  padding: 5px 10px;
+}
+.container-contents {
+  padding-left: 14px;
+  margin-top: 10px;
+  border-left: 2px solid var(--line);
+}
+.carrier-card {
+  padding: 16px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  margin: 16px 0;
+}
+.carrier-card h3 {
+  margin-top: 0;
+}
+.carrier-load {
+  color: var(--accent);
+  font-weight: bold;
+}
+.carrier-cargo {
+  margin-top: 14px;
+}
+.transfer-destinations {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+.transfer-destinations button {
+  text-align: left;
+}
+.transfer-destinations small {
+  display: block;
+  color: var(--muted);
+  margin-top: 5px;
+}
+.logistics-consumers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+.logistics-consumers > div {
+  border-left: 2px solid var(--line);
+  padding: 8px 12px;
+}
+.logistics-consumers span {
+  display: block;
+}
+.purchase-preview {
+  max-width: 240px;
+  color: var(--muted);
+}
+@media (max-width: 600px) {
+  .inventory-load-summary {
+    padding: 10px;
+    gap: 5px;
+    font-size: 0.9rem;
+  }
+  .inventory-load-summary > span {
+    width: 100%;
+  }
+  .inventory-quick-actions button {
+    min-height: 42px;
+  }
+  .carrier-card {
+    padding: 12px 9px;
+  }
+  .inventory-row .fields {
+    grid-template-columns: 1fr;
+  }
+  .logistics-consumers {
+    grid-template-columns: 1fr;
+  }
+}
+@media print {
+  .inventory-load-summary {
+    display: none;
+  }
+}

@@ -9,7 +9,14 @@ import {
   healWounds,
   healthStatus,
   itemDefinition,
-  makePrimary,
+  useWeapon,
+  ammunitionType,
+  containerType,
+  containerCount,
+  containerCapacity,
+  fillContainer,
+  spendAmmunition,
+  setWater,
   consumeSupply,
   owned,
   scores,
@@ -19,6 +26,7 @@ import { arts, knownSpells } from "../engine/magic";
 import { Identity } from "./Identity";
 import { Combat, Derived, Health } from "./Sheet";
 import { Errors, Modal, Section, type ScreenProps } from "./shared";
+import { LogisticsSummary } from "./Inventory";
 import { characterWarnings } from "../engine/character";
 
 const supplies = new Set([
@@ -164,7 +172,14 @@ export function Overview(
                 <div>
                   <h3>
                     {x.name}
-                    {x.primary ? " · в руках" : ""}
+                    {x.primary ? " · основное" : ""}
+                    {(
+                      c.combat.activeWeaponId === undefined
+                        ? x.primary
+                        : c.combat.activeWeaponId === x.id
+                    )
+                      ? " · используется"
+                      : ""}
                   </h3>
                   <small>
                     {def.twoHanded || x.hands === "two"
@@ -187,12 +202,48 @@ export function Overview(
                       : "Приём без ранений"}
                   </small>
                 </div>
-                {!x.primary && (
+                {(c.combat.activeWeaponId === undefined
+                  ? !x.primary
+                  : c.combat.activeWeaponId !== x.id) && (
                   <button
-                    aria-label={`Экипировать: ${x.name}`}
-                    onClick={() => change((d) => makePrimary(d, x.id))}
+                    aria-label={`Использовать: ${x.name}`}
+                    onClick={() => change((d) => useWeapon(d, x.id))}
                   >
-                    В руки
+                    Использовать
+                  </button>
+                )}
+                {def.ranged && (
+                  <button
+                    aria-label={`Выстрелить: ${x.name}`}
+                    disabled={
+                      !c.items.some(
+                        (v) =>
+                          v.status === "owned" &&
+                          v.quantity > 0 &&
+                          v.location === "self" &&
+                          ammunitionType(v) ===
+                            (def.training === "crossbow"
+                              ? "bolts"
+                              : def.training === "sling"
+                                ? "stones"
+                                : "arrows"),
+                      )
+                    }
+                    onClick={() =>
+                      change((d) => {
+                        useWeapon(d, x.id);
+                        spendAmmunition(
+                          d,
+                          def.training === "crossbow"
+                            ? "bolts"
+                            : def.training === "sling"
+                              ? "stones"
+                              : "arrows",
+                        );
+                      })
+                    }
+                  >
+                    Выстрелить
                   </button>
                 )}
                 <details>
@@ -251,6 +302,31 @@ export function Overview(
           </p>
         </details>
       </Section>
+      <LogisticsSummary c={c} />
+      {owned(c)
+        .filter((x) => x.location === "self" && containerType(x))
+        .map((x) => (
+          <div className="supply-row" key={x.id}>
+            <span>
+              {x.name}: {containerCount(c, x.id)}/{containerCapacity(x)}
+            </span>
+            <button
+              disabled={
+                containerCount(c, x.id) >= containerCapacity(x) ||
+                !owned(c).some(
+                  (v) =>
+                    v.location === "self" &&
+                    !v.containerId &&
+                    ammunitionType(v) === containerType(x),
+                )
+              }
+              onClick={() => change((d) => fillContainer(d, x.id))}
+            >
+              Пополнить {containerType(x) === "arrows" ? "колчан" : "чехол"}
+            </button>
+            <button onClick={openInventory}>Переложить / источники</button>
+          </div>
+        ))}
       {stock.length > 0 && (
         <Section title="Припасы под рукой">
           <div className="supplies-list">
@@ -267,7 +343,7 @@ export function Overview(
                         ? x.full
                           ? `Полных: ${x.quantity}`
                           : `Пустых: ${x.quantity}`
-                        : `Осталось единиц: ${x.quantity}`}
+                        : `Осталось единиц: ${x.quantity}${x.containerId ? " · в ёмкости" : " · личный запас"}`}
                     </small>
                   </span>
                   <div className="toolbar">
@@ -283,7 +359,7 @@ export function Overview(
                       onClick={() =>
                         change((d) => {
                           const item = d.items.find((v) => v.id === x.id)!;
-                          if (water) item.full = true;
+                          if (water) setWater(d, item.id, 1);
                           else {
                             item.quantity++;
                             item.status = "owned";

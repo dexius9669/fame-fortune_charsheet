@@ -10,6 +10,12 @@ import {
 import { educationResult } from "../engine/education";
 import {
   buyItem,
+  carrierLoads,
+  canEquip,
+  logisticsWarnings,
+  makeItem,
+  makePrimary,
+  purchaseKey,
   itemDefinition,
   movement,
   owned,
@@ -17,7 +23,7 @@ import {
   scores,
 } from "../engine/equipment";
 import { inheritanceMoney } from "../engine/inheritance";
-import { Field, Num, Rule, Section, type ScreenProps } from "./shared";
+import { Field, Num, Rule, Section, Select, type ScreenProps } from "./shared";
 
 export function travelRecommendations(c: ScreenProps["c"]) {
   const items = owned(c),
@@ -55,12 +61,14 @@ export function travelRecommendations(c: ScreenProps["c"]) {
     result.push("Есть арбалет, но нет болтов.");
   if (has("lantern") && !has("oil"))
     result.push("Для фонаря нужен запас масла.");
-  return result;
+  return [...new Set([...result, ...logisticsWarnings(c)])];
 }
 function ShopContent({ c, change, notice }: ScreenProps) {
   const [query, setQuery] = useState(""),
     [category, setCategory] = useState(""),
-    [quantities, setQuantities] = useState<Record<string, number>>({});
+    [quantities, setQuantities] = useState<Record<string, number>>({}),
+    [destination, setDestination] = useState("self"),
+    [suggestion, setSuggestion] = useState("");
   const pace = movement(c),
     money = moneyValue(c.money),
     education = educationResult(c),
@@ -70,8 +78,53 @@ function ShopContent({ c, change, notice }: ScreenProps) {
       (!category || x.category === category) &&
       x.name.toLocaleLowerCase("ru").includes(query.toLocaleLowerCase("ru")),
   );
+  const receipts = [
+    ...new Set(
+      c.items
+        .filter((x) => x.purchasePacks > 0 || x.paidBronze > 0)
+        .map(purchaseKey),
+    ),
+  ].map((id) => {
+    const fragments = c.items.filter((x) => purchaseKey(x) === id);
+    return {
+      id: fragments[0].id,
+      name: fragments[0].name,
+      quantity: sum(fragments.map((x) => x.quantity)),
+      paidBronze: sum(fragments.map((x) => x.paidBronze)),
+    };
+  });
+  const suggested = c.items.find((x) => x.id === suggestion);
   return (
     <>
+      {suggested && (
+        <div className="capital-callout">
+          <p>
+            Вы обучены владению этим оружием: {suggested.name} (+1 к БА).
+            Сделать его основным оружием?
+          </p>
+          <button
+            onClick={() => {
+              change((d) => makePrimary(d, suggested.id));
+              setSuggestion("");
+            }}
+          >
+            Сделать основным
+          </button>
+          <button onClick={() => setSuggestion("")}>Оставить прежнее</button>
+        </div>
+      )}
+      {!creation && (
+        <Select
+          label="Куда положить покупку"
+          value={destination}
+          options={[
+            { value: "self", label: "При себе" },
+            { value: "stashed", label: "Хранилище" },
+            ...c.companions.map((x) => ({ value: x.id, label: x.name })),
+          ]}
+          onChange={setDestination}
+        />
+      )}
       {creation && !c.generation.capitalRoll && (
         <div className="capital-callout">
           <p>Определите начальный капитал. Наследство уже учтено в кошельке.</p>
@@ -152,6 +205,49 @@ function ShopContent({ c, change, notice }: ScreenProps) {
           const heavy =
             ["armor", "shield", "weapon"].includes(g.category) &&
             (g.grade ?? 0) > strengthCategory(scores(c).strength);
+          let projected = "";
+          if (
+            !short &&
+            g.priceBronze !== null &&
+            count > 0 &&
+            Number.isSafeInteger(count)
+          ) {
+            try {
+              const draft = structuredClone(c);
+              buyItem(draft, g.id, count, creation ? "self" : destination);
+              const next = movement(draft);
+              projected = `После покупки: при себе ${next.load}/${next.capacity}`;
+              const carrier = carrierLoads(draft).find(
+                (x) => x.id === destination,
+              );
+              if (carrier)
+                projected += ` · ${carrier.name} ${carrier.load}/${carrier.capacity}`;
+            } catch {
+              /* Invalid quantities are handled by the purchase command. */
+            }
+          }
+          const purchase = (wear = false) => {
+            change((d) => {
+              const id = buyItem(
+                d,
+                g.id,
+                count,
+                creation ? "self" : destination,
+                wear,
+              );
+              const bought = d.items.find((x) => x.id === id);
+              if (
+                creation &&
+                trained === 1 &&
+                bought &&
+                !bought.primary &&
+                g.category === "weapon" &&
+                g.id !== "javelins"
+              )
+                setSuggestion(id);
+            });
+            notice(`Приобретено: ${g.name} ×${g.packSize * count}.`);
+          };
           return (
             <article className="shop-row" key={g.id} data-good={g.id}>
               <div>
@@ -204,13 +300,24 @@ function ShopContent({ c, change, notice }: ScreenProps) {
                 <button
                   aria-label={`Купить ${g.name}`}
                   disabled={g.priceBronze === null || short}
-                  onClick={() => {
-                    change((d) => buyItem(d, g.id, count));
-                    notice(`Приобретено: ${g.name} ×${g.packSize * count}.`);
-                  }}
+                  onClick={() => purchase()}
                 >
                   Купить
                 </button>
+                {projected && (
+                  <small className="purchase-preview">{projected}</small>
+                )}
+                {!creation &&
+                  destination === "self" &&
+                  canEquip(makeItem(g.id)) && (
+                    <button
+                      disabled={g.priceBronze === null || short}
+                      onClick={() => purchase(true)}
+                    >
+                      Купить и{" "}
+                      {g.category === "weapon" ? "использовать" : "надеть"}
+                    </button>
+                  )}
                 {short && (
                   <small className="danger">
                     Не хватает {formatMoney(cost - money)}
@@ -232,22 +339,20 @@ function ShopContent({ c, change, notice }: ScreenProps) {
           <summary>
             Стартовые покупки · отмена возвращает полную стоимость
           </summary>
-          {c.items
-            .filter((x) => x.purchasePacks > 0)
-            .map((x) => (
-              <div className="purchase-row" key={x.id}>
-                <span>
-                  {x.name} ×{x.quantity}{" "}
-                  <small>{formatMoney(x.paidBronze)}</small>
-                </span>
-                <button
-                  aria-label={`Отменить покупку: ${x.name}`}
-                  onClick={() => change((d) => returnPurchase(d, x.id))}
-                >
-                  Отменить покупку
-                </button>
-              </div>
-            ))}
+          {receipts.map((x) => (
+            <div className="purchase-row" key={x.id}>
+              <span>
+                {x.name} ×{x.quantity}{" "}
+                <small>{formatMoney(x.paidBronze)}</small>
+              </span>
+              <button
+                aria-label={`Отменить покупку: ${x.name}`}
+                onClick={() => change((d) => returnPurchase(d, x.id))}
+              >
+                Отменить покупку
+              </button>
+            </div>
+          ))}
         </details>
       )}
     </>

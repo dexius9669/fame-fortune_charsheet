@@ -1,9 +1,32 @@
 import { magicProperties } from "../model/character";
 import { makeItem } from "../engine/equipment";
 
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 type Migration = (value: Record<string, unknown>) => Record<string, unknown>;
 const migrations: Record<number, Migration> = {
+  2: (value) => {
+    // Storage history cannot prove current quantities or container contents.
+    // Explicitly preserve loose stock at its known carrier; never auto-equip.
+    if (Array.isArray(value.items))
+      for (const raw of value.items) {
+        const item = raw as Record<string, unknown>;
+        if (
+          ["arrows", "bolts", "stones", "javelins"].includes(
+            String(item.catalogId),
+          )
+        )
+          item.containerId ??= "";
+        if (Number(item.paidBronze) > 0) item.purchaseId ??= String(item.id);
+      }
+    if (Array.isArray(value.companions))
+      for (const raw of value.companions) {
+        const carrier = raw as Record<string, unknown>;
+        carrier.presence ??= "party";
+        carrier.assignment ??= carrier.rider ? "mount" : "pack";
+      }
+    value.schemaVersion = 3;
+    return value;
+  },
   1: (value) => {
     const generation = value.generation as Record<string, unknown> | undefined;
     const inheritance = generation?.inheritance as

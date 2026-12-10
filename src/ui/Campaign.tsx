@@ -1,15 +1,22 @@
 import { useState } from "react";
 import { makeRecord, newId, type NoteRecord } from "../model/character";
-import { carrierLoads, inventoryLoad } from "../engine/equipment";
+import {
+  carrierLoads,
+  inventoryLoad,
+  removeCarrier,
+  mountCarrier,
+} from "../engine/equipment";
 import { coinCount, formatMoney, moneyValue } from "../engine/core";
 import { Check, Field, Num, Section, Select, type ScreenProps } from "./shared";
 
 export function Companions({ c, change }: ScreenProps) {
   const [name, setName] = useState(""),
     [kind, setKind] = useState("companion");
-  const loads = carrierLoads(c);
+  const loads = carrierLoads(c).filter(
+    (x) => !["animal", "transport"].includes(x.kind),
+  );
   return (
-    <Section title="Спутники, животные и транспорт">
+    <Section title="Другие спутники">
       <div className="fields two">
         <Field
           label="Имя или название спутника"
@@ -59,7 +66,7 @@ export function Companions({ c, change }: ScreenProps) {
         носильщиками в разделе имущества.
       </p>
       {loads.map((x) => (
-        <details key={x.id} className="companion" open>
+        <details key={x.id} className="companion">
           <summary>
             {x.name} · груз {x.load} / {x.capacity} ·{" "}
             {x.unsafe ? "вместимость транспорта превышена" : x.encumbranceName}
@@ -134,8 +141,7 @@ export function Companions({ c, change }: ScreenProps) {
             value={x.rider}
             onChange={(v) =>
               change((d) => {
-                for (const other of d.companions)
-                  other.rider = other.id === x.id ? v : false;
+                mountCarrier(d, x.id, v);
               })
             }
           />
@@ -184,14 +190,17 @@ export function Companions({ c, change }: ScreenProps) {
             onClick={() =>
               change((d) => {
                 if (
-                  d.items.some((y) => y.location === x.id) ||
-                  d.moneyLocation === x.id
+                  d.items.some(
+                    (y) => y.location === x.id || y.sharedWith.includes(x.id),
+                  ) ||
+                  d.moneyLocation === x.id ||
+                  coinCount(x.coins) > 0
                 )
                   throw new Error(
                     "Сначала переместите вещи и кошелёк с этого носильщика.",
                   );
                 if (confirm("Удалить запись о спутнике?"))
-                  d.companions = d.companions.filter((y) => y.id !== x.id);
+                  removeCarrier(d, x.id, "stashed");
               })
             }
           >
