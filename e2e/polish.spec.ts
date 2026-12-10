@@ -267,6 +267,12 @@ test("POL: одинаковая вместимость в имуществе и 
       exact: true,
     }),
   ).toBeDisabled();
+  await page.setViewportSize({ width: 320, height: 900 });
+  await supplies.locator(".stock-limit > summary").click();
+  const reasonBox = await supplies.locator(".stock-limit > p").boundingBox();
+  expect(reasonBox!.x).toBeGreaterThanOrEqual(0);
+  expect(reasonBox!.x + reasonBox!.width).toBeLessThanOrEqual(320);
+  await supplies.locator(".stock-limit > summary").click();
   await supplies
     .getByRole("button", { name: "Израсходовать: стрела", exact: true })
     .click();
@@ -308,6 +314,13 @@ test("POL: одинаковая вместимость в имуществе и 
       exact: true,
     }),
   ).toBeDisabled();
+  await inside.locator(".stock-limit > summary").click();
+  const inventoryReason = await inside
+    .locator(".stock-limit > p")
+    .boundingBox();
+  expect(inventoryReason!.x).toBeGreaterThanOrEqual(0);
+  expect(inventoryReason!.x + inventoryReason!.width).toBeLessThanOrEqual(320);
+  await inside.locator(".stock-limit > summary").click();
   await inside
     .getByRole("button", { name: "Израсходовать: Стрелы, 20 шт.", exact: true })
     .click();
@@ -478,6 +491,12 @@ test("POL: выравнивание общих колонок и читаемы�
   for (const table of columns)
     for (const row of table.slice(1))
       row.forEach((v, i) => expect(Math.abs(v - table[0][i])).toBeLessThan(1));
+  await page.getByRole("button", { name: "Персонаж", exact: true }).click();
+  await page.setViewportSize({ width: 320, height: 900 });
+  const values = await page
+    .locator(".trait-cell .trait-value")
+    .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().y));
+  expect(Math.abs(values[4] - values[5])).toBeLessThan(1);
 });
 
 test("POL: ручной капитал не требует повторного броска", async ({ page }) => {

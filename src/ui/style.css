@@ -2438,6 +2438,10 @@ progress {
   align-items: center;
 }
 .stock-limit {
+  position: static;
+}
+.inventory-row,
+.supply-row {
   position: relative;
 }
 .stock-limit > summary {
@@ -2449,8 +2453,9 @@ progress {
 .stock-limit > p {
   position: absolute;
   z-index: 6;
-  right: 0;
-  width: min(16rem, 65vw);
+  left: var(--s2);
+  right: var(--s2);
+  width: auto;
   padding: var(--s2);
   background: var(--surface-1);
   border: var(--border-w) solid var(--border);
