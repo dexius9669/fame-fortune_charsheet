@@ -27,24 +27,24 @@
 `src/ui/style.css`. Корневой размер не уменьшался, все значения заданы в
 `rem`; масштабирование браузера сохраняется.
 
-| Элемент | Было | Стало |
-|---|---:|---:|
-| Имя персонажа | 28,8 px | 32 px |
-| Заголовок страницы создания | 28,8 px | 28 px |
-| Заголовок секции | 23,2 px | 22 px |
-| Название оружия / предмета | 18,4 px | 19 px |
-| БА | 18 px | 22 px |
-| БЗ | 18 px | 32 px |
-| Ранения, Нагрузка, Напряжение | 30,4 px | 30 px |
-| Значения Черт | 23,2 px | 24 px |
-| Названия Черт | 14,4 px (12,8 на 390) | 16 px |
-| Свойства оружия | 13,4 px | 16 px |
-| Основной текст | 18 px | 18 px |
-| Подписи полей | 12,5 px | 16 px |
-| Второстепенные пояснения | 14,1 px | 16 px |
-| Служебный текст | 13,4 px | 14–15 px |
-| Текст кнопок | 14,4–18 px | 17 px |
-| Поля ввода | 16–17 px | 17 px |
+| Элемент                       |                  Было |    Стало |
+| ----------------------------- | --------------------: | -------: |
+| Имя персонажа                 |               28,8 px |    32 px |
+| Заголовок страницы создания   |               28,8 px |    28 px |
+| Заголовок секции              |               23,2 px |    22 px |
+| Название оружия / предмета    |               18,4 px |    19 px |
+| БА                            |                 18 px |    22 px |
+| БЗ                            |                 18 px |    32 px |
+| Ранения, Нагрузка, Напряжение |               30,4 px |    30 px |
+| Значения Черт                 |               23,2 px |    24 px |
+| Названия Черт                 | 14,4 px (12,8 на 390) |    16 px |
+| Свойства оружия               |               13,4 px |    16 px |
+| Основной текст                |                 18 px |    18 px |
+| Подписи полей                 |               12,5 px |    16 px |
+| Второстепенные пояснения      |               14,1 px |    16 px |
+| Служебный текст               |               13,4 px | 14–15 px |
+| Текст кнопок                  |            14,4–18 px |    17 px |
+| Поля ввода                    |              16–17 px |    17 px |
 
 Гарнитуры сохранены: Aladin — название игры, Averia Serif Libre — заголовки,
 Gentium Book Plus — основной текст, таблицы и элементы управления, Noto Sans
@@ -52,13 +52,13 @@ Runic — руны. Файлы шрифтов остаются локальны�
 
 ## Ширина и сетка
 
-| Раздел | Ширина оболочки | Ширина содержимого |
-|---|---:|---:|
-| Основной лист, журнал, магия, справочник | 832 px | **800 px** |
-| Имущество | 932 px | **900 px** |
-| Образование, магазин | 1132 px | **1100 px** |
-| Этапы создания, кроме каталогов | 912 px | **880 px** |
-| Диалоги | 832 px | — |
+| Раздел                                   | Ширина оболочки | Ширина содержимого |
+| ---------------------------------------- | --------------: | -----------------: |
+| Основной лист, журнал, магия, справочник |          832 px |         **800 px** |
+| Имущество                                |          932 px |         **900 px** |
+| Образование, магазин                     |         1132 px |        **1100 px** |
+| Этапы создания, кроме каталогов          |          912 px |         **880 px** |
+| Диалоги                                  |          832 px |                  — |
 
 Оболочка и содержимое выровнены по одной сетке; ширина меняется только там,
 где каталог или таблица действительно нуждаются в пространстве. На 390 px
@@ -177,23 +177,22 @@ Runic — руны. Файлы шрифтов остаются локальны�
 
 ## Проверки
 
-| Проверка | Результат |
-|---|---|
-| `npm run catalogs:check` | 125 формул, 102 товара, 70 курсов; совпадает с источником |
-| `npm run typecheck` | Без ошибок |
-| `npm run lint` | Без ошибок |
-| `npm test` | **348 / 348** |
-| `npx playwright test` | **50 passed, 4 skipped** (2 проекта; skipped — снимки по запросу) |
-| `npm run build` | Успешно; JS gzip ≈ 437 КБ, предупреждение о крупном чанке сохранено |
-| Визуальная матрица | 8 экранов × 6 ширин × 2 темы; `scrollWidth` не превышает ширину окна |
-| 1920 × 1080 | Имя, показатели, вкладки, Черты, состояние, действия, вооружение и защита видны без прокрутки |
-| Печать / PDF | A4, 2 страницы, текст и кириллица; таблицы не обрезаны |
+| Проверка                 | Результат                                                                                     |
+| ------------------------ | --------------------------------------------------------------------------------------------- |
+| `npm run catalogs:check` | 125 формул, 102 товара, 70 курсов; совпадает с источником                                     |
+| `npm run typecheck`      | Без ошибок                                                                                    |
+| `npm run lint`           | Без ошибок                                                                                    |
+| `npm test`               | **348 / 348**                                                                                 |
+| `npx playwright test`    | **50 passed, 4 skipped** (2 проекта; skipped — снимки по запросу)                             |
+| `npm run build`          | Успешно; JS gzip ≈ 437 КБ, предупреждение о крупном чанке сохранено                           |
+| Визуальная матрица       | 8 экранов × 6 ширин × 2 темы; `scrollWidth` не превышает ширину окна                          |
+| 1920 × 1080              | Имя, показатели, вкладки, Черты, состояние, действия, вооружение и защита видны без прокрутки |
+| Печать / PDF             | A4, 2 страницы, текст и кириллица; таблицы не обрезаны                                        |
 
 Визуальные снимки: [before](visual-screenshots/before/) и
 [after](visual-screenshots/after/). Машинные измерения —
 [before/metrics.json](visual-screenshots/before/metrics.json) и
 [after/metrics.json](visual-screenshots/after/metrics.json).
-
 
 ## Сравнительные снимки
 
@@ -201,15 +200,15 @@ Runic — руны. Файлы шрифтов остаются локальны�
 Полные наборы — в `docs/visual-screenshots/before/` и
 `docs/visual-screenshots/after/`.
 
-| Экран | До, 1440 тёмная | После, 1440 тёмная | До, 390 светлая | После, 390 светлая |
-|---|---|---|---|---|
-| Основной лист | [до](visual-screenshots/before/sheet-1440-dark.png) | [после](visual-screenshots/after/sheet-1440-dark.png) | [до](visual-screenshots/before/sheet-390-light.png) | [после](visual-screenshots/after/sheet-390-light.png) |
-| Имущество | [до](visual-screenshots/before/inventory-1440-dark.png) | [после](visual-screenshots/after/inventory-1440-dark.png) | [до](visual-screenshots/before/inventory-390-light.png) | [после](visual-screenshots/after/inventory-390-light.png) |
-| Журнал | [до](visual-screenshots/before/journal-1440-dark.png) | [после](visual-screenshots/after/journal-1440-dark.png) | [до](visual-screenshots/before/journal-390-light.png) | [после](visual-screenshots/after/journal-390-light.png) |
-| Образование | [до](visual-screenshots/before/education-1440-dark.png) | [после](visual-screenshots/after/education-1440-dark.png) | [до](visual-screenshots/before/education-390-light.png) | [после](visual-screenshots/after/education-390-light.png) |
-| Магазин | [до](visual-screenshots/before/shop-1440-dark.png) | [после](visual-screenshots/after/shop-1440-dark.png) | [до](visual-screenshots/before/shop-390-light.png) | [после](visual-screenshots/after/shop-390-light.png) |
-| Магия | [до](visual-screenshots/before/magic-1440-dark.png) | [после](visual-screenshots/after/magic-1440-dark.png) | [до](visual-screenshots/before/magic-390-light.png) | [после](visual-screenshots/after/magic-390-light.png) |
-| Черты | [до](visual-screenshots/before/traits-1440-dark.png) | [после](visual-screenshots/after/traits-1440-dark.png) | [до](visual-screenshots/before/traits-390-light.png) | [после](visual-screenshots/after/traits-390-light.png) |
+| Экран         | До, 1440 тёмная                                         | После, 1440 тёмная                                        | До, 390 светлая                                         | После, 390 светлая                                        |
+| ------------- | ------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------- | --------------------------------------------------------- |
+| Основной лист | [до](visual-screenshots/before/sheet-1440-dark.png)     | [после](visual-screenshots/after/sheet-1440-dark.png)     | [до](visual-screenshots/before/sheet-390-light.png)     | [после](visual-screenshots/after/sheet-390-light.png)     |
+| Имущество     | [до](visual-screenshots/before/inventory-1440-dark.png) | [после](visual-screenshots/after/inventory-1440-dark.png) | [до](visual-screenshots/before/inventory-390-light.png) | [после](visual-screenshots/after/inventory-390-light.png) |
+| Журнал        | [до](visual-screenshots/before/journal-1440-dark.png)   | [после](visual-screenshots/after/journal-1440-dark.png)   | [до](visual-screenshots/before/journal-390-light.png)   | [после](visual-screenshots/after/journal-390-light.png)   |
+| Образование   | [до](visual-screenshots/before/education-1440-dark.png) | [после](visual-screenshots/after/education-1440-dark.png) | [до](visual-screenshots/before/education-390-light.png) | [после](visual-screenshots/after/education-390-light.png) |
+| Магазин       | [до](visual-screenshots/before/shop-1440-dark.png)      | [после](visual-screenshots/after/shop-1440-dark.png)      | [до](visual-screenshots/before/shop-390-light.png)      | [после](visual-screenshots/after/shop-390-light.png)      |
+| Магия         | [до](visual-screenshots/before/magic-1440-dark.png)     | [после](visual-screenshots/after/magic-1440-dark.png)     | [до](visual-screenshots/before/magic-390-light.png)     | [после](visual-screenshots/after/magic-390-light.png)     |
+| Черты         | [до](visual-screenshots/before/traits-1440-dark.png)    | [после](visual-screenshots/after/traits-1440-dark.png)    | [до](visual-screenshots/before/traits-390-light.png)    | [после](visual-screenshots/after/traits-390-light.png)    |
 
 Детали после: [секция Черт](visual-screenshots/after/section-traits-1920-dark.png) ·
 [состояние](visual-screenshots/after/section-state-1920-dark.png) ·
@@ -264,6 +263,19 @@ Runic — руны. Файлы шрифтов остаются локальны�
   контраст, отсутствие переполнения и приложенные снимки.
 - Сборка по-прежнему предупреждает о крупном JS-чанке; справочник остаётся
   заметной частью пакета.
+
+## Публикация
+
+- Ветка: [fix/visual-system](https://github.com/dexius9669/fame-fortune_charsheet/tree/fix/visual-system).
+- Изменения слиты в `main` fast-forward-коммитом `1a53ace` и отправлены в
+  `origin/main`; история не переписывалась.
+- GitHub CLI и токен в этой среде недоступны, поэтому отдельный Pull Request
+  автоматически не создавался. GitHub предложил ссылку на создание:
+  [fix/visual-system → main](https://github.com/dexius9669/fame-fortune_charsheet/pull/new/fix/visual-system).
+- Публикация Pages запускается workflow
+  [Quality and GitHub Pages](https://github.com/dexius9669/fame-fortune_charsheet/actions).
+  Ожидание завершения сборки не выполнялось по указанию автора; статус
+  конкретного запуска нужно смотреть в Actions.
 
 ## Ссылки
 
