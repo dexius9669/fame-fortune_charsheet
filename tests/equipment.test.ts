@@ -8,6 +8,8 @@ import {
   equip,
   equipmentWarnings,
   inventoryLoad,
+  fillContainer,
+  transferItem,
   makeItem,
   makePrimary,
   movement,
@@ -111,8 +113,11 @@ describe("Нагрузка и скорости на границах", () => {
     a.quantity = 10;
     b.quantity = 10;
     c.items.push(a, b, q);
+    // Container membership is explicit in schema 3. Preserve the same physical fixture.
+    fillContainer(c, q.id);
     expect(inventoryLoad(c).load).toBe(1);
     b.quantity = 11;
+    transferItem(c, b.id, 1, "self");
     expect(inventoryLoad(c).load).toBe(2);
   });
   it("считает полные бурдюки отдельно и пустые по шесть", () => {

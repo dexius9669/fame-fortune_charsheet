@@ -39,6 +39,7 @@ export function makeItem(catalogId: string): Item {
     status: "owned",
     paidBronze: 0,
     purchasePacks: 0,
+    containerId: "",
     full: false,
     loadOverride: null,
     magic: magicProperties(),
@@ -46,32 +47,294 @@ export function makeItem(catalogId: string): Item {
     sharedWith: [],
   };
 }
-export function buyItem(c: Character, catalogId: string, packs = 1) {
-  if (!Number.isSafeInteger(packs) || packs <= 0)
+// A receipt survives splitting and consumption; cancellation removes its fragments once.
+export const purchaseKey = (item: Item) => item.purchaseId || item.id;
+export const isCarrierItem = (item: Item) =>
+  ["animal", "transport"].includes(itemDefinition(item).category);
+export function ammunitionType(
+  item: Item,
+): "arrows" | "bolts" | "stones" | "javelins" | "" {
+  const d = itemDefinition(item);
+  const id = d.ammunitionType ?? d.id;
+  return ["arrows", "bolts", "stones", "javelins"].includes(String(id))
+    ? (id as "arrows" | "bolts" | "stones" | "javelins")
+    : "";
+}
+export function containerType(item: Item) {
+  const id = itemDefinition(item).id;
+  return id === "quiver" ? "arrows" : id === "boltcase" ? "bolts" : "";
+}
+export const containerCapacity = (item: Item) =>
+  containerType(item) === "arrows"
+    ? 20 * item.quantity
+    : containerType(item) === "bolts"
+      ? 30 * item.quantity
+      : 0;
+export const containerContents = (c: Character, id: string) =>
+  owned(c).filter((x) => x.containerId === id);
+export const containerCount = (c: Character, id: string) =>
+  sum(containerContents(c, id).map((x) => x.quantity));
+export const waterAmount = (item: Item) =>
+  item.waterLevel ?? (item.full ? 1 : 0);
+export const isAccessible = (c: Character, location: string) =>
+  location === "self" ||
+  !!c.companions.find(
+    (x) => x.id === location && (x.presence ?? "party") === "party",
+  );
+export function equipmentFamily(item: Item): string {
+  const d = itemDefinition(item);
+  if (["armor", "shield"].includes(d.category)) return d.category;
+  if (["backpack", "sack"].includes(d.id)) return "bag";
+  if (d.category === "clothing") {
+    if (["boots", "shoes"].includes(d.id)) return "footwear";
+    return d.id.replace(/-(linen|silk|fine)$/, "");
+  }
+  return "";
+}
+export function canEquip(item: Item) {
+  const d = itemDefinition(item);
+  return (
+    ["clothing", "armor", "shield", "weapon", "amulet", "talisman"].includes(
+      d.category,
+    ) ||
+    !!containerType(item) ||
+    ["backpack", "sack"].includes(d.id) ||
+    (item.magic.enchanted && !isCarrierItem(item))
+  );
+}
+export function splitItem(c: Character, id: string, quantity: number) {
+  const item = c.items.find((x) => x.id === id);
+  if (
+    !item ||
+    item.status !== "owned" ||
+    !Number.isSafeInteger(quantity) ||
+    quantity <= 0 ||
+    quantity >= item.quantity ||
+    isCarrierItem(item)
+  )
+    throw new Error("Укажите количество меньше имеющегося запаса.");
+  if (containerType(item) && containerCount(c, id))
+    throw new Error("Сначала освободите ёмкости перед разделением.");
+  const part = structuredClone(item);
+  part.id = newId();
+  item.purchaseId = part.purchaseId = purchaseKey(item);
+  const ratio = quantity / item.quantity;
+  part.paidBronze = Math.floor(item.paidBronze * ratio);
+  part.purchasePacks = item.purchasePacks * ratio;
+  item.paidBronze -= part.paidBronze;
+  item.purchasePacks -= part.purchasePacks;
+  if (item.loadOverride !== null) {
+    part.loadOverride = item.loadOverride * ratio;
+    item.loadOverride -= part.loadOverride;
+  }
+  part.quantity = quantity;
+  item.quantity -= quantity;
+  part.equipped = false;
+  part.primary = false;
+  c.items.push(part);
+  return part;
+}
+// All descriptive/extension fields participate. Unique or enchanted things keep their IDs.
+export function compatibleItems(a: Item, b: Item) {
+  if (
+    a.magic.enchanted ||
+    b.magic.enchanted ||
+    isCarrierItem(a) ||
+    containerType(a) ||
+    a.loadOverride !== null ||
+    b.loadOverride !== null
+  )
+    return false;
+  const signature = (x: Item) => {
+    const value = { ...x } as Record<string, unknown>;
+    for (const key of [
+      "id",
+      "quantity",
+      "paidBronze",
+      "purchasePacks",
+      "purchaseId",
+    ])
+      delete value[key];
+    return JSON.stringify(value);
+  };
+  return signature(a) === signature(b);
+}
+export function mergeItems(c: Character, id: string) {
+  const item = c.items.find((x) => x.id === id);
+  if (!item) return;
+  for (const other of [...c.items]) {
+    // Different paid receipts remain separate, but the load engine pools compatible remnants.
+    if (
+      other.id === id ||
+      (purchaseKey(item) !== purchaseKey(other) &&
+        (item.paidBronze || other.paidBronze)) ||
+      !compatibleItems(item, other)
+    )
+      continue;
+    item.quantity += other.quantity;
+    item.paidBronze += other.paidBronze;
+    item.purchasePacks += other.purchasePacks;
+    c.items = c.items.filter((x) => x.id !== other.id);
+  }
+}
+export function transferItem(
+  c: Character,
+  id: string,
+  quantity: number,
+  location: string,
+  containerId = "",
+) {
+  const item = c.items.find((x) => x.id === id);
+  if (
+    !item ||
+    item.status !== "owned" ||
+    !Number.isSafeInteger(quantity) ||
+    quantity <= 0 ||
+    quantity > item.quantity ||
+    isCarrierItem(item)
+  )
+    throw new Error("Нет такого количества имущества.");
+  if (!["self", "stashed", ...c.companions.map((x) => x.id)].includes(location))
+    throw new Error("Носильщик отсутствует.");
+  if (item.sharedWith.length && quantity < item.quantity)
+    throw new Error(
+      "Сначала согласуйте разделение совместно переносимого груза.",
+    );
+  if (containerId) {
+    const target = owned(c).find((x) => x.id === containerId);
+    if (
+      !target ||
+      target.location !== location ||
+      !containerType(target) ||
+      containerType(target) !== ammunitionType(item)
+    )
+      throw new Error("Эта ёмкость не подходит для боеприпасов.");
+    const current = item.containerId === containerId ? quantity : 0;
+    if (
+      containerCount(c, containerId) + quantity - current >
+      containerCapacity(target)
+    )
+      throw new Error("В ёмкости недостаточно места.");
+  }
+  const moving = quantity === item.quantity ? item : splitItem(c, id, quantity);
+  moving.location = location;
+  moving.containerId = containerId;
+  moving.sharedWith = [];
+  if (location !== "self") {
+    moving.equipped = false;
+    moving.primary = false;
+    if (c.combat.activeWeaponId === moving.id) c.combat.activeWeaponId = "";
+  }
+  // Moving a special container carries its actual contents with it, without duplication.
+  for (const contents of containerContents(c, moving.id)) {
+    contents.location = location;
+    contents.sharedWith = [];
+    contents.equipped = false;
+    contents.primary = false;
+  }
+  mergeItems(c, moving.id);
+  return moving.id;
+}
+export function fillContainer(
+  c: Character,
+  id: string,
+  sourceLocation = "self",
+) {
+  const target = owned(c).find((x) => x.id === id);
+  if (!target || !containerType(target))
+    throw new Error("Ёмкость отсутствует.");
+  if (!isAccessible(c, sourceLocation) || !isAccessible(c, target.location))
+    throw new Error(
+      "Этот запас сейчас недоступен. Уточните обстоятельства с Рефери.",
+    );
+  let space = containerCapacity(target) - containerCount(c, id),
+    moved = 0;
+  for (const source of [...owned(c)]) {
+    if (space <= 0) break;
+    if (
+      source.location !== sourceLocation ||
+      source.containerId ||
+      source.sharedWith.length ||
+      ammunitionType(source) !== containerType(target)
+    )
+      continue;
+    const amount = Math.min(space, source.quantity);
+    transferItem(c, source.id, amount, target.location, id);
+    space -= amount;
+    moved += amount;
+  }
+  return moved;
+}
+function autoFill(c: Character, kind: string) {
+  for (const target of [...owned(c)])
+    if (target.location === "self" && containerType(target) === kind)
+      fillContainer(c, target.id);
+}
+export function equip(c: Character, id: string, on: boolean) {
+  let item = c.items.find((x) => x.id === id);
+  if (!item) return;
+  if (!canEquip(item) || item.location !== "self" || item.status !== "owned")
+    throw new Error("Эту вещь нельзя надеть или использовать здесь.");
+  const family = equipmentFamily(item);
+  if (on && family && item.quantity > 1) item = splitItem(c, id, 1);
+  if (on && family)
+    for (const other of c.items)
+      if (other.id !== item.id && equipmentFamily(other) === family)
+        other.equipped = false;
+  item.equipped = on;
+  if (itemDefinition(item).category === "armor")
+    c.combat.closedHelmet = on && (itemDefinition(item).defense ?? 0) >= 3;
+}
+export function makePrimary(c: Character, id: string) {
+  const item = owned(c).find((x) => x.id === id);
+  if (
+    !item ||
+    item.location !== "self" ||
+    itemDefinition(item).category !== "weapon" ||
+    !!ammunitionType(item)
+  )
+    throw new Error("Основным может быть одно обычное оружие при себе.");
+  for (const x of c.items) x.primary = x.id === id;
+  item.equipped = true;
+}
+export function useWeapon(c: Character, id: string) {
+  if (
+    id &&
+    !owned(c).some(
+      (x) =>
+        x.id === id &&
+        x.location === "self" &&
+        itemDefinition(x).category === "weapon",
+    )
+  )
+    throw new Error("Оружие недоступно.");
+  c.combat.activeWeaponId = id;
+}
+export function buyItem(
+  c: Character,
+  catalogId: string,
+  packs = 1,
+  destination = "self",
+  wear = false,
+) {
+  if (!Number.isSafeInteger(packs) || packs <= 0 || packs > 10000)
     throw new Error("Укажите положительное целое число комплектов.");
   const d = gearById[catalogId];
   if (!d || d.priceBronze === null)
     throw new Error("Цена требует решения Рефери.");
-  const cost = d.priceBronze * packs;
-  payMoney(c.money, cost);
-  const existing = owned(c).find(
-    (x) =>
-      x.catalogId === catalogId &&
-      x.paidBronze >= 0 &&
-      !x.magic.enchanted &&
-      x.location === "self" &&
-      !["animal", "transport"].includes(d.category),
-  );
-  if (existing) {
-    existing.quantity += d.packSize * packs;
-    existing.paidBronze += cost;
-    existing.purchasePacks += packs;
-    return;
-  }
-  const item = makeItem(catalogId);
+  if (
+    !["self", "stashed", ...c.companions.map((x) => x.id)].includes(destination)
+  )
+    throw new Error("Носильщик отсутствует.");
+  const item = makeItem(catalogId),
+    cost = d.priceBronze * packs;
   item.quantity = d.packSize * packs;
   item.paidBronze = cost;
   item.purchasePacks = packs;
+  item.purchaseId = item.id;
+  item.containerId = "";
+  item.location = destination;
+  payMoney(c.money, cost);
   if (d.category === "service") {
     item.status = "used";
     item.location = "stashed";
@@ -80,7 +343,6 @@ export function buyItem(c: Character, catalogId: string, packs = 1) {
   if (["animal", "transport"].includes(d.category)) {
     item.carrierIds = [];
     item.location = "stashed";
-    // Animals and vehicles are individual carriers, even if bought together.
     for (let i = 0; i < packs; i++) {
       const carrierId = i === 0 ? item.id : newId();
       item.carrierIds.push(carrierId);
@@ -95,31 +357,85 @@ export function buyItem(c: Character, catalogId: string, packs = 1) {
           : 18,
         feed: d.feed ?? 0,
         water: d.water ?? 0,
+        presence: "party",
+        assignment: "pack",
         rider: false,
         passengers: 0,
         coins: { gold: 0, silver: 0, bronze: 0 },
         notes: d.body,
       });
     }
+    return item.id;
   }
+  const newItems = [item];
+  if (containerType(item))
+    while (item.quantity > 1) newItems.push(splitItem(c, item.id, 1));
+  if (destination === "self" && (c.mode === "creation" || wear)) {
+    for (const bought of newItems) {
+      const family = equipmentFamily(bought);
+      const conflict =
+        family &&
+        owned(c).some(
+          (x) =>
+            x.id !== bought.id &&
+            x.location === "self" &&
+            x.equipped &&
+            equipmentFamily(x) === family,
+        );
+      if (
+        canEquip(bought) &&
+        (!conflict || wear) &&
+        (d.category !== "weapon" || !ammunitionType(bought))
+      )
+        equip(c, bought.id, true);
+      if (wear && d.category === "weapon") useWeapon(c, bought.id);
+      if (
+        d.category === "weapon" &&
+        !ammunitionType(bought) &&
+        !owned(c).some((x) => x.primary && x.location === "self")
+      )
+        makePrimary(c, bought.id);
+    }
+  }
+  if (ammunitionType(item) && destination === "self")
+    autoFill(c, ammunitionType(item));
+  if (containerType(item) && destination === "self")
+    autoFill(c, containerType(item));
+  return item.id;
 }
 export function returnPurchase(c: Character, id: string) {
   const item = c.items.find((x) => x.id === id);
   if (!item) return;
   if (c.mode !== "creation")
     throw new Error("В кампании укажите реальную цену продажи.");
-  const carrierIds = new Set([id, ...(item.carrierIds ?? [])]);
+  const receipt = c.items.filter((x) => purchaseKey(x) === purchaseKey(item));
+  const carrierIds = new Set(
+    receipt.flatMap((x) => x.carrierIds ?? (isCarrierItem(x) ? [x.id] : [])),
+  );
   if (
     c.items.some(
       (x) =>
         carrierIds.has(x.location) ||
-        x.sharedWith.some((carrier) => carrierIds.has(carrier)),
-    )
+        x.sharedWith.some((y) => carrierIds.has(y)),
+    ) ||
+    carrierIds.has(c.moneyLocation) ||
+    (c.coinPiles ?? []).some(
+      (x) => carrierIds.has(x.location) && coinCount(x.coins) > 0,
+    ) ||
+    c.companions.some((x) => carrierIds.has(x.id) && coinCount(x.coins))
   )
-    throw new Error("Сначала переместите груз с этого носильщика.");
-  creditMoney(c.money, item.paidBronze);
-  c.items = c.items.filter((x) => x.id !== id);
+    throw new Error("Сначала переместите груз и монеты с этого носильщика.");
+  const removed = new Set(receipt.map((x) => x.id));
+  // Cancelling an empty-container purchase must never delete separately bought ammunition.
+  for (const contents of c.items)
+    if (contents.containerId && removed.has(contents.containerId))
+      contents.containerId = "";
+  creditMoney(c.money, sum(receipt.map((x) => x.paidBronze)));
+  c.items = c.items.filter((x) => !removed.has(x.id));
   c.companions = c.companions.filter((x) => !carrierIds.has(x.id));
+  for (const x of c.companions)
+    if (x.draftFor && carrierIds.has(x.draftFor)) x.draftFor = "";
+  if (removed.has(c.combat.activeWeaponId ?? "")) c.combat.activeWeaponId = "";
 }
 export function changePurchasePacks(c: Character, id: string, packs: number) {
   const item = c.items.find((x) => x.id === id);
@@ -129,7 +445,15 @@ export function changePurchasePacks(c: Character, id: string, packs: number) {
       "В начале меняйте целое количество приобретаемых комплектов.",
     );
   const d = itemDefinition(item);
-  if (d.priceBronze === null) throw new Error("Не определена цена.");
+  if (d.priceBronze === null || isCarrierItem(item))
+    throw new Error("Измените покупку через отмену и повторную закупку.");
+  if (
+    c.items.filter((x) => purchaseKey(x) === purchaseKey(item)).length !== 1 ||
+    item.quantity !== item.purchasePacks * d.packSize
+  )
+    throw new Error(
+      "Покупка уже разделена или израсходована. Отмените исходную покупку целиком.",
+    );
   const delta = packs - item.purchasePacks,
     cost = Math.abs(delta) * d.priceBronze;
   if (delta > 0) payMoney(c.money, cost);
@@ -137,48 +461,84 @@ export function changePurchasePacks(c: Character, id: string, packs: number) {
   item.quantity += delta * d.packSize;
   item.purchasePacks = packs;
   item.paidBronze += delta * d.priceBronze;
-  if (item.quantity === 0) {
+  if (!item.quantity) {
     item.status = "used";
     item.equipped = false;
     item.primary = false;
+  } else if (item.equipped && equipmentFamily(item) && item.quantity > 1)
+    equip(c, item.id, true);
+}
+export function removeCarrier(
+  c: Character,
+  id: string,
+  destination: string,
+  lost = false,
+) {
+  const carrier = c.companions.find((x) => x.id === id);
+  if (!carrier) return;
+  if (
+    destination === id ||
+    !["self", "stashed", ...c.companions.map((x) => x.id)].includes(destination)
+  )
+    throw new Error("Укажите нового носильщика груза.");
+  for (const item of c.items) {
+    if (item.location === id) {
+      item.location = destination;
+      item.equipped = false;
+      item.primary = false;
+      if (lost) item.status = "lost";
+    }
+    item.sharedWith = item.sharedWith.filter((x) => x !== id);
+    if (item.carrierIds?.includes(id)) {
+      item.carrierIds = item.carrierIds.filter((x) => x !== id);
+      item.quantity = item.carrierIds.length;
+      if (!item.quantity) item.status = "given";
+    }
   }
+  for (const pile of c.coinPiles ?? [])
+    if (pile.location === id) pile.location = destination;
+  if (c.moneyLocation === id) c.moneyLocation = destination;
+  if (coinCount(carrier.coins)) {
+    c.coinPiles ??= [];
+    c.coinPiles.push({
+      id: newId(),
+      location: destination,
+      coins: { ...carrier.coins },
+    });
+  }
+  c.companions = c.companions.filter((x) => x.id !== id);
+  for (const other of c.companions)
+    if (other.draftFor === id) other.draftFor = "";
 }
 export function sellItem(c: Character, id: string, price: number) {
   const item = c.items.find((x) => x.id === id);
-  if (!item) return;
+  if (!item || item.status !== "owned") return;
+  if (!Number.isSafeInteger(price) || price < 0)
+    throw new Error("Укажите фактическую неотрицательную цену.");
+  if (isCarrierItem(item)) {
+    const carrierIds = item.carrierIds ?? [id];
+    for (const carrierId of carrierIds) {
+      if (
+        c.items.some(
+          (x) => x.location === carrierId || x.sharedWith.includes(carrierId),
+        ) ||
+        c.moneyLocation === carrierId ||
+        (c.coinPiles ?? []).some(
+          (x) => x.location === carrierId && coinCount(x.coins) > 0,
+        ) ||
+        c.companions.some((x) => x.id === carrierId && coinCount(x.coins))
+      )
+        throw new Error("Сначала распределите груз и монеты животного.");
+    }
+    for (const carrierId of [...carrierIds])
+      removeCarrier(c, carrierId, "stashed");
+  }
+  if (c.combat.activeWeaponId === id) c.combat.activeWeaponId = "";
+  for (const contents of containerContents(c, id)) contents.containerId = "";
   creditMoney(c.money, price);
   item.status = "given";
   item.equipped = false;
   item.primary = false;
-}
-export function equip(c: Character, id: string, on: boolean) {
-  const item = c.items.find((x) => x.id === id);
-  if (!item) return;
-  const d = itemDefinition(item);
-  if (item.location !== "self" || item.status !== "owned")
-    throw new Error("Экипировать можно только имеющуюся при себе вещь.");
-  if (on && ["armor", "shield"].includes(d.category)) {
-    for (const other of c.items)
-      if (other.id !== id && itemDefinition(other)?.category === d.category)
-        other.equipped = false;
-  }
-  item.equipped = on;
-  if (d.category === "armor")
-    c.combat.closedHelmet = on && (d.defense ?? 0) >= 3;
-}
-export function makePrimary(c: Character, id: string) {
-  const item = c.items.find((x) => x.id === id);
-  if (!item) return;
-  if (
-    itemDefinition(item).category !== "weapon" ||
-    item.catalogId === "javelins"
-  )
-    throw new Error(
-      "Комплект боеприпасов или метательного оружия не является основным оружием.",
-    );
-  for (const x of c.items) x.primary = x.id === id;
-  item.equipped = true;
-  item.location = "self";
 }
 export function scores(c: Character): Record<Trait, number> {
   return effectiveScores(c);
@@ -191,22 +551,30 @@ export function inventoryLoad(
   const rows = owned(c).filter(
     (x) => x.location === location || x.sharedWith.includes(location),
   );
-  const grouped = new Map<string, number>();
-  let load = 0,
-    arrows = 0,
-    quivers = 0,
-    bolts = 0,
-    cases = 0,
-    freeBag = false;
+  const grouped = new Map<
+    string,
+    { name: string; quantity: number; ids: string[] }
+  >();
+  const details: { name: string; load: number; ids: string[] }[] = [];
   const unknown: string[] = [];
-  const group = (id: string, q: number) =>
-    grouped.set(id, (grouped.get(id) ?? 0) + q);
+  let freeBag = false,
+    freeWeapon = false;
+  const wornFamilies = new Set<string>();
+  const add = (name: string, load: number, ids: string[]) =>
+    details.push({ name, load, ids });
+  const group = (key: string, name: string, quantity: number, id: string) => {
+    const value = grouped.get(key) ?? { name, quantity: 0, ids: [] };
+    value.quantity += quantity;
+    value.ids.push(id);
+    grouped.set(key, value);
+  };
   for (const item of rows) {
     const d = itemDefinition(item);
     if (!d) {
       unknown.push(item.name);
       continue;
     }
+    if (["animal", "transport", "service"].includes(d.category)) continue;
     if (item.sharedWith.length) {
       const carriers = new Set([item.location, ...item.sharedWith]);
       const raw =
@@ -215,22 +583,40 @@ export function inventoryLoad(
           ? null
           : Math.ceil(item.quantity / d.packSize) * d.load);
       if (raw === null) unknown.push(item.name);
-      else load += Math.ceil(raw / carriers.size);
+      else
+        add(item.name + " (совместно)", Math.ceil(raw / carriers.size), [
+          item.id,
+        ]);
       continue;
     }
     if (item.loadOverride !== null) {
-      load += item.loadOverride;
+      add(item.name, item.loadOverride, [item.id]);
       continue;
     }
-    if (["animal", "transport", "service"].includes(d.category)) continue;
-    if (d.category === "clothing" && item.equipped) continue;
+    if (d.category === "clothing" && item.equipped && location === "self") {
+      const family = equipmentFamily(item);
+      const free = wornFamilies.has(family) ? 0 : 1;
+      wornFamilies.add(family);
+      add(item.name, Math.max(0, item.quantity - free) * (d.load ?? 1), [
+        item.id,
+      ]);
+      continue;
+    }
+    const ammo = ammunitionType(item);
     if (
       !riderGear &&
       location === "self" &&
       item.primary &&
-      d.category === "weapon"
+      d.category === "weapon" &&
+      !ammo &&
+      !freeWeapon
     ) {
-      load += Math.max(0, item.quantity - 1) * (d.load ?? 1);
+      freeWeapon = true;
+      add(
+        item.name + " (основное)",
+        Math.max(0, item.quantity - 1) * (d.load ?? 1),
+        [item.id],
+      );
       continue;
     }
     if (d.id === "backpack" || d.id === "sack") {
@@ -239,29 +625,47 @@ export function inventoryLoad(
         freeBag = true;
         q = Math.max(0, q - 1);
       }
-      if (d.id === "sack") group("empty-sacks", q / 6);
-      else load += q;
+      if (d.id === "sack")
+        group("empty-sacks", "Запасные мешки", q / 6, item.id);
+      else add(item.name, q, [item.id]);
       continue;
     }
-    if (d.id === "arrows") {
-      arrows += item.quantity;
+    if (containerType(item)) {
+      add(
+        item.name +
+          ` (${containerCount(c, item.id)}/${containerCapacity(item)})`,
+        item.quantity,
+        [item.id, ...containerContents(c, item.id).map((x) => x.id)],
+      );
       continue;
     }
-    if (d.id === "quiver") {
-      quivers += item.quantity;
-      continue;
-    }
-    if (d.id === "bolts") {
-      bolts += item.quantity;
-      continue;
-    }
-    if (d.id === "boltcase") {
-      cases += item.quantity;
+    if (ammo) {
+      const target = rows.find(
+        (x) =>
+          x.id === item.containerId &&
+          containerType(x) === ammo &&
+          x.location === item.location,
+      );
+      if (target) continue;
+      // Significant ammunition properties never disappear through load pooling.
+      const properties = JSON.stringify([
+        item.name,
+        item.custom ?? null,
+        item.magic,
+        item.notes,
+        item.sharedWith,
+      ]);
+      group(
+        ammo + properties,
+        item.name + " (запас)",
+        item.quantity / (ammo === "bolts" ? 30 : ammo === "javelins" ? 10 : 20),
+        item.id,
+      );
       continue;
     }
     if (d.id === "waterskin") {
-      if (item.full) load += item.quantity;
-      else group("empty-skins", item.quantity / 6);
+      if (waterAmount(item) > 0) add(item.name, item.quantity, [item.id]);
+      else group("empty-skins", "Пустые бурдюки", item.quantity / 6, item.id);
       continue;
     }
     if (d.load === null) {
@@ -269,25 +673,39 @@ export function inventoryLoad(
       continue;
     }
     if (item.magic.material === "Цветной металл" && d.category === "weapon") {
-      group("light-swords", item.quantity / 2);
+      group(
+        "light-swords",
+        "Оружие из цветного металла",
+        item.quantity / 2,
+        item.id,
+      );
       continue;
     }
     if (d.loadGroup)
       group(
-        d.loadGroup,
-        (item.quantity / (d.loadGroup === "rations" ? 7 : d.packSize)) *
-          (d.load ?? 1),
+        d.loadGroup + JSON.stringify(item.magic),
+        d.loadGroup === "rations" ? "Дневные рационы" : item.name,
+        (item.quantity / (d.loadGroup === "rations" ? 7 : d.packSize)) * d.load,
+        item.id,
       );
-    else load += item.quantity * (d.load ?? 1);
+    else add(item.name, item.quantity * d.load, [item.id]);
   }
-  load +=
-    Math.max(Math.ceil(arrows / 20), quivers) +
-    Math.max(Math.ceil(bolts / 30), cases);
-  for (const q of grouped.values()) load += Math.ceil(q);
+  for (const value of grouped.values())
+    add(value.name, Math.ceil(value.quantity), value.ids);
   const coins = location === c.moneyLocation ? coinCount(c.money) : 0;
   const carrier = c.companions.find((x) => x.id === location);
-  load += Math.ceil((coins + (carrier ? coinCount(carrier.coins) : 0)) / 200);
-  return { load, unknown };
+  const coinLoad = Math.ceil(
+    (coins +
+      (carrier ? coinCount(carrier.coins) : 0) +
+      sum(
+        (c.coinPiles ?? [])
+          .filter((x) => x.location === location)
+          .map((x) => coinCount(x.coins)),
+      )) /
+      200,
+  );
+  if (coinLoad) add("Монеты", coinLoad, []);
+  return { load: sum(details.map((x) => x.load)), unknown, details };
 }
 export function encumbrance(load: number, capacity: number) {
   return load >= capacity * 2
@@ -336,7 +754,13 @@ export function carrierLoads(c: Character) {
       encumbranceName: state.name,
       rank: state.rank,
       factor: state.factor,
-      actualSpeed: carrier.speed * state.factor,
+      actualSpeed:
+        (carrier.presence ?? "party") !== "party"
+          ? 0
+          : carrier.speed * state.factor,
+      actualRoundSpeed: carrier.roundSpeed * state.factor,
+      run: state.rank >= 2 ? null : carrier.roundSpeed * 2 * state.factor,
+      present: (carrier.presence ?? "party") === "party",
       unsafe: carrier.kind === "transport" && load > carrier.capacity,
     };
   });
@@ -347,13 +771,19 @@ export type DefenseContext =
   | "ranged"
   | "piercing-close"
   | "special-piercing";
-export function defense(c: Character, context: DefenseContext = "melee") {
+export function defense(
+  c: Character,
+  context: DefenseContext = "melee",
+  weaponId = c.combat.activeWeaponId,
+) {
   const active = activeItems(c),
     str = strengthCategory(scores(c).strength);
   const armor = active.find((x) => itemDefinition(x).category === "armor");
   const shield = active.find((x) => itemDefinition(x).category === "shield");
   const main = owned(c).find(
-    (x) => x.primary && x.equipped && x.location === "self",
+    (x) =>
+      x.location === "self" &&
+      (weaponId === undefined ? x.primary : x.id === weaponId),
   );
   const mainDef = main ? itemDefinition(main) : null;
   const twoHands = main && (main.hands === "two" || mainDef?.twoHanded);
@@ -374,8 +804,16 @@ export function defense(c: Character, context: DefenseContext = "melee") {
       shield.catalogId === "buckler" &&
       ["ranged", "piercing-close"].includes(context)
     );
-  const magicDefense = Math.max(0, ...active.map((x) => x.magic.defense));
-  const magicalRight = active.some((x) => x.magic.grantsDefense);
+  const physicalActive = active.filter(
+    (x) =>
+      (x !== shield || shieldApplies) &&
+      (itemDefinition(x).category !== "weapon" || x === main),
+  );
+  const magicDefense = Math.max(
+    0,
+    ...physicalActive.map((x) => x.magic.defense),
+  );
+  const magicalRight = physicalActive.some((x) => x.magic.grantsDefense);
   const magicSave = Math.max(
     0,
     ...active.flatMap((x) => [
@@ -390,7 +828,7 @@ export function defense(c: Character, context: DefenseContext = "melee") {
     ]),
   );
   if (context === "special-piercing") {
-    const magicalArmor = [armor, shield].filter(
+    const magicalArmor = [armor, shieldApplies ? shield : undefined].filter(
       (x): x is Item => !!x && x.magic.enchanted,
     );
     return {
@@ -473,7 +911,11 @@ export function equipmentWarnings(c: Character) {
       warnings.push(
         `${item.name}: конкретный профиль клинка ещё не определён с Рефери.`,
       );
-  const primary = worn.find((x) => x.primary);
+  const primary = worn.find((x) =>
+    c.combat.activeWeaponId === undefined
+      ? x.primary
+      : x.id === c.combat.activeWeaponId,
+  );
   if (
     primary &&
     (itemDefinition(primary).twoHanded || primary.hands === "two") &&
@@ -498,22 +940,299 @@ export function equipmentWarnings(c: Character) {
   return warnings;
 }
 
+export function setWater(c: Character, id: string, level: number) {
+  const item = owned(c).find((x) => x.id === id);
+  if (
+    !item ||
+    itemDefinition(item).id !== "waterskin" ||
+    !Number.isFinite(level) ||
+    level < 0 ||
+    level > 1
+  )
+    throw new Error("Укажите наполненность бурдюка от 0 до 1.");
+  item.waterLevel = level;
+  item.full = level > 0;
+}
 export function consumeSupply(c: Character, id: string) {
   const item = c.items.find((x) => x.id === id);
   if (!item || item.quantity <= 0 || item.status !== "owned")
     throw new Error("Запас израсходован.");
+  if (!isAccessible(c, item.location))
+    throw new Error("Этот запас сейчас недоступен.");
   if (itemDefinition(item).id === "waterskin") {
-    if (!item.full) throw new Error("Бурдюк пуст.");
-    if (item.quantity > 1) {
-      item.quantity--;
-      const empty = makeItem("waterskin");
-      empty.quantity = 1;
-      empty.full = false;
-      empty.location = item.location;
-      c.items.push(empty);
-    } else item.full = false;
+    if (!waterAmount(item)) throw new Error("Бурдюк пуст.");
+    const empty = item.quantity > 1 ? splitItem(c, id, 1) : item;
+    setWater(c, empty.id, 0);
   } else {
     item.quantity--;
-    if (!item.quantity) item.status = "used";
+    if (!item.quantity) {
+      item.status = "used";
+      item.equipped = false;
+      item.primary = false;
+    }
   }
+}
+export function spendAmmunition(c: Character, kind: string, id?: string) {
+  const stock = owned(c).filter(
+    (x) => ammunitionType(x) === kind && x.location === "self",
+  );
+  const item = id
+    ? stock.find((x) => x.id === id)
+    : (stock.find((x) => !!x.containerId) ?? stock[0]);
+  if (!item) throw new Error("Нет доступных боеприпасов.");
+  consumeSupply(c, item.id);
+}
+export function recoverAmmunition(
+  c: Character,
+  kind: string,
+  quantity: number,
+  templateId?: string,
+) {
+  if (!Number.isSafeInteger(quantity) || quantity <= 0)
+    throw new Error("Укажите фактически подобранное количество.");
+  const original = templateId
+    ? c.items.find((x) => x.id === templateId)
+    : undefined;
+  const item = original ? structuredClone(original) : makeItem(kind);
+  item.id = newId();
+  item.purchaseId = item.id;
+  item.purchasePacks = 0;
+  item.paidBronze = 0;
+  item.quantity = quantity;
+  item.status = "owned";
+  item.location = "self";
+  item.containerId = "";
+  item.equipped = false;
+  item.primary = false;
+  item.sharedWith = [];
+  if (!ammunitionType(item))
+    throw new Error("Это не боеприпасы или метательное оружие.");
+  c.items.push(item);
+  mergeItems(c, item.id);
+}
+export function mountCarrier(c: Character, id: string, riding: boolean) {
+  const carrier = c.companions.find((x) => x.id === id);
+  if (!carrier || !isAccessible(c, id))
+    throw new Error("Носильщик сейчас недоступен.");
+  if (riding) for (const other of c.companions) other.rider = false;
+  carrier.rider = riding;
+  if (riding) carrier.assignment = "mount";
+}
+export function coinWallets(c: Character, location: string) {
+  const wallets = c.moneyLocation === location ? [c.money] : [];
+  wallets.push(
+    ...(c.coinPiles ?? [])
+      .filter((x) => x.location === location)
+      .map((x) => x.coins),
+  );
+  const companion = c.companions.find((x) => x.id === location);
+  if (companion) wallets.push(companion.coins);
+  return wallets;
+}
+export function moveCoins(
+  c: Character,
+  source: string,
+  destination: string,
+  metal: "gold" | "silver" | "bronze",
+  quantity: number,
+) {
+  const from = coinWallets(c, source);
+  if (
+    !Number.isSafeInteger(quantity) ||
+    quantity <= 0 ||
+    sum(from.map((x) => x[metal])) < quantity ||
+    source === destination ||
+    !["self", "stashed", ...c.companions.map((x) => x.id)].includes(destination)
+  )
+    throw new Error("Укажите имеющиеся монеты и другого носильщика.");
+  let to = coinWallets(c, destination)[0];
+  if (!to) {
+    to = { gold: 0, silver: 0, bronze: 0 };
+    c.coinPiles ??= [];
+    c.coinPiles.push({ id: newId(), location: destination, coins: to });
+  }
+  let left = quantity;
+  for (const wallet of from) {
+    const amount = Math.min(left, wallet[metal]);
+    wallet[metal] -= amount;
+    left -= amount;
+  }
+  to[metal] += quantity;
+}
+export function logistics(c: Character) {
+  const available = owned(c).filter((x) => isAccessible(c, x.location));
+  const food = sum(
+    available
+      .filter((x) => itemDefinition(x).loadGroup === "rations")
+      .map((x) => x.quantity),
+  );
+  const water = sum(
+    available
+      .filter((x) => itemDefinition(x).id === "waterskin")
+      .map((x) => x.quantity * waterAmount(x)),
+  );
+  const animals = c.companions.filter(
+    (x) => x.kind === "animal" && isAccessible(c, x.id),
+  );
+  const personalFood = c.vitals.foodFactor,
+    personalWater = c.vitals.waterFactor;
+  const consumers = [
+    {
+      id: "self",
+      name: c.identity.name || "Персонаж",
+      foodRate: personalFood,
+      waterRate: personalWater,
+      foodDays: Math.floor(food / personalFood),
+    },
+  ];
+  for (const animal of animals) {
+    const feed = sum(
+      available.filter((x) => x.feedFor === animal.id).map((x) => x.quantity),
+    );
+    consumers.push({
+      id: animal.id,
+      name: animal.name,
+      foodRate: animal.feed,
+      waterRate: animal.water * c.vitals.waterFactor,
+      foodDays: animal.feed ? Math.floor(feed / animal.feed) : 0,
+    });
+  }
+  const waterRate = sum(consumers.map((x) => x.waterRate));
+  return {
+    food,
+    water,
+    waterRate,
+    waterDays: Math.floor(water / waterRate),
+    consumers,
+    available,
+  };
+}
+export function logisticsWarnings(c: Character) {
+  const out: string[] = [],
+    items = owned(c),
+    l = logistics(c);
+  const self = items.filter((x) => x.location === "self");
+  const has = (id: string) => self.some((x) => itemDefinition(x).id === id);
+  for (const kind of ["arrows", "bolts"] as const) {
+    const weapon = self.some((x) =>
+      kind === "bolts"
+        ? itemDefinition(x).training === "crossbow"
+        : /bow$/.test(itemDefinition(x).training ?? "") &&
+          itemDefinition(x).training !== "crossbow",
+    );
+    const ammo = self.filter((x) => ammunitionType(x) === kind);
+    if (weapon && !ammo.length)
+      out.push(
+        kind === "arrows"
+          ? "У вас есть лук, но нет доступных стрел."
+          : "У вас есть арбалет, но нет доступных болтов.",
+      );
+    const containers = self.filter((x) => containerType(x) === kind);
+    if (ammo.length && !containers.length)
+      out.push(
+        kind === "arrows"
+          ? "У вас есть стрелы, но нет колчана."
+          : "У вас есть болты, но нет чехла.",
+      );
+    if (containers.some((x) => containerCount(c, x.id) < containerCapacity(x)))
+      out.push(
+        kind === "arrows"
+          ? "Колчан не заполнен."
+          : "Чехол для болтов не заполнен.",
+      );
+  }
+  if (self.some((x) => itemDefinition(x).id === "waterskin" && !waterAmount(x)))
+    out.push("Бурдюк пуст.");
+  if (l.water < l.waterRate)
+    out.push("Запасы воды не покрывают суточную потребность отряда.");
+  for (const a of l.consumers.slice(1))
+    if (!a.foodDays)
+      out.push(
+        `Не приобретён корм для ${a.name}. Выпас и поиск корма определяет Рефери.`,
+      );
+  for (const carrier of carrierLoads(c).filter(
+    (x) => x.present && x.load < x.capacity,
+  )) {
+    out.push(
+      `На ${carrier.name} осталось свободное место: ${carrier.capacity - carrier.load}.`,
+    );
+    if (movement(c).rank)
+      out.push("Персонаж обременён, хотя носильщик может принять часть груза.");
+  }
+  if (!has("ration") && !has("ration-tinned") && !l.food)
+    out.push("Нет доступной дорожной пищи.");
+  return out;
+}
+export function partyMovement(c: Character) {
+  const loads = carrierLoads(c).filter((x) => x.present);
+  const riding = loads.find((x) => x.rider);
+  const speeds = [riding ? riding.actualSpeed : 2 * movement(c).factor];
+  const restrictions: string[] = [];
+  for (const carrier of loads) {
+    let speed = carrier.actualSpeed;
+    if (carrier.kind === "transport") {
+      const item = c.items.find((x) => x.carrierIds?.includes(carrier.id));
+      if (itemDefinitionSafe(item)?.id === "boat") {
+        if (carrier.upstream) speed = 2 * carrier.factor;
+        restrictions.push("Лодке нужен водный маршрут.");
+      } else {
+        const draft = loads.filter((x) => x.draftFor === carrier.id);
+        if (!draft.length) {
+          speed = 0;
+          restrictions.push(`${carrier.name}: не указана упряжка.`);
+        } else speed = Math.min(speed, ...draft.map((x) => x.actualSpeed));
+        restrictions.push("Транспорту нужен проходимый путь.");
+      }
+      if (carrier.unsafe)
+        restrictions.push(`${carrier.name}: превышена безопасная вместимость.`);
+    }
+    speeds.push(speed);
+  }
+  return { day: Math.min(...speeds), restrictions: [...new Set(restrictions)] };
+}
+function itemDefinitionSafe(item?: Item) {
+  return item ? itemDefinition(item) : undefined;
+}
+
+/** A view of compatible stock. Receipts stay independent and are never copied. */
+export function inventoryGroups(items: Item[]) {
+  const groups: Item[][] = [];
+  for (const item of items) {
+    const group = groups.find((x) => compatibleItems(x[0], item));
+    if (group) group.push(item);
+    else groups.push([item]);
+  }
+  return groups;
+}
+export function transferStock(
+  c: Character,
+  ids: string[],
+  quantity: number,
+  location: string,
+  containerId = "",
+) {
+  const rows = [...new Set(ids)]
+    .map((id) => owned(c).find((x) => x.id === id))
+    .filter((x): x is Item => !!x);
+  if (
+    !Number.isSafeInteger(quantity) ||
+    quantity <= 0 ||
+    sum(rows.map((x) => x.quantity)) < quantity
+  )
+    throw new Error("Укажите количество имеющегося запаса.");
+  // Validate on a draft first so callers outside React also get an atomic command.
+  const draft = structuredClone(c);
+  let left = quantity;
+  for (const item of rows) {
+    const amount = Math.min(left, item.quantity);
+    if (amount) transferItem(draft, item.id, amount, location, containerId);
+    left -= amount;
+  }
+  Object.assign(c, draft);
+}
+export function inventoryName(item: Item) {
+  const d = itemDefinition(item);
+  if (item.custom || item.name !== d.name) return item.name;
+  if (d.id === "waterskin") return "Бурдюк";
+  return item.name.replace(/,\s*\d+\s*шт\./, "").replace(/ на 7 дней$/, "");
 }

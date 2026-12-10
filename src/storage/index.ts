@@ -2,6 +2,13 @@ import { z } from "zod";
 import { characterSchema, newId, type Character } from "../model/character";
 import { courseById, gearById, spellById } from "../data";
 import { migrateCharacter } from "./migrations";
+import {
+  ammunitionType,
+  containerType,
+  containerCapacity,
+  containerCount,
+  owned,
+} from "../engine/equipment";
 
 export const STORAGE_KEY = "psiu:fame-fortune:characters:v1";
 export const BACKUP_KEY = STORAGE_KEY + ":backup";
@@ -94,6 +101,36 @@ export function validateCharacter(input: unknown): Character {
       item.sharedWith.some((x) => !carrierIds.has(x))
     )
       throw new Error("У предмета отсутствует носильщик: " + item.name);
+  if (new Set(c.companions.map((x) => x.id)).size !== c.companions.length)
+    throw new Error("Повторяются идентификаторы носильщиков.");
+  for (const item of c.items)
+    if (ammunitionType(item) && !Number.isSafeInteger(item.quantity))
+      throw new Error("Количество боеприпасов должно быть целым.");
+  for (const item of c.items)
+    if (item.containerId && item.status === "owned" && item.quantity > 0) {
+      const container = owned(c).find((x) => x.id === item.containerId);
+      if (
+        !container ||
+        !containerType(container) ||
+        containerType(container) !== ammunitionType(item) ||
+        container.location !== item.location ||
+        item.sharedWith.length
+      )
+        throw new Error("Некорректное размещение боеприпасов: " + item.name);
+      if (containerCount(c, container.id) > containerCapacity(container))
+        throw new Error("Переполнена ёмкость: " + container.name);
+    }
+  for (const carrier of c.companions)
+    if (
+      carrier.draftFor &&
+      !c.companions.some(
+        (x) => x.id === carrier.draftFor && x.kind === "transport",
+      )
+    )
+      throw new Error("Отсутствует транспорт упряжки.");
+  for (const pile of c.coinPiles ?? [])
+    if (!carrierIds.has(pile.location))
+      throw new Error("У монет отсутствует носильщик.");
   if (!carrierIds.has(c.moneyLocation))
     throw new Error("Неизвестное местонахождение кошелька.");
   return c;
@@ -167,7 +204,7 @@ export function exportCharacter(c: Character) {
   return JSON.stringify(
     {
       format: "psiu-character",
-      schemaVersion: 2,
+      schemaVersion: 3,
       rulesVersion: c.rulesVersion,
       exportedAt: new Date().toISOString(),
       character: c,
@@ -180,7 +217,7 @@ export function exportBackup(repository: Repository) {
   return JSON.stringify(
     {
       format: "psiu-backup",
-      schemaVersion: 2,
+      schemaVersion: 3,
       exportedAt: new Date().toISOString(),
       characters: repository.characters,
       activeId: repository.activeId,
@@ -205,7 +242,7 @@ export function importJson(text: string, existing: Character[] = []) {
       "JSON должен содержать объект персонажа или резервную копию.",
     );
   const data = value as Record<string, unknown>;
-  if (data.schemaVersion !== 1 && data.schemaVersion !== 2)
+  if (![1, 2, 3].includes(Number(data.schemaVersion)))
     throw new Error(
       "Версия схемы не поддерживается. Старые листы ПсИУ и AiF переносят вручную: их механики отличаются.",
     );

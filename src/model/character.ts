@@ -157,6 +157,10 @@ export const itemSchema = z
     paidBronze: integer,
     purchasePacks: nonnegative,
     carrierIds: z.array(string).optional(),
+    purchaseId: string.optional(),
+    containerId: string.optional(),
+    waterLevel: z.number().min(0).max(1).optional(),
+    feedFor: string.optional(),
     full: z.boolean(),
     loadOverride: nonnegative.nullable(),
     magic: magicPropertiesSchema,
@@ -216,6 +220,10 @@ const companionSchema = z
     roundSpeed: nonnegative,
     feed: nonnegative,
     water: nonnegative,
+    presence: z.enum(["party", "camp", "away"]).optional(),
+    assignment: z.enum(["pack", "mount", "draft"]).optional(),
+    draftFor: string.optional(),
+    upstream: z.boolean().optional(),
     rider: z.boolean(),
     passengers: nonnegative,
     coins: coinSchema,
@@ -225,7 +233,7 @@ const companionSchema = z
 export type Companion = z.infer<typeof companionSchema>;
 export const characterSchema = z
   .object({
-    schemaVersion: z.literal(2),
+    schemaVersion: z.literal(3),
     rulesVersion: string,
     id: string.min(1),
     createdAt: string,
@@ -340,9 +348,13 @@ export const characterSchema = z
       .max(5000),
     money: coinSchema,
     moneyLocation: string,
+    coinPiles: z
+      .array(z.object({ id: string, location: string, coins: coinSchema }))
+      .optional(),
     items: z.array(itemSchema).max(10000),
     combat: z
       .object({
+        activeWeaponId: string.optional(),
         closedHelmet: z.boolean(),
         knockedDown: z.boolean(),
         blind: z.boolean(),
@@ -447,7 +459,7 @@ export function magicProperties(): MagicProperties {
 export function createCharacter(manual = false): Character {
   const at = new Date().toISOString();
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     rulesVersion: "3.3.15",
     id: newId(),
     createdAt: at,
