@@ -1,0 +1,280 @@
+import { describe, it, expect } from "vitest";
+import { person, trained } from "./helpers";
+import {
+  buyItem,
+  carrierLoads,
+  changePurchasePacks,
+  defense,
+  equip,
+  equipmentWarnings,
+  inventoryLoad,
+  makeItem,
+  makePrimary,
+  movement,
+  returnPurchase,
+  scores,
+} from "../src/engine/equipment";
+import { attackProfile } from "../src/engine/combat";
+import { creditMoney, moneyValue } from "../src/engine/core";
+
+describe("Магазин и деньги", () => {
+  it("покупает на точный остаток и возвращает точную цену", () => {
+    const c = person();
+    c.money.silver = 2;
+    buyItem(c, "dagger");
+    expect(moneyValue(c.money)).toBe(0);
+    expect(c.items[0].name).toBe("Кинжал");
+    expect(() => buyItem(c, "dagger")).toThrow();
+    returnPurchase(c, c.items[0].id);
+    expect(moneyValue(c.money)).toBe(200);
+    expect(c.items).toHaveLength(0);
+  });
+  it("изменяет количество комплектов без отрицательного остатка", () => {
+    const c = person();
+    c.money.silver = 6;
+    buyItem(c, "dagger");
+    changePurchasePacks(c, c.items[0].id, 3);
+    expect(c.items[0].quantity).toBe(3);
+    expect(moneyValue(c.money)).toBe(0);
+    expect(() => changePurchasePacks(c, c.items[0].id, 4)).toThrow();
+    changePurchasePacks(c, c.items[0].id, 2);
+    expect(moneyValue(c.money)).toBe(200);
+  });
+  it("учитывает бронзу, серебро и цену слона в золоте", () => {
+    const c = person();
+    creditMoney(c.money, 2000000);
+    buyItem(c, "elephant");
+    expect(c.items[0].paidBronze).toBe(1750000);
+    buyItem(c, "beer");
+    expect(c.items[1].paidBronze).toBe(10);
+  });
+  it("позволяет слабому человеку купить тяжёлое оружие, но ограничивает использование", () => {
+    const c = person();
+    c.traits.base.strength = 3;
+    c.money.silver = 18;
+    buyItem(c, "greatsword");
+    makePrimary(c, c.items[0].id);
+    const p = attackProfile(c, c.items[0]);
+    expect(p.strengthPenalty).toBe(-2);
+    expect(p.advantages).toBe(false);
+    expect(equipmentWarnings(c).join(" ")).toContain("выше допустимой");
+  });
+});
+describe("Нагрузка и скорости на границах", () => {
+  it.each([
+    [11, 1, "Обычное"],
+    [12, 0.5, "Обременение"],
+    [21, 0.5, "Обременение"],
+    [22, 0.25, "Перегрузка"],
+  ])("груз %s", (q, factor, name) => {
+    const c = person();
+    const rope = makeItem("rope");
+    rope.quantity = Number(q);
+    c.items.push(rope);
+    expect(movement(c).factor).toBe(factor);
+    expect(movement(c).name).toBe(name);
+    expect(movement(c).capacity).toBe(11);
+  });
+  it.each([
+    [0, 0],
+    [199, 1],
+    [200, 1],
+    [201, 2],
+  ])("%s монет", (coins, load) => {
+    const c = person();
+    c.money.bronze = coins;
+    expect(inventoryLoad(c).load).toBe(load);
+  });
+  it("объединяет монеты разного металла одного носильщика", () => {
+    const c = person();
+    c.money = { gold: 100, silver: 99, bronze: 1 };
+    expect(inventoryLoad(c).load).toBe(1);
+    c.money.bronze++;
+    expect(inventoryLoad(c).load).toBe(2);
+  });
+  it("объединяет остатки однотипных рационов", () => {
+    const c = person();
+    const a = makeItem("ration"),
+      b = makeItem("ration-tinned");
+    a.quantity = 4;
+    b.quantity = 3;
+    c.items.push(a, b);
+    expect(inventoryLoad(c).load).toBe(1);
+    b.quantity = 4;
+    expect(inventoryLoad(c).load).toBe(2);
+  });
+  it("объединяет стрелы с колчанами и сохраняет запасные комплекты", () => {
+    const c = person();
+    const a = makeItem("arrows"),
+      b = makeItem("arrows"),
+      q = makeItem("quiver");
+    a.quantity = 10;
+    b.quantity = 10;
+    c.items.push(a, b, q);
+    expect(inventoryLoad(c).load).toBe(1);
+    b.quantity = 11;
+    expect(inventoryLoad(c).load).toBe(2);
+  });
+  it("считает полные бурдюки отдельно и пустые по шесть", () => {
+    const c = person();
+    const a = makeItem("waterskin"),
+      b = makeItem("waterskin");
+    a.quantity = 2;
+    a.full = true;
+    b.quantity = 7;
+    c.items.push(a, b);
+    expect(inventoryLoad(c).load).toBe(4);
+  });
+  it("исключает одно основное оружие, но не запасное и не доспех", () => {
+    const c = person();
+    c.items.push(
+      makeItem("dagger"),
+      makeItem("handaxe"),
+      makeItem("armor-heavy"),
+    );
+    makePrimary(c, c.items[0].id);
+    equip(c, c.items[2].id, true);
+    expect(inventoryLoad(c).load).toBe(4);
+    equip(c, c.items[2].id, false);
+    expect(inventoryLoad(c).load).toBe(4);
+  });
+  it("исключает обычную надетую одежду и один используемый рюкзак", () => {
+    const c = person();
+    const coat = makeItem("coat"),
+      bag = makeItem("backpack"),
+      spare = makeItem("sack");
+    coat.equipped = true;
+    bag.equipped = true;
+    spare.quantity = 6;
+    c.items.push(coat, bag, spare);
+    expect(inventoryLoad(c).load).toBe(1);
+  });
+  it("не перемножает скорость от Ослабления, Нагрузки и Усталости", () => {
+    const c = person();
+    c.vitals.initialWoundLimit = 4;
+    c.vitals.wounds = 2;
+    c.vitals.fatigue = "tired";
+    const rope = makeItem("rope");
+    rope.quantity = 12;
+    c.items.push(rope);
+    expect(movement(c).round).toBe(6);
+    expect(movement(c).factor).toBe(0.5);
+  });
+  it("включает все снаряжение всадника в груз животного", () => {
+    const c = person();
+    c.items.push(
+      makeItem("shortsword"),
+      makeItem("armor-heavy"),
+      makeItem("backpack"),
+    );
+    makePrimary(c, c.items[0].id);
+    c.items[2].equipped = true;
+    c.companions.push({
+      id: "mule",
+      name: "Серый",
+      kind: "animal",
+      capacity: 18,
+      speed: 3,
+      roundSpeed: 18,
+      feed: 1,
+      water: 3,
+      rider: true,
+      passengers: 0,
+      coins: { gold: 0, silver: 0, bronze: 0 },
+      notes: "",
+    });
+    expect(inventoryLoad(c).load).toBe(3);
+    const x = carrierLoads(c)[0];
+    expect(x.name).toBe("Серый");
+    expect(x.riderLoad).toBe(15);
+    expect(x.load).toBe(15);
+  });
+  it("не объединяет остатки комплектов разных носильщиков", () => {
+    const c = person();
+    const a = makeItem("ration"),
+      b = makeItem("ration");
+    a.quantity = 3;
+    b.quantity = 4;
+    b.location = "mule";
+    c.items.push(a, b);
+    expect(inventoryLoad(c).load).toBe(1);
+    expect(inventoryLoad(c, "mule").load).toBe(1);
+  });
+  it("не превращает неизвестную нагрузку напитка в нулевой определённый груз", () => {
+    const c = person();
+    c.items.push(makeItem("beer"));
+    expect(inventoryLoad(c).unknown).toEqual(["Пиво, пинта"]);
+  });
+});
+describe("Применимость защиты и различие Б / М / БА", () => {
+  it("сохраняет право на БЗ при отрицательном итоговом модификаторе", () => {
+    const c = person();
+    c.traits.base.strength = 12;
+    c.items.push(makeItem("armor-medium"), makeItem("greataxe"));
+    equip(c, c.items[0].id, true);
+    makePrimary(c, c.items[1].id);
+    expect(defense(c, "heavy").right).toBe(true);
+    expect(defense(c, "heavy").modifier).toBe(0);
+  });
+  it("лёгкий доспех не защищает от тяжёлого или дальнего оружия", () => {
+    const c = person();
+    c.items.push(makeItem("armor-light"));
+    equip(c, c.items[0].id, true);
+    expect(defense(c, "melee").right).toBe(true);
+    expect(defense(c, "heavy").right).toBe(false);
+    expect(defense(c, "ranged").right).toBe(false);
+  });
+  it("щит сам даёт право на БЗ; баклер только в ближнем бою", () => {
+    const c = person();
+    c.items.push(makeItem("buckler"));
+    equip(c, c.items[0].id, true);
+    expect(defense(c, "melee").right).toBe(true);
+    expect(defense(c, "ranged").right).toBe(false);
+  });
+  it("средняя броня не даёт БЗ против бронебойного оружия вблизи", () => {
+    const c = person();
+    c.items.push(makeItem("armor-medium"));
+    equip(c, c.items[0].id, true);
+    expect(defense(c, "piercing-close").right).toBe(false);
+  });
+  it("М 0 всё равно даёт защиту от особого пробития", () => {
+    const c = person();
+    c.items.push(makeItem("armor-medium"));
+    c.items[0].magic.enchanted = true;
+    equip(c, c.items[0].id, true);
+    expect(defense(c, "special-piercing")).toMatchObject({
+      right: true,
+      modifier: 0,
+    });
+  });
+  it("отсутствие шлема снижает тяжёлую броню; М не прибавляется к физическому БЗ", () => {
+    const c = person();
+    c.traits.base.strength = 12;
+    c.items.push(makeItem("armor-heavy"));
+    c.items[0].magic.M = 3;
+    equip(c, c.items[0].id, true);
+    c.combat.closedHelmet = false;
+    expect(defense(c).modifier).toBe(2);
+    expect(defense(c).magicSave).toBe(3);
+  });
+  it("Б не прибавляется к БА, а добавляется к ранениям", () => {
+    const c = person();
+    trained(c, "weapon:sword");
+    const sword = makeItem("shortsword");
+    sword.magic.B = 2;
+    c.items.push(sword);
+    expect(attackProfile(c, sword).modifier).toBe(1);
+    expect(attackProfile(c, sword).wounds).toBe(3);
+  });
+  it("два одинаковых магических усиления Силы не складываются", () => {
+    const c = person();
+    for (let i = 0; i < 2; i++) {
+      const item = makeItem("dagger");
+      item.name = "Пепел";
+      item.magic.enchanted = true;
+      item.equipped = true;
+      c.items.push(item);
+    }
+    expect(scores(c).strength).toBe(9);
+  });
+});
