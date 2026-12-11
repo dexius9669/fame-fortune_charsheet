@@ -117,10 +117,10 @@ test("полный генератор, восстановление чернов
     .getByLabel("Ручной ввод по решению Рефери", { exact: true })
     .check();
   await page
-    .getByLabel("Причина ручного ввода")
+    .getByLabel("Примечание к ручному вводу (необязательно)")
     .fill("Согласованное создание для проверки");
-  await page.getByLabel("Исходная Сила", { exact: true }).fill("11");
-  await page.getByLabel("Исходная Сила", { exact: true }).blur();
+  await page.getByLabel("Сила", { exact: true }).fill("11");
+  await page.getByLabel("Сила", { exact: true }).blur();
   await page
     .getByRole("button", { name: "2 Происхождение", exact: true })
     .click();

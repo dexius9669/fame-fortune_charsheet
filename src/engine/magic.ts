@@ -1,3 +1,9 @@
+import {
+  itemProperties,
+  amuletActions,
+  linkedItemDescription,
+  type DurationKind,
+} from "./magic-items";
 import { catalogs, spellById, type Spell, type SpellGroup } from "../data";
 import { newId, type Character, type Item } from "../model/character";
 import {
@@ -351,25 +357,65 @@ export function advancePreparation(c: Character) {
         if (!item.quantity) item.status = "used";
       }
       if (item && prep.kind === "talisman") {
+        if (
+          item.location !== "self" ||
+          item.status !== "owned" ||
+          !item.equipped
+        ) {
+          prep.status = "Прервано: утрачен контакт с предметом";
+          return;
+        }
         for (const other of c.items)
-          if (other.magic.useKind === "talisman") {
-            other.magic.activeMode = "";
-            other.magic.remainingRounds = 0;
-          }
-        item.magic.activeMode = prep.target;
-        item.magic.remainingRounds = ["strength", "mind"].includes(prep.target)
-          ? 3
-          : 0;
-        if (prep.target === "yellow") item.magic.poolKind = "half";
+          if (other.magic.useKind === "talisman")
+            stopItemEffect(c, other.id, "Пробуждён другой талисман");
+        const property = itemProperties(c, item).find(
+          (x) => x.id === (prep.property ?? prep.target),
+        );
+        if (!property) {
+          prep.status = "Свойство требует решения Рефери";
+          return;
+        }
+        item.magic.activeMode = property.id;
+        item.magic.remainingRounds =
+          property.duration === "rounds" ? (property.amount ?? 0) : 0;
+        if (property.id === "yellow") item.magic.poolKind = "half";
+        const effect = makeEffect(
+          c,
+          item.name + " · " + property.name,
+          "",
+          0,
+          property.duration,
+          property.amount,
+        );
+        effect.sourceItemId = item.id;
+        effect.property = property.id;
+        effect.target = prep.applicationTarget || "Не указана";
+        effect.contact = property.contact ?? true;
+        effect.notes = linkedItemDescription(item, property);
+        effect.maintenancePerRound = property.maintain ?? 0;
+        effect.status = property.resolution
+          ? "pending"
+          : property.duration === "instant"
+            ? "ended"
+            : "active";
+        effect.active = effect.status === "active";
+        effect.canEnd = true;
+        prep.effectCreated = true;
+        if (property.resolution) {
+          item.magic.activeMode = "";
+          item.magic.remainingRounds = 0;
+        }
       }
       if (item && prep.kind === "renewable")
         item.magic.lastUsedHour = c.magic.timeHours;
     }
+    if (prep.kind !== "talisman" && prep.formulaId) ensurePreparationEffect(c);
   }
 }
 export function advanceTime(c: Character, hours: number) {
   if (!Number.isFinite(hours) || hours < 0)
     throw new Error("Время должно быть неотрицательным.");
+  elapseMagic(c, hours);
   c.magic.timeHours += hours;
   if (c.vitals.foodRate !== "full") c.vitals.foodLackHours += hours;
   if (c.vitals.waterRate !== "full") c.vitals.waterLackHours += hours;
@@ -572,20 +618,26 @@ export function activateTalisman(
   itemId: string,
   mode: string,
   fast = false,
+  target = "",
 ) {
   const item = owned(c).find((x) => x.id === itemId && x.location === "self");
   if (!item || item.magic.useKind !== "talisman")
     throw new Error("Талисман недоступен.");
-  if (mode === "yellow" && !arts(c).some((x) => x.id === "sorcery"))
+  const property = itemProperties(c, item).find(
+    (x) => x.id === mode || x.name === mode,
+  );
+  if (!property)
     throw new Error(
-      "Усиление Жёлтого доступно Заклинателю; иной носитель может выбрать Ненависть.",
+      "Выберите доступное свойство талисмана; ограничения носителя указаны в описании.",
     );
+  if (modifiers(c).blocksMagic)
+    throw new Error("Текущее состояние препятствует сосредоточению.");
   if (c.magic.preparation?.status === "preparing")
     throw new Error("Сначала завершите текущую подготовку.");
   if (fast && !arts(c).some((x) => x.id === "sorcery"))
     throw new Error("Ускоренное пробуждение доступно Заклинателю.");
   const cost = fast ? 2 : 0;
-  if (c.magic.strain + cost > strainLimit(c))
+  if (cost > 0 && c.magic.strain + cost > strainLimit(c))
     throw new Error("Недостаточно свободного Предела Напряжения.");
   c.magic.strain += cost;
   item.equipped = true;
@@ -597,19 +649,16 @@ export function activateTalisman(
     saveModifier: 0,
     rounds: fast ? 1 : 3,
     remaining: fast ? 1 : 3,
-    target: mode,
+    target: property.id,
+    property: property.id,
+    applicationTarget: target,
     status: "preparing",
     itemId,
     kind: "talisman",
   };
 }
 export function tickMagicRound(c: Character) {
-  for (const item of c.items)
-    if (item.magic.remainingRounds > 0) {
-      item.magic.remainingRounds--;
-      if (!item.magic.remainingRounds) item.magic.activeMode = "";
-    }
-  if (healthStatus(c) === "Погиб") c.vitals.dead = true;
+  advanceTime(c, 1 / 600);
 }
 export function activateRenewable(
   c: Character,
@@ -661,4 +710,311 @@ export function rechargeWard(c: Character, itemId: string) {
     throw new Error("Недостаточно свободного Предела Напряжения.");
   c.magic.strain++;
   item.magic.usesLeft = 1;
+}
+
+export type MagicEffect = Character["magic"]["effects"][number];
+export function durationFromText(text: string): {
+  kind: DurationKind;
+  amount?: number;
+} {
+  const value = text.trim().toLocaleLowerCase("ru");
+  const m = value.match(
+    /^(\d+(?:[.,]\d+)?)\s+(раунд\S*|минут\S*|час\S*|день|дня|дней|сутки|суток)$/,
+  );
+  if (m) {
+    const n = Number(m[1].replace(",", "."));
+    return {
+      kind: /^раунд/.test(m[2])
+        ? "rounds"
+        : /^минут/.test(m[2])
+          ? "minutes"
+          : /^час/.test(m[2])
+            ? "hours"
+            : "days",
+      amount: n,
+    };
+  }
+  if (value === "мгновенно") return { kind: "instant" };
+  if (value === "постоянно") return { kind: "permanent" };
+  if (/до (?:окончания|конца) схватки/.test(value))
+    return { kind: "encounter" };
+  if (/сосредоточ/.test(value)) return { kind: "concentration" };
+  return { kind: "condition" };
+}
+export function makeEffect(
+  c: Character,
+  name: string,
+  formulaId: string,
+  baseCost: number,
+  kind: DurationKind,
+  amount?: number,
+): MagicEffect {
+  const effect: MagicEffect = {
+    id: newId(),
+    name,
+    formulaId,
+    baseCost,
+    nextDueHour: c.magic.timeHours + 24,
+    active: false,
+    notes: "",
+    durationKind: kind,
+    status: "pending",
+    target: "",
+    canEnd: kind === "concentration",
+    ...(amount !== undefined ? { remaining: amount } : {}),
+  };
+  c.magic.effects.push(effect);
+  return effect;
+}
+/** Older completed preparations require an explicit result; import itself is inert. */
+export function ensurePreparationEffect(c: Character) {
+  const prep = c.magic.preparation;
+  if (
+    !prep ||
+    prep.status !== "Завершено" ||
+    prep.effectCreated ||
+    prep.kind === "talisman"
+  )
+    return;
+  const spell = spellById[prep.formulaId];
+  if (!spell) return;
+  const duration = durationFromText(spell.duration);
+  const effect = makeEffect(
+    c,
+    spell.name,
+    spell.id,
+    prep.baseCost,
+    duration.kind,
+    duration.amount,
+  );
+  effect.target = prep.target || "Не указана";
+  effect.notes = spell.duration + "\n" + spell.body;
+  prep.effectCreated = true;
+  return effect.id;
+}
+export function resolveMagicEffect(
+  c: Character,
+  id: string,
+  success: boolean,
+  result = "",
+  duration?: { kind: DurationKind; amount?: number },
+) {
+  const effect = c.magic.effects.find((x) => x.id === id);
+  if (!effect || effect.status !== "pending")
+    throw new Error("Результат воздействия уже зафиксирован.");
+  if (duration) {
+    if (
+      duration.amount !== undefined &&
+      (!Number.isFinite(duration.amount) || duration.amount < 0)
+    )
+      throw new Error("Укажите неотрицательную продолжительность.");
+    effect.durationKind = duration.kind;
+    effect.remaining = duration.amount;
+  }
+  effect.result = result;
+  effect.status = !success
+    ? "resisted"
+    : effect.durationKind === "instant"
+      ? "ended"
+      : "active";
+  effect.active = effect.status === "active";
+  if (effect.sourceItemId) {
+    const item = c.items.find((x) => x.id === effect.sourceItemId);
+    if (
+      effect.active &&
+      effect.contact &&
+      (!item ||
+        item.status !== "owned" ||
+        item.location !== "self" ||
+        !item.equipped)
+    )
+      throw new Error("Утрачен контакт с предметом.");
+    if (
+      success &&
+      item?.magic.effectId === "Воздух" &&
+      effect.property === "flight"
+    )
+      item.magic.lastUsedHour = c.magic.timeHours;
+    if (effect.active && item) {
+      item.magic.activeMode = effect.property ?? "custom";
+      item.magic.remainingRounds =
+        effect.durationKind === "rounds" ? (effect.remaining ?? 0) : 0;
+    }
+  }
+}
+export function endMagicEffect(
+  c: Character,
+  id: string,
+  reason = "Воздействие окончено",
+) {
+  const effect = c.magic.effects.find((x) => x.id === id);
+  if (!effect) return;
+  effect.active = false;
+  effect.status = "ended";
+  effect.result = reason;
+  if (effect.sourceItemId) {
+    const item = c.items.find((x) => x.id === effect.sourceItemId);
+    if (item && item.magic.activeMode === effect.property) {
+      item.magic.activeMode = "";
+      item.magic.remainingRounds = 0;
+    }
+  }
+}
+export function stopItemEffect(
+  c: Character,
+  itemId: string,
+  reason = "Воздействие прекращено",
+) {
+  for (const effect of c.magic.effects.filter(
+    (x) =>
+      x.sourceItemId === itemId &&
+      x.contact !== false &&
+      (x.active || x.status === "pending"),
+  ))
+    endMagicEffect(c, effect.id, reason);
+  const item = c.items.find((x) => x.id === itemId);
+  if (item) {
+    item.magic.activeMode = "";
+    item.magic.remainingRounds = 0;
+  }
+}
+/** No browser clock: only game-time commands invoke this. Preparation advances separately. */
+function elapseMagic(c: Character, hours: number) {
+  const units: Partial<Record<DurationKind, number>> = {
+    rounds: 600,
+    minutes: 60,
+    hours: 1,
+    days: 1 / 24,
+  };
+  for (const effect of c.magic.effects.filter(
+    (x) => x.active && x.durationKind,
+  )) {
+    const multiplier = units[effect.durationKind!];
+    if (multiplier !== undefined && effect.remaining !== undefined) {
+      effect.remaining = Math.max(0, effect.remaining - hours * multiplier);
+      if (effect.remaining < 1e-8) {
+        effect.remaining = 0;
+        endMagicEffect(c, effect.id, "Истекла продолжительность");
+      }
+    }
+    if (effect.active && effect.maintenancePerRound) {
+      const cost = effect.maintenancePerRound * hours * 600;
+      if (c.magic.strain + cost > strainLimit(c))
+        endMagicEffect(
+          c,
+          effect.id,
+          "Недостаточно Предела Напряжения для поддержания",
+        );
+      else c.magic.strain += cost;
+    }
+    if (effect.sourceItemId) {
+      const item = c.items.find((x) => x.id === effect.sourceItemId);
+      if (item && effect.durationKind === "rounds")
+        item.magic.remainingRounds = effect.remaining ?? 0;
+    }
+  }
+  // Legacy item counters remain supported; tracked effects are never charged twice.
+  const tracked = new Set(
+    c.magic.effects
+      .filter((x) => x.sourceItemId && x.durationKind)
+      .map((x) => x.sourceItemId),
+  );
+  for (const item of c.items)
+    if (!tracked.has(item.id) && item.magic.remainingRounds > 0) {
+      item.magic.remainingRounds = Math.max(
+        0,
+        item.magic.remainingRounds - hours * 600,
+      );
+      if (item.magic.remainingRounds < 1e-8) {
+        item.magic.remainingRounds = 0;
+        item.magic.activeMode = "";
+      }
+    }
+  reconcileMagicItems(c);
+  if (healthStatus(c) === "Погиб") c.vitals.dead = true;
+}
+export function reconcileMagicItems(c: Character) {
+  for (const item of c.items)
+    if (
+      item.status !== "owned" ||
+      item.quantity <= 0 ||
+      item.location !== "self" ||
+      !item.equipped
+    ) {
+      if (
+        item.magic.activeMode ||
+        c.magic.effects.some(
+          (x) =>
+            x.sourceItemId === item.id &&
+            (x.active || x.status === "pending") &&
+            x.contact !== false,
+        )
+      )
+        stopItemEffect(c, item.id, "Утрачен контакт с предметом");
+      if (
+        c.magic.preparation?.itemId === item.id &&
+        c.magic.preparation.status === "preparing"
+      )
+        c.magic.preparation.status = "Прервано: утрачен контакт с предметом";
+    }
+  for (const e of c.magic.effects)
+    if (
+      e.sourceItemId &&
+      !c.items.some((x) => x.id === e.sourceItemId) &&
+      e.contact !== false &&
+      (e.active || e.status === "pending")
+    )
+      endMagicEffect(c, e.id, "Предмет утрачен");
+}
+export function endEncounter(c: Character) {
+  for (const e of c.magic.effects.filter(
+    (x) => x.active && x.durationKind === "encounter",
+  ))
+    endMagicEffect(c, e.id, "Схватка окончена");
+  c.combat.inEncounter = false;
+  reconcileMagicItems(c);
+  if (healthStatus(c) === "Погиб") c.vitals.dead = true;
+}
+
+/** Situational amulet actions record a result without granting spellcasting. */
+export function applyAmuletProperty(
+  c: Character,
+  id: string,
+  propertyId: string,
+  target: string,
+) {
+  const item = activeItems(c).find((x) => x.id === id);
+  if (!item)
+    throw new Error("Амулет должен находиться при носителе и использоваться.");
+  const property = amuletActions(c, item).find((x) => x.id === propertyId);
+  if (!property) throw new Error("Это свойство недоступно носителю.");
+  if (
+    item.magic.effectId === "Воздух" &&
+    property.id === "flight" &&
+    item.magic.lastUsedHour !== null &&
+    c.magic.timeHours - item.magic.lastUsedHour < 168
+  )
+    throw new Error("Перелёт доступен раз в семь местных дней.");
+  if (item.magic.effectId === "Топаз" && property.id === "animal")
+    for (const e of c.magic.effects.filter(
+      (x) => x.active && x.property === "animal" && x.sourceItemId === id,
+    ))
+      endMagicEffect(c, e.id, "Выбрано другое животное");
+  const effect = makeEffect(
+    c,
+    item.name + " · " + property.name,
+    "",
+    0,
+    property.duration,
+    property.amount,
+  );
+  effect.sourceItemId = id;
+  effect.property = property.id;
+  effect.target = target || "Не указана";
+  effect.contact = property.contact ?? true;
+  effect.notes = linkedItemDescription(item, property);
+  effect.canEnd = true;
+  // Timing of the two-minute rite and sources of water are confirmed with its result.
+
+  return effect.id;
 }

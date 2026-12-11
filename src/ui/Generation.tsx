@@ -113,7 +113,7 @@ export function TraitStep(props: ScreenProps) {
         {c.generation.manual && (
           <>
             <Field
-              label="Причина ручного ввода"
+              label="Примечание к ручному вводу (необязательно)"
               value={c.generation.manualReason}
               onChange={(s) =>
                 change((d) => {
@@ -121,11 +121,12 @@ export function TraitStep(props: ScreenProps) {
                 })
               }
             />
+            <h3>Исходные значения Черт</h3>
             <div className="fields three">
               {traits.map((t) => (
                 <Num
                   key={t}
-                  label={`Исходная ${traitNames[t]}`}
+                  label={traitNames[t]}
                   value={c.traits.base[t]}
                   min={0}
                   max={999}
@@ -139,13 +140,7 @@ export function TraitStep(props: ScreenProps) {
             </div>
           </>
         )}
-        {traits.map((t) => (
-          <p key={t}>
-            {traitNames[t]}:{" "}
-            {c.generation.traitRolls[t]?.join(" + ") ??
-              "ручной ввод / бросок не выполнен"}
-          </p>
-        ))}
+        <TraitRollHistory c={c} />
         <p>
           Предел ранений: ⌈(6 × Сила + 4 × Здоровье + 3 × Ловкость) / 36⌉,
           минимум 2. Вместимость = Сила + 4.
@@ -420,3 +415,39 @@ export function IdentityOnDemand(props: ScreenProps) {
   );
 }
 export const traitLabel = (t: Trait) => traitNames[t];
+
+export function TraitRollHistory({ c }: { c: ScreenProps["c"] }) {
+  return (
+    <details className="trait-roll-history">
+      <summary>Первоначальные броски</summary>
+      <div className="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Черта</th>
+              <th>Первоначальный бросок</th>
+              <th>Принятое значение</th>
+            </tr>
+          </thead>
+          <tbody>
+            {traits.map((t) => (
+              <tr key={t}>
+                <th>{traitNames[t]}</th>
+                <td>
+                  {c.generation.traitRolls[t]
+                    ? `${c.generation.traitRolls[t]!.join(" + ")} = ${sum(c.generation.traitRolls[t]!)}`
+                    : "Бросок не выполнен"}
+                </td>
+                <td>{c.traits.base[t]}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="hint">
+        Принятое исходное значение не включает возрастные потери, постоянные и
+        временные поправки.
+      </p>
+    </details>
+  );
+}

@@ -1,5 +1,7 @@
 import { packText } from "./text";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { LoadSummary } from "./LoadSummary";
+import { recommendations } from "../engine/expedition";
 import { catalogs, categoryNames } from "../data";
 import {
   formatMoney,
@@ -13,12 +15,9 @@ import {
   buyItem,
   carrierLoads,
   canEquip,
-  logisticsWarnings,
   makeItem,
   makePrimary,
-  itemDefinition,
   movement,
-  owned,
   returnPurchase,
   scores,
 } from "../engine/equipment";
@@ -42,55 +41,24 @@ import {
 import { undoPurchasePack } from "../engine/equipment";
 
 export function travelRecommendations(c: ScreenProps["c"]) {
-  const items = owned(c),
-    has = (id: string) =>
-      items.some((x) => itemDefinition(x).id === id && x.location === "self");
-  const result: string[] = [];
-  if (!has("torches") && !has("lantern"))
-    result.push("Нет источника света: в темноте потребуется факел или фонарь.");
-  if (!has("waterskin"))
-    result.push("Нет бурдюка: предусмотрите запас воды в дороге.");
-  else if (
-    !items.some(
-      (x) =>
-        itemDefinition(x).id === "waterskin" && x.location === "self" && x.full,
-    )
-  )
-    result.push(
-      "Бурдюки пусты: наполните их перед дорогой. Запас воды и его Нагрузка учитываются отдельно.",
-    );
-  if (!has("ration") && !has("ration-tinned"))
-    result.push("Нет дорожной пищи: предусмотрите пропитание.");
-  if (
-    items.some(
-      (x) =>
-        /bow$/.test(itemDefinition(x).training ?? "") &&
-        itemDefinition(x).training !== "crossbow",
-    ) &&
-    !has("arrows")
-  )
-    result.push("Есть лук, но нет стрел.");
-  if (
-    items.some((x) => itemDefinition(x).training === "crossbow") &&
-    !has("bolts")
-  )
-    result.push("Есть арбалет, но нет болтов.");
-  if (has("lantern") && !has("oil"))
-    result.push("Для фонаря нужен запас масла.");
-  return [...new Set([...result, ...logisticsWarnings(c)])];
+  return recommendations(c).map((x) => x.text);
 }
-function ShopContent({ c, change, notice }: ScreenProps) {
+function ShopContent({
+  c,
+  change,
+  notice,
+  destination,
+  setDestination,
+}: ScreenProps & { destination: string; setDestination: (s: string) => void }) {
   const [query, setQuery] = useState(""),
     [category, setCategory] = useState(""),
     [masteredOnly, setMasteredOnly] = useState(false),
     [affordableOnly, setAffordableOnly] = useState(false),
-    [destination, setDestination] = useState("self"),
     [suggestion, setSuggestion] = useState(""),
     [expanded, setExpanded] = useState(""),
     [bulk, setBulk] = useState(""),
     [bulkCount, setBulkCount] = useState(1);
-  const pace = movement(c),
-    money = moneyValue(c.money),
+  const money = moneyValue(c.money),
     education = educationResult(c),
     creation = c.mode === "creation",
     capitalReady =
@@ -102,16 +70,11 @@ function ShopContent({ c, change, notice }: ScreenProps) {
     const good = catalogs.gear.find((g) => g.id === id)!;
     if (!capitalReady) return;
     change((d) => {
-      const boughtId = buyItem(
-        d,
-        id,
-        count,
-        creation ? "self" : destination,
-        wear,
-      );
+      const boughtId = buyItem(d, id, count, destination, wear);
       const bought = d.items.find((x) => x.id === boughtId);
       if (
         creation &&
+        destination === "self" &&
         education.weaponModifiers[good.training ?? ""] === 1 &&
         bought &&
         !bought.primary &&
@@ -140,18 +103,13 @@ function ShopContent({ c, change, notice }: ScreenProps) {
   ) {
     try {
       const draft = structuredClone(c);
-      buyItem(
-        draft,
-        selectedGood.id,
-        bulkCount,
-        creation ? "self" : destination,
-      );
+      buyItem(draft, selectedGood.id, bulkCount, destination);
       const next = movement(draft),
         carrier = carrierLoads(draft).find((x) => x.id === destination);
       projected =
-        `После покупки: при себе ${next.load}/${next.capacity}` +
+        `После покупки: при себе ${next.load}/${next.capacity} · ${next.rank ? next.name : "Не обременён"}` +
         (carrier
-          ? ` · ${carrier.name} ${carrier.load}/${carrier.capacity}`
+          ? ` · ${carrier.name} ${carrier.load}/${carrier.capacity} · ${carrier.rank ? carrier.encumbranceName : "Не обременён"}${carrier.unsafe ? " · Превышена безопасная вместимость транспорта" : ""}`
           : "");
     } catch {
       /* The purchase command validates the input. */
@@ -176,14 +134,20 @@ function ShopContent({ c, change, notice }: ScreenProps) {
           <button onClick={() => setSuggestion("")}>Оставить прежнее</button>
         </div>
       )}
-      {!creation && (
+      {c.companions.length > 0 && (
         <Select
-          label="Куда положить покупку"
+          label="Куда складывать покупки"
           value={destination}
           options={[
-            { value: "self", label: "При себе" },
+            {
+              value: "self",
+              label: `При себе — ${movement(c).load}/${movement(c).capacity}`,
+            },
             { value: "stashed", label: "Хранилище" },
-            ...c.companions.map((x) => ({ value: x.id, label: x.name })),
+            ...carrierLoads(c).map((x) => ({
+              value: x.id,
+              label: `${x.name} — ${x.load}/${x.capacity}`,
+            })),
           ]}
           onChange={setDestination}
         />
@@ -209,17 +173,6 @@ function ShopContent({ c, change, notice }: ScreenProps) {
           )}
         </div>
       )}
-      <div className="shop-summary" aria-label="Бюджет и нагрузка">
-        <strong>{formatMoney(money)}</strong>
-        <span>
-          Нагрузка{" "}
-          <b>
-            {pace.load}/{pace.capacity}
-          </b>
-        </span>
-        <span>{pace.rank === 0 ? "Не обременён" : pace.name}</span>
-        <span>{pace.round} м/раунд</span>
-      </div>
       {creation && (
         <details className="purchase-history">
           <summary>Капитал и история закупки</summary>
@@ -256,7 +209,7 @@ function ShopContent({ c, change, notice }: ScreenProps) {
         <summary>
           Подготовка к путешествию ·{" "}
           {travelRecommendations(c).length
-            ? "есть рекомендации"
+            ? `${travelRecommendations(c).length} рекомендаций`
             : "основные припасы есть"}
         </summary>
         <ul>
@@ -488,6 +441,23 @@ function ShopContent({ c, change, notice }: ScreenProps) {
               {reasonFor(selectedGood.priceBronze, bulkCount)}.
             </p>
           )}
+          {selectedGood.priceBronze !== null && (
+            <p>
+              Останется денег:{" "}
+              {formatMoney(
+                Math.max(0, money - selectedGood.priceBronze * bulkCount),
+              )}{" "}
+              · {packText(bulkCount)}
+            </p>
+          )}
+          <p>
+            Место назначения:{" "}
+            {destination === "self"
+              ? "При себе"
+              : destination === "stashed"
+                ? "Хранилище"
+                : c.companions.find((x) => x.id === destination)?.name}
+          </p>
           {projected && <p className="purchase-preview">{projected}</p>}
           <button
             className="primary"
@@ -510,14 +480,44 @@ function ShopContent({ c, change, notice }: ScreenProps) {
   );
 }
 export function Shop(props: ScreenProps) {
-  return props.c.mode === "creation" ? (
-    <Section title="Снарядитесь в дорогу">
-      <ShopContent {...props} />
-    </Section>
-  ) : (
-    <details className="section details">
-      <summary>Магазин · приобрести снаряжение</summary>
-      <ShopContent {...props} />
-    </details>
+  const [destination, setDestination] = useState("self");
+  useEffect(() => {
+    if (
+      !["self", "stashed", ...props.c.companions.map((x) => x.id)].includes(
+        destination,
+      )
+    ) {
+      setDestination("self");
+      props.notice(
+        "Выбранный носильщик удалён. Следующие покупки будут при себе.",
+      );
+    }
+  }, [destination, props.c.companions, props.notice]);
+  const target = [
+    "self",
+    "stashed",
+    ...props.c.companions.map((x) => x.id),
+  ].includes(destination)
+    ? destination
+    : "self";
+  const content = (
+    <ShopContent
+      {...props}
+      destination={target}
+      setDestination={setDestination}
+    />
+  );
+  return (
+    <>
+      <LoadSummary c={props.c} destination={target} />
+      {props.c.mode === "creation" ? (
+        <Section title="Снарядитесь в дорогу">{content}</Section>
+      ) : (
+        <details className="section details">
+          <summary>Магазин · приобрести снаряжение</summary>
+          {content}
+        </details>
+      )}
+    </>
   );
 }

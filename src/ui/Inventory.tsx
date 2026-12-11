@@ -1,3 +1,17 @@
+import { MagicItemCard } from "./MagicItems";
+export { LoadSummary } from "./LoadSummary";
+import {
+  BulkTransfer,
+  WaterControl,
+  HarnessControl,
+} from "./ExpeditionControls";
+import {
+  loadView,
+  waterStock,
+  assignHarness,
+  harnessRule,
+} from "../engine/expedition";
+import { numberText } from "./text";
 import { dailyRationText } from "./text";
 import { dayText, waterskinText, roundText } from "./text";
 import { ReceiveStockButton } from "./StockControls";
@@ -25,7 +39,6 @@ import {
   isCarrierItem,
   itemDefinition,
   logistics,
-  logisticsWarnings,
   makeItem,
   makePrimary,
   mountCarrier,
@@ -44,7 +57,6 @@ import {
 } from "../engine/equipment";
 import {
   Check,
-  Errors,
   Field,
   Modal,
   Num,
@@ -57,47 +69,6 @@ import { coinText, count, hexText, itemText } from "./text";
 
 const burdenName = (rank: number, name: string) =>
   rank ? name : "Не обременён";
-export function LoadSummary({ c }: { c: Character }) {
-  const personal = movement(c);
-  return (
-    <div className="inventory-load-summary" aria-label="Нагрузка носильщиков">
-      <strong>
-        При себе: {personal.load}/{personal.capacity} ·{" "}
-        {burdenName(personal.rank, personal.name)}
-      </strong>
-      {carrierLoads(c).map((x) => (
-        <span key={x.id}>
-          {x.name}: {x.load}/{x.capacity} ·{" "}
-          {burdenName(x.rank, x.encumbranceName)}
-          {x.present ? "" : " · вне отряда"}
-        </span>
-      ))}
-      <details>
-        <summary>Из чего складывается Нагрузка</summary>
-        {[{ id: "self", name: "При себе" }, ...c.companions].map((x) => (
-          <div key={x.id}>
-            <b>{x.name}</b>
-            <ul>
-              {inventoryLoad(c, x.id)
-                .details.filter((x) => x.load)
-                .map((row, i) => (
-                  <li key={i}>
-                    {row.name}: {row.load}
-                  </li>
-                ))}
-            </ul>
-            {c.companions.find((y) => y.id === x.id)?.rider && (
-              <p>
-                Всадник со снаряжением:{" "}
-                {carrierLoads(c).find((y) => y.id === x.id)?.riderLoad}
-              </p>
-            )}
-          </div>
-        ))}
-      </details>
-    </div>
-  );
-}
 export function LogisticsSummary({ c }: { c: Character }) {
   const l = logistics(c),
     pace = partyMovement(c);
@@ -146,12 +117,14 @@ export function LogisticsSummary({ c }: { c: Character }) {
         заменяется человеческими рационами. Расход и игровое время отмечает
         Игрок; выпас, источники и проходимость определяет Рефери.
       </p>
-      <Errors errors={logisticsWarnings(c)} title="Подготовка к путешествию" />
     </details>
   );
 }
 export function Inventory(props: ScreenProps) {
   const { c, change } = props;
+  const [batch, setBatch] = useState(false),
+    [waterIds, setWaterIds] = useState<string[]>([]),
+    [harness, setHarness] = useState("");
   const [expanded, setExpanded] = useState(""),
     [custom, setCustom] = useState(false),
     [sale, setSale] = useState(""),
@@ -218,9 +191,7 @@ export function Inventory(props: ScreenProps) {
       container = containerType(item),
       equipped = canEquip(item) && item.equipped && item.location === "self",
       water = def.id === "waterskin",
-      details = inventoryLoad(c, item.location).details.find((x) =>
-        x.ids.includes(item.id),
-      );
+      details = loadView(c, [item.id]);
     return (
       <article
         className="inventory-row"
@@ -259,9 +230,22 @@ export function Inventory(props: ScreenProps) {
           {item.quantity} <small>шт.</small>
         </div>
         <div className="item-load">
-          {item.containerId ? "—" : (details?.load ?? 0)}
+          {details.unknown ? (
+            <small className="load-note">Нагрузка не определена</small>
+          ) : details.included ? (
+            <small className="load-note">Вместе с ёмкостью</small>
+          ) : details.shared ? (
+            <small className="load-note">
+              В общей группе: {details.groupLoad}
+            </small>
+          ) : (
+            details.load
+          )}
         </div>
         <div className="inventory-quick-actions">
+          {water && (
+            <button onClick={() => setWaterIds([item.id])}>Вода</button>
+          )}
           {canEquip(item) &&
             def.category !== "weapon" &&
             item.location === "self" && (
@@ -529,7 +513,16 @@ export function Inventory(props: ScreenProps) {
               />
             )}
             {item.magic.enchanted && (
-              <MagicItemEditor item={item} edit={(fn) => edit(item.id, fn)} />
+              <MagicItemCard
+                {...props}
+                item={item}
+                edit={
+                  <MagicItemEditor
+                    item={item}
+                    edit={(fn) => edit(item.id, fn)}
+                  />
+                }
+              />
             )}
             {item.magic.profilePending && (
               <Select
@@ -680,9 +673,9 @@ export function Inventory(props: ScreenProps) {
           ["torches", "ration", "ration-tinned", "oil"].includes(
             groupDefinition.id,
           ) || !!first.feedFor;
-      const details = inventoryLoad(c, first.location).details.find((x) =>
-        x.ids.includes(first.id),
-      );
+      const details = loadView(c, ids),
+        water = groupDefinition.id === "waterskin",
+        stock = water ? waterStock(c, ids) : null;
       return (
         <article
           className="inventory-row stock-group"
@@ -691,13 +684,24 @@ export function Inventory(props: ScreenProps) {
         >
           <div className="inventory-item-main">
             <strong>{inventoryName(first)}</strong>
-            <small>Несколько комплектов в одном месте</small>
+            <small>
+              {stock
+                ? `${waterskinText(stock.quantity)}: полных ${stock.full}, частично наполненных ${stock.partial}, пустых ${stock.empty} · Запас воды: ${numberText(stock.water)} дневной нормы человека`
+                : `${groupAmmo ? (groupAmmo === "arrows" ? count(quantity, "стрела", "стрелы", "стрел") : groupAmmo === "bolts" ? count(quantity, "болт", "болта", "болтов") : `${quantity} шт.`) : groupDefinition.id === "torches" ? count(quantity, "факел", "факела", "факелов") : `${quantity} шт.`}`}
+            </small>
           </div>
           <div className="item-qty">
             {quantity} <small>шт.</small>
           </div>
-          <div className="item-load">{details?.load ?? 0}</div>
+          <div className="item-load">
+            {details.unknown
+              ? "Нагрузка не определена"
+              : details.shared
+                ? `В общей группе: ${details.groupLoad}`
+                : details.load}
+          </div>
           <div className="inventory-quick-actions">
+            {water && <button onClick={() => setWaterIds(ids)}>Вода</button>}
             <button
               onClick={() => {
                 setMoving(first.id);
@@ -762,7 +766,6 @@ export function Inventory(props: ScreenProps) {
     : undefined;
   return (
     <>
-      <LoadSummary c={c} />
       <Shop {...props} />
       <LogisticsSummary c={c} />
       <details className="section details">
@@ -872,7 +875,12 @@ export function Inventory(props: ScreenProps) {
       </details>
       <Section
         title="Имущество"
-        aside={<button onClick={() => setCustom(true)}>Свой предмет</button>}
+        aside={
+          <div className="toolbar">
+            <button onClick={() => setBatch(true)}>Выбрать несколько</button>
+            <button onClick={() => setCustom(true)}>Свой предмет</button>
+          </div>
+        }
       >
         {!rows.length && (
           <p className="empty">
@@ -954,9 +962,16 @@ export function Inventory(props: ScreenProps) {
                   <b>{x.actualRoundSpeed} м</b> за раунд
                 </span>
                 <span>
-                  Корм{" "}
-                  <b>{count(x.feed, "предмет", "предмета", "предметов")}</b> в
-                  сутки
+                  Корм:{" "}
+                  <b>
+                    {count(
+                      x.feed,
+                      "единица Нагрузки",
+                      "единицы Нагрузки",
+                      "единиц Нагрузки",
+                    )}
+                  </b>{" "}
+                  в сутки
                 </span>
                 <span>
                   Вода{" "}
@@ -972,9 +987,44 @@ export function Inventory(props: ScreenProps) {
                 </span>
                 {x.rank >= 2 && <span>Бег невозможен</span>}
               </p>
+              {x.kind === "transport" && (
+                <p className="harness-state">
+                  Упряжка:{" "}
+                  {c.companions
+                    .filter((a) => a.draftFor === x.id)
+                    .map(
+                      (a) =>
+                        a.name +
+                        (isAccessible(c, a.id) ? "" : " · отсутствует"),
+                    )
+                    .join(", ") ||
+                    (harnessRule(c, x.id)?.max === 0
+                      ? "не требуется"
+                      : "Не назначена упряжка")}{" "}
+                  · Пассажиров: {x.passengers + (x.rider ? 1 : 0)}
+                </p>
+              )}
               <div className="carrier-actions">
+                {x.kind === "transport" && harnessRule(c, x.id)?.max !== 0 && (
+                  <>
+                    <button onClick={() => setHarness(x.id)}>
+                      {c.companions.some((a) => a.draftFor === x.id)
+                        ? "Изменить упряжку"
+                        : "Запрячь"}
+                    </button>
+                    {c.companions.some((a) => a.draftFor === x.id) && (
+                      <button
+                        onClick={() =>
+                          change((d) => assignHarness(d, x.id, []))
+                        }
+                      >
+                        Распрячь
+                      </button>
+                    )}
+                  </>
+                )}
                 <button
-                  disabled={!x.present}
+                  disabled={!x.present || !!x.draftFor}
                   onClick={() =>
                     x.rider
                       ? change((d) => mountCarrier(d, x.id, false))
@@ -985,7 +1035,7 @@ export function Inventory(props: ScreenProps) {
                     ? "Спешиться"
                     : x.kind === "transport"
                       ? "Сесть"
-                      : "Оседлать"}
+                      : "Сесть верхом"}
                 </button>
                 <button
                   onClick={() =>
@@ -1106,23 +1156,43 @@ export function Inventory(props: ScreenProps) {
                       }
                     />
                   ))}
-                  <Select
-                    label="Запряжено в транспорт"
-                    value={x.draftFor ?? ""}
-                    options={[
-                      { value: "", label: "Не запряжено" },
-                      ...c.companions
-                        .filter((v) => v.kind === "transport" && v.id !== x.id)
-                        .map((v) => ({ value: v.id, label: v.name })),
-                    ]}
-                    onChange={(s) =>
-                      change((d) => {
-                        const a = d.companions.find((a) => a.id === x.id)!;
-                        a.draftFor = s;
-                        if (s) a.assignment = "draft";
-                      })
-                    }
-                  />
+                  {x.kind === "animal" && (
+                    <Select
+                      label="Запряжено в транспорт"
+                      value={x.draftFor ?? ""}
+                      options={[
+                        { value: "", label: "Не запряжено" },
+                        ...c.companions
+                          .filter(
+                            (v) => v.kind === "transport" && v.id !== x.id,
+                          )
+                          .map((v) => ({ value: v.id, label: v.name })),
+                      ]}
+                      onChange={(s) =>
+                        change((d) => {
+                          const a = d.companions.find((a) => a.id === x.id)!;
+                          if (a.draftFor)
+                            assignHarness(
+                              d,
+                              a.draftFor,
+                              d.companions
+                                .filter(
+                                  (v) =>
+                                    v.draftFor === a.draftFor && v.id !== a.id,
+                                )
+                                .map((v) => v.id),
+                            );
+                          if (s)
+                            assignHarness(d, s, [
+                              ...d.companions
+                                .filter((v) => v.draftFor === s)
+                                .map((v) => v.id),
+                              a.id,
+                            ]);
+                        })
+                      }
+                    />
+                  )}
                   {x.kind === "transport" && (
                     <Check
                       label="Против течения (для лодки)"
@@ -1192,6 +1262,13 @@ export function Inventory(props: ScreenProps) {
             rows.filter((x) => x.location === "stashed" && !x.containerId),
           )}
         </Section>
+      )}
+      {batch && <BulkTransfer {...props} close={() => setBatch(false)} />}
+      {waterIds.length > 0 && (
+        <WaterControl {...props} ids={waterIds} close={() => setWaterIds([])} />
+      )}
+      {harness && (
+        <HarnessControl {...props} id={harness} close={() => setHarness("")} />
       )}
       {movingItem && (
         <Modal
@@ -1508,8 +1585,11 @@ export function MagicItemEditor({
   item: Item;
   edit: (fn: (item: Item) => void) => void;
 }) {
-  const p = item.magic;
-  const [selectedFormula, setSelectedFormula] = useState(catalogs.spells[0].id);
+  const p = item.magic,
+    category = itemDefinition(item).category,
+    weapon = category === "weapon";
+  const [allFields, setAllFields] = useState(false);
+  const [selectedFormula, setSelectedFormula] = useState("");
   return (
     <details className="magic-item">
       <summary>
@@ -1517,63 +1597,85 @@ export function MagicItemEditor({
         {p.M ? ` · М +${p.M}` : ""}
         {p.gift ? " · " + p.gift : ""}
       </summary>
+      <Check
+        label="Показать неприменимые свойства для нестандартного предмета"
+        value={allFields}
+        onChange={setAllFields}
+      />
       <div className="fields three">
-        <Num
-          label="Б: прибавка к ранениям"
-          value={p.B}
-          step="any"
-          onChange={(n) =>
-            edit((x) => {
-              x.magic.B = n;
-            })
-          }
-        />
-        <Num
-          label="М: защита от Чар"
-          value={p.M}
-          onChange={(n) =>
-            edit((x) => {
-              x.magic.M = n;
-            })
-          }
-        />
-        <Num
-          label="Отдельная прибавка к БА"
-          value={p.attack}
-          onChange={(n) =>
-            edit((x) => {
-              x.magic.attack = n;
-            })
-          }
-        />
-        <Num
-          label="Отдельная прибавка к БЗ"
-          value={p.defense}
-          onChange={(n) =>
-            edit((x) => {
-              x.magic.defense = n;
-            })
-          }
-        />
-        <Num
-          label="Прибавка к спасброскам"
-          value={p.save}
-          onChange={(n) =>
-            edit((x) => {
-              x.magic.save = n;
-            })
-          }
-        />
-        <Num
-          label="Интеллект меча"
-          value={p.intelligence}
-          min={0}
-          onChange={(n) =>
-            edit((x) => {
-              x.magic.intelligence = n;
-            })
-          }
-        />
+        {(allFields || weapon || p.B !== 0) && (
+          <Num
+            label="Б: прибавка к ранениям"
+            value={p.B}
+            step="any"
+            onChange={(n) =>
+              edit((x) => {
+                x.magic.B = n;
+              })
+            }
+          />
+        )}
+        {(allFields ||
+          weapon ||
+          ["armor", "shield"].includes(category) ||
+          p.M !== 0) && (
+          <Num
+            label="М: защита от Чар"
+            value={p.M}
+            onChange={(n) =>
+              edit((x) => {
+                x.magic.M = n;
+              })
+            }
+          />
+        )}
+        {(allFields || weapon || p.attack !== 0) && (
+          <Num
+            label="Отдельная прибавка к БА"
+            value={p.attack}
+            onChange={(n) =>
+              edit((x) => {
+                x.magic.attack = n;
+              })
+            }
+          />
+        )}
+        {(allFields ||
+          ["armor", "shield"].includes(category) ||
+          p.defense !== 0) && (
+          <Num
+            label="Отдельная прибавка к БЗ"
+            value={p.defense}
+            onChange={(n) =>
+              edit((x) => {
+                x.magic.defense = n;
+              })
+            }
+          />
+        )}
+        {(allFields || p.save !== 0) && (
+          <Num
+            label="Прибавка к спасброскам"
+            value={p.save}
+            onChange={(n) =>
+              edit((x) => {
+                x.magic.save = n;
+              })
+            }
+          />
+        )}
+        {(allFields || weapon || p.intelligence > 0) && (
+          <Num
+            label="Интеллект меча"
+            value={p.intelligence}
+            min={0}
+            onChange={(n) =>
+              edit((x) => {
+                x.magic.intelligence = n;
+              })
+            }
+          />
+        )}
       </div>
       <Check
         label="Самостоятельно даёт право на БЗ"
@@ -1603,15 +1705,17 @@ export function MagicItemEditor({
         ]}
       />
       <div className="fields two">
-        <Field
-          label="Дар предмета"
-          value={p.gift}
-          onChange={(s) =>
-            edit((x) => {
-              x.magic.gift = s;
-            })
-          }
-        />
+        {(allFields || weapon || !!p.gift) && (
+          <Field
+            label="Дар предмета"
+            value={p.gift}
+            onChange={(s) =>
+              edit((x) => {
+                x.magic.gift = s;
+              })
+            }
+          />
+        )}
         <Field
           label="Материал"
           value={p.material}
@@ -1621,46 +1725,56 @@ export function MagicItemEditor({
             })
           }
         />
-        <Field
-          label="Принадлежность предмета"
-          value={p.affiliation}
-          onChange={(s) =>
-            edit((x) => {
-              x.magic.affiliation = s;
-            })
-          }
-        />
-        <Field
-          label="Запрет"
-          value={p.ban}
-          onChange={(s) =>
-            edit((x) => {
-              x.magic.ban = s;
-            })
-          }
-        />
-        <Field
-          label="Прежний владелец"
-          value={p.owner}
-          onChange={(s) =>
-            edit((x) => {
-              x.magic.owner = s;
-            })
-          }
-        />
-        <Field
-          label="Цель клинка / предназначение"
-          value={p.purpose}
-          onChange={(s) =>
-            edit((x) => {
-              x.magic.purpose = s;
-            })
-          }
-        />
+        {(allFields || weapon || !!p.affiliation) && (
+          <Field
+            label="Принадлежность предмета"
+            value={p.affiliation}
+            onChange={(s) =>
+              edit((x) => {
+                x.magic.affiliation = s;
+              })
+            }
+          />
+        )}
+        {(allFields || weapon || !!p.ban) && (
+          <Field
+            label="Запрет"
+            value={p.ban}
+            onChange={(s) =>
+              edit((x) => {
+                x.magic.ban = s;
+              })
+            }
+          />
+        )}
+        {(allFields || weapon || !!p.owner) && (
+          <Field
+            label="Прежний владелец"
+            value={p.owner}
+            onChange={(s) =>
+              edit((x) => {
+                x.magic.owner = s;
+              })
+            }
+          />
+        )}
+        {(allFields || weapon || !!p.purpose) && (
+          <Field
+            label="Цель клинка / предназначение"
+            value={p.purpose}
+            onChange={(s) =>
+              edit((x) => {
+                x.magic.purpose = s;
+              })
+            }
+          />
+        )}
       </div>
-      <p>
-        Воля меча: {p.will}. Признание наследника не отменяет воли и запрета.
-      </p>
+      {(weapon || p.will !== 0 || allFields) && (
+        <p>
+          Воля меча: {p.will}. Признание наследника не отменяет воли и запрета.
+        </p>
+      )}
       <Select
         label="Помощь при накоплении Напряжения"
         value={p.poolKind}
@@ -1670,7 +1784,7 @@ export function MagicItemEditor({
           })
         }
         options={[
-          { value: "none", label: "Применения с фиксированным поглощением" },
+          { value: "none", label: "Нет отдельного запаса Напряжения" },
           { value: "fixed", label: "Отдельный фиксированный запас" },
           { value: "half", label: "Половина личного Предела" },
           { value: "fifth", label: "20% личного Предела" },
@@ -1679,56 +1793,66 @@ export function MagicItemEditor({
         ]}
       />
       <div className="fields three">
-        <Num
-          label="Фиксированный запас"
-          value={p.poolFixed}
-          min={0}
-          onChange={(n) =>
-            edit((x) => {
-              x.magic.poolFixed = n;
-            })
-          }
-        />
-        <Num
-          label="Накоплено в предмете"
-          value={p.poolUsed}
-          min={0}
-          onChange={(n) =>
-            edit((x) => {
-              x.magic.poolUsed = n;
-            })
-          }
-        />
-        <Num
-          label="Всего применений до отдыха"
-          value={p.usesMax}
-          min={0}
-          onChange={(n) =>
-            edit((x) => {
-              x.magic.usesMax = n;
-            })
-          }
-        />
-        <Num
-          label="Осталось применений"
-          value={p.usesLeft}
-          min={0}
-          onChange={(n) =>
-            edit((x) => {
-              x.magic.usesLeft = n;
-            })
-          }
-        />
-        <Num
-          label="Поглощение за применение"
-          value={p.absorbs}
-          min={0}
-          onChange={(n) =>
-            edit((x) => {
-              x.magic.absorbs = n;
-            })
-          }
-        />
+        {(allFields || p.poolKind === "fixed") && (
+          <Num
+            label="Фиксированный запас"
+            value={p.poolFixed}
+            min={0}
+            onChange={(n) =>
+              edit((x) => {
+                x.magic.poolFixed = n;
+              })
+            }
+          />
+        )}
+        {(allFields || p.poolKind !== "none") && (
+          <Num
+            label="Накоплено в предмете"
+            value={p.poolUsed}
+            min={0}
+            onChange={(n) =>
+              edit((x) => {
+                x.magic.poolUsed = n;
+              })
+            }
+          />
+        )}
+        {(allFields || p.usesMax > 0) && (
+          <Num
+            label="Всего применений до отдыха"
+            value={p.usesMax}
+            min={0}
+            onChange={(n) =>
+              edit((x) => {
+                x.magic.usesMax = n;
+              })
+            }
+          />
+        )}
+        {(allFields || p.usesMax > 0) && (
+          <Num
+            label="Осталось применений"
+            value={p.usesLeft}
+            min={0}
+            onChange={(n) =>
+              edit((x) => {
+                x.magic.usesLeft = n;
+              })
+            }
+          />
+        )}
+        {(allFields || p.usesMax > 0) && (
+          <Num
+            label="Поглощение за применение"
+            value={p.absorbs}
+            min={0}
+            onChange={(n) =>
+              edit((x) => {
+                x.magic.absorbs = n;
+              })
+            }
+          />
+        )}
       </div>
       <Field
         label="Полное описание магических свойств"
@@ -1745,12 +1869,19 @@ export function MagicItemEditor({
         label="Формула, заключённая в предмете"
         value={selectedFormula}
         onChange={setSelectedFormula}
-        options={catalogs.spells.map((x) => ({ value: x.id, label: x.name }))}
+        options={[
+          { value: "", label: "Выберите формулу по решению Рефери" },
+          ...catalogs.spells.map((x) => ({ value: x.id, label: x.name })),
+        ]}
       />
       <button
+        disabled={!selectedFormula}
         onClick={() =>
           edit((x) => {
-            if (!x.magic.formulaIds.includes(selectedFormula))
+            if (
+              selectedFormula &&
+              !x.magic.formulaIds.includes(selectedFormula)
+            )
               x.magic.formulaIds.push(selectedFormula);
           })
         }

@@ -271,7 +271,7 @@ export function generateTrinket(
       category,
       priceBronze: null,
       packSize: 1,
-      load: 1,
+      load: null,
       loadGroup: "",
       line: definition.line,
       body: definition.body,

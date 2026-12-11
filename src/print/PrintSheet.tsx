@@ -1,3 +1,6 @@
+import { loadView } from "../engine/expedition";
+import { magicDefinition } from "../engine/magic-items";
+import { effectDurationText } from "../ui/MagicEffects";
 import { groupNames, spellById } from "../data";
 import {
   origins,
@@ -17,7 +20,6 @@ import {
   containerType,
   containerCount,
   containerCapacity,
-  inventoryLoad,
   itemDefinition,
   defense,
   healthStatus,
@@ -228,7 +230,11 @@ export function PrintSheet({ c, compact }: { c: Character; compact: boolean }) {
                     : ""}
                   {x.containerId
                     ? `В ёмкости: ${c.items.find((y) => y.id === x.containerId)?.name}. Нагрузка включена в ёмкость. `
-                    : `Нагрузка${(inventoryLoad(c, x.location).details.find((y) => y.ids.includes(x.id))?.ids.length ?? 0) > 1 && !containerType(x) ? " группы" : ""}: ${inventoryLoad(c, x.location).details.find((y) => y.ids.includes(x.id))?.load ?? 0}. `}
+                    : loadView(c, [x.id]).unknown
+                      ? "Нагрузка не определена. "
+                      : loadView(c, [x.id]).shared
+                        ? `Нагрузка группы: ${loadView(c, [x.id]).groupLoad} (совместный расчёт). `
+                        : `Нагрузка: ${loadView(c, [x.id]).load}. `}
                   {x.magic.gift} {x.notes}
                 </td>
               </tr>
@@ -291,8 +297,27 @@ export function PrintSheet({ c, compact }: { c: Character; compact: boolean }) {
             .map((x) => (
               <section key={x.id}>
                 <h3>{x.name}</h3>
-                <Markdown>{x.magic.notes}</Markdown>
+                <Markdown>{magicDefinition(x)?.body || x.magic.notes}</Markdown>
               </section>
+            ))}
+        </>
+      )}
+      {c.magic.effects.some(
+        (x) => x.durationKind && (x.active || x.status === "pending"),
+      ) && (
+        <>
+          <h2>Действующие Чары и воздействия предметов</h2>
+          {c.magic.effects
+            .filter(
+              (x) => x.durationKind && (x.active || x.status === "pending"),
+            )
+            .map((x) => (
+              <p key={x.id}>
+                <b>{x.name}</b> · {x.target} ·{" "}
+                {x.status === "pending"
+                  ? "Ожидает разрешения результата"
+                  : effectDurationText(x)}
+              </p>
             ))}
         </>
       )}

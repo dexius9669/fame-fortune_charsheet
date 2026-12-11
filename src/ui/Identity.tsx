@@ -1,3 +1,4 @@
+import { TraitRollHistory } from "./Generation";
 import { monthText } from "./text";
 import {
   origins,
@@ -87,7 +88,7 @@ export function Identity({ c, change }: ScreenProps) {
         )}
         {c.generation.manual && (
           <Field
-            label="Причина ручного ввода"
+            label="Примечание к ручному вводу (необязательно)"
             value={c.generation.manualReason}
             onChange={(s) =>
               change((d) => {
@@ -101,8 +102,8 @@ export function Identity({ c, change }: ScreenProps) {
             <thead>
               <tr>
                 <th>Черта</th>
-                {creation && <th>Бросок</th>}
-                <th>Исходная</th>
+
+                <th>Исходное значение</th>
                 {!creation && (
                   <>
                     <th>Постоянное изменение</th>
@@ -117,14 +118,9 @@ export function Identity({ c, change }: ScreenProps) {
               {traits.map((t) => (
                 <tr key={t}>
                   <th>{traitNames[t]}</th>
-                  {creation && (
-                    <td className="dice-pair">
-                      {c.generation.traitRolls[t]?.join(" + ") ?? "—"}
-                    </td>
-                  )}
                   <td>
                     <Num
-                      label={`Исходная ${traitNames[t]}`}
+                      label={traitNames[t]}
                       value={c.traits.base[t]}
                       min={c.generation.manual ? 0 : 2}
                       max={c.generation.manual ? 999 : 12}
@@ -177,6 +173,7 @@ export function Identity({ c, change }: ScreenProps) {
             </tbody>
           </table>
         </div>
+        <TraitRollHistory c={c} />
         <p className="hint">
           Исходные броски сохраняются отдельно. Числовые поправки Черт
           применяются только там, где их прямо задают правила.

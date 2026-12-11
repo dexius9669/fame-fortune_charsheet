@@ -123,14 +123,9 @@ export function effectiveScores(c: Character): Record<Trait, number> {
         x.equipped,
     );
   const has = (name: string) =>
-    items.some(
-      (x) => x.magic.enchanted && (x.magic.effectId || x.name) === name,
-    );
+    items.some((x) => x.magic.enchanted && x.magic.effectId === name);
   const activated = (name: string, mode: string) =>
-    items.some(
-      (x) =>
-        (x.magic.effectId || x.name) === name && x.magic.activeMode === mode,
-    );
+    items.some((x) => x.magic.effectId === name && x.magic.activeMode === mode);
   const blood = has("Кровь");
   if (has("Пепел") || blood) result.strength = Math.ceil(result.strength * 1.2);
   if (blood) {
@@ -151,7 +146,7 @@ export function activeYellow(c: Character) {
       x.equipped &&
       x.location === "self" &&
       x.status === "owned" &&
-      (x.magic.effectId || x.name) === "Жёлтый" &&
+      x.magic.effectId === "Жёлтый" &&
       x.magic.activeMode === "yellow",
   );
 }
