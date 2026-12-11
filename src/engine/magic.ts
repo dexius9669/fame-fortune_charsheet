@@ -1048,3 +1048,28 @@ export function applyAmuletProperty(
 
   return effect.id;
 }
+
+/**
+ * One journal for all magic effects. Older records kept only name/cost/due/active;
+ * this deterministic pass adds the same fields new records already have.
+ * It never creates effects, spends strain or restores item charges.
+ */
+export function normalizeMagicEffects(c: Character) {
+  if (!c.magic || !Array.isArray(c.magic.effects)) return c;
+  for (const effect of c.magic.effects) {
+    const spell = effect.formulaId ? spellById[effect.formulaId] : undefined;
+    if (!effect.durationKind) {
+      const duration = spell
+        ? durationFromText(spell.duration)
+        : { kind: "condition" as const };
+      effect.durationKind = duration.kind;
+      if (duration.amount !== undefined && effect.remaining === undefined)
+        effect.remaining = duration.amount;
+    }
+    if (!effect.name && spell) effect.name = spell.name;
+    if (!effect.target) effect.target = "Не указана";
+    if (!effect.status) effect.status = effect.active ? "active" : "ended";
+    if (effect.status === "ended") effect.active = false;
+  }
+  return c;
+}

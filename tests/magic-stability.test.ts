@@ -5,11 +5,14 @@ import {
   advancePreparation,
   assistanceAvailable,
   interruptCast,
+  normalizeMagicEffects,
+  payMaintenance,
   startCast,
 } from "../src/engine/magic";
 import { buyItem, equip, transferItem } from "../src/engine/equipment";
 import { generateTrinket } from "../src/engine/inheritance";
 import { companionAssignment, setCompanionAssignment } from "../src/engine/expedition";
+import { exportCharacter, importJson } from "../src/storage";
 import { magician, person, randomDice, formula } from "./helpers";
 import type { Character } from "../src/model/character";
 
@@ -97,6 +100,50 @@ describe("Зелёный талисман удерживает носителя 
     equip(c, item.id, true);
     expect(() => equip(c, item.id, false)).not.toThrow();
     expect(item.equipped).toBe(false);
+  });
+});
+
+describe("единый журнал воздействий", () => {
+  it("старая запись поддержания получает срок, статус и цель без новых эффектов", () => {
+    const c = magician(),
+      f = formula("Создание плодов");
+    c.magic.known.push(f.id);
+    c.magic.effects.push({
+      id: "legacy",
+      name: "Запись прежней сессии",
+      formulaId: f.id,
+      baseCost: 1,
+      nextDueHour: 24,
+      active: true,
+      notes: "",
+    });
+    const next = importJson(exportCharacter(c)).characters[0],
+      effect = next.magic.effects.find((x) => x.id === "legacy")!;
+    expect(effect.durationKind).toBeTruthy();
+    expect(effect.status).toBe("active");
+    expect(effect.target).toBe("Не указана");
+    expect(next.magic.effects).toHaveLength(1);
+    next.magic.adjustment = 10;
+    next.magic.timeHours = 24;
+    payMaintenance(next, "legacy");
+    expect(effect.nextDueHour).toBe(48);
+  });
+  it("нормализация идемпотентна", () => {
+    const c = magician(),
+      f = formula("Создание плодов");
+    c.magic.effects.push({
+      id: "legacy",
+      name: "Запись",
+      formulaId: f.id,
+      baseCost: 1,
+      nextDueHour: 24,
+      active: false,
+      notes: "",
+    });
+    const once = normalizeMagicEffects(structuredClone(c));
+    const twice = normalizeMagicEffects(structuredClone(once));
+    expect(twice).toEqual(once);
+    expect(once.magic.effects[0].status).toBe("ended");
   });
 });
 

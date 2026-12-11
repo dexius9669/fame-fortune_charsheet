@@ -1,6 +1,5 @@
 import { MagicItems } from "./MagicItems";
 import { ActiveEffects } from "./MagicEffects";
-import { hourText } from "./text";
 import { formulaText, roundText } from "./text";
 import { useState } from "react";
 import { catalogs, groupNames, spellById } from "../data";
@@ -16,7 +15,6 @@ import {
   formulaLearningErrors,
   interruptCast,
   knownSpells,
-  payMaintenance,
   addStrainIncrease,
   startCast,
   spellSaveModifier,
@@ -45,9 +43,7 @@ export function Magic({ c, change }: ScreenProps) {
     [support, setSupport] = useState(""),
     [target, setTarget] = useState(""),
     [increaseReason, setIncreaseReason] = useState("");
-  const [effectName, setEffectName] = useState(""),
-    [effectCost, setEffectCost] = useState(1),
-    [enchantName, setEnchantName] = useState(""),
+  const [enchantName, setEnchantName] = useState(""),
     [enchantCost, setEnchantCost] = useState(1),
     [enchantKind, setEnchantKind] = useState("item"),
     [enchantPattern, setEnchantPattern] = useState(""),
@@ -584,75 +580,6 @@ export function Magic({ c, change }: ScreenProps) {
       </Section>
       {hasArts.length > 0 && c.mode === "campaign" && (
         <>
-          <Section title="Поддерживаемые воздействия">
-            <div className="fields three">
-              <Field
-                label="Название поддерживаемого воздействия"
-                value={effectName}
-                onChange={setEffectName}
-              />
-              <Num
-                label="Базовая суточная стоимость поддержания"
-                value={effectCost}
-                min={0}
-                onChange={setEffectCost}
-              />
-              <button
-                disabled={!effectName.trim() || !formula}
-                onClick={() =>
-                  change((d) => {
-                    d.magic.effects.push({
-                      id: newId(),
-                      name: effectName,
-                      formulaId: formula.id,
-                      baseCost: effectCost,
-                      nextDueHour: d.magic.timeHours + 24,
-                      active: true,
-                      notes: "",
-                    });
-                  })
-                }
-              >
-                Записать поддержание выбранной формулы
-              </button>
-            </div>
-            {c.magic.effects
-              .filter((x) => !x.durationKind)
-              .map((x) => (
-                <div key={x.id} className="row-main">
-                  <span>
-                    {x.name} · {x.baseCost} ×{" "}
-                    {traditionMultiplier(
-                      c,
-                      spellById[x.formulaId]?.group ?? "common",
-                    ) ?? "недоступно"}{" "}
-                    / сутки; время следующей оплаты: {hourText(x.nextDueHour)}
-                  </span>
-                  <button
-                    disabled={!x.active || c.magic.timeHours < x.nextDueHour}
-                    onClick={() =>
-                      change((d) => payMaintenance(d, x.id, support))
-                    }
-                  >
-                    Оплатить поддержание
-                  </button>
-                  <Check
-                    label="Поддерживается"
-                    value={x.active}
-                    onChange={(v) =>
-                      change((d) => {
-                        d.magic.effects.find((y) => y.id === x.id)!.active = v;
-                      })
-                    }
-                  />
-                </div>
-              ))}
-            <p className="hint">
-              При совпадении сроков сначала отдых, затем поддержание, затем
-              новые добровольные расходы. Неоплаченное воздействие прекращают
-              или приостанавливают по его описанию.
-            </p>
-          </Section>
           <Section title="Начертания и постоянные зачарования">
             <div className="ledger">
               <span>
