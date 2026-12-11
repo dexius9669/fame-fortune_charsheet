@@ -12,9 +12,17 @@ import {
   payMaintenance,
   startCast,
 } from "../src/engine/magic";
-import { buyItem, equip, sellItem, transferItem } from "../src/engine/equipment";
+import {
+  buyItem,
+  equip,
+  sellItem,
+  transferItem,
+} from "../src/engine/equipment";
 import { generateTrinket } from "../src/engine/inheritance";
-import { companionAssignment, setCompanionAssignment } from "../src/engine/expedition";
+import {
+  companionAssignment,
+  setCompanionAssignment,
+} from "../src/engine/expedition";
 import { exportCharacter, importJson } from "../src/storage";
 import { magician, person, randomDice, formula } from "./helpers";
 import type { Character } from "../src/model/character";
@@ -129,8 +137,10 @@ describe("единый журнал воздействий", () => {
     expect(next.magic.effects).toHaveLength(1);
     next.magic.adjustment = 10;
     next.magic.timeHours = 24;
-    payMaintenance(next, "legacy");
-    expect(effect.nextDueHour).toBe(48);
+    expect(() => payMaintenance(next, "legacy")).toThrow();
+    expect(effect.nextDueHour).toBe(24);
+    expect(effect.remaining).toBeUndefined();
+    expect(effect.reviewRequired?.length).toBeGreaterThan(0);
   });
   it("нормализация идемпотентна", () => {
     const c = magician(),
@@ -160,7 +170,7 @@ describe("контекст схватки", () => {
     encounter.active = true;
     lasting.status = "active";
     lasting.active = true;
-    expect(c.combat.inEncounter).toBeUndefined();
+    expect(c.combat.inEncounter).toBe(false);
     beginEncounter(c);
     expect(c.combat.inEncounter).toBe(true);
     endEncounter(c);

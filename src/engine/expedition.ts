@@ -1,3 +1,5 @@
+import { releaseHarness } from "./harness";
+export { companionAssignment, releaseHarness } from "./harness";
 import type { Character } from "../model/character";
 import { sum } from "./core";
 import {
@@ -187,7 +189,8 @@ export function assignHarness(
   c: Character,
   transportId: string,
   animalIds: string[],
-) {  const transport = c.companions.find(
+) {
+  const transport = c.companions.find(
     (x) => x.id === transportId && x.kind === "transport",
   );
   if (!transport) throw new Error("Транспорт отсутствует.");
@@ -206,8 +209,7 @@ export function assignHarness(
     throw new Error("Животное несовместимо, недоступно или уже занято.");
   for (const x of c.companions) {
     if (x.draftFor === transportId && !unique.has(x.id)) {
-      x.draftFor = "";
-      x.assignment = "pack";
+      releaseHarness(c, x.id);
     }
     if (unique.has(x.id)) {
       x.draftFor = transportId;
@@ -215,26 +217,6 @@ export function assignHarness(
       x.rider = false;
     }
   }
-}
-/** The harness, not the stored label, decides whether an animal is in draft. */
-export function companionAssignment(c: Character, id: string) {
-  const animal = c.companions.find((x) => x.id === id);
-  if (!animal) throw new Error("Животное отсутствует.");
-  return animal.draftFor
-    ? ("draft" as const)
-    : animal.assignment === "mount"
-      ? ("mount" as const)
-      : ("pack" as const);
-}
-/**
- * A single writer for the assignment label: leaving draft releases the animal
- * without pretending the transport still has a full harness.
- */
-export function releaseHarness(c: Character, id: string) {
-  const animal = c.companions.find((x) => x.id === id);
-  if (!animal) throw new Error("Животное отсутствует.");
-  animal.draftFor = "";
-  if (animal.assignment === "draft") animal.assignment = "pack";
 }
 export function setCompanionAssignment(
   c: Character,
@@ -251,7 +233,8 @@ export function setCompanionAssignment(
         x.kind === "transport" &&
         harnessOptions(c, x.id).some((a) => a.id === animal.id),
     );
-    const target = transportId || (transports.length === 1 ? transports[0].id : "");
+    const target =
+      transportId || (transports.length === 1 ? transports[0].id : "");
     if (!transports.some((x) => x.id === target))
       throw new Error(
         transports.length
@@ -266,7 +249,8 @@ export function setCompanionAssignment(
     ]);
     return;
   }
-  if (animal.draftFor) animal.draftFor = "";
+  releaseHarness(c, animal.id);
   animal.assignment = assignment;
-  animal.rider = assignment === "mount" ? animal.rider : false;}
+  animal.rider = assignment === "mount" ? animal.rider : false;
+}
 export { logisticsRecommendations as recommendations } from "./equipment";

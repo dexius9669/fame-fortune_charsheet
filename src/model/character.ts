@@ -138,6 +138,19 @@ export const magicPropertiesSchema = z
       ])
       .default("passive"),
     lastUsedHour: nonnegative.nullable().default(null),
+    profitHistory: z
+      .array(z.object({ hour: nonnegative, silver: nonnegative }))
+      .optional(),
+    resistanceHistory: z
+      .array(
+        z.object({
+          target: string,
+          property: string,
+          untilHour: nonnegative.nullable(),
+          result: string,
+        }),
+      )
+      .optional(),
     profilePending: z.boolean().default(false),
   })
   .passthrough();
@@ -356,6 +369,8 @@ export const characterSchema = z
     combat: z
       .object({
         activeWeaponId: string.optional(),
+        weaponModes: z.record(z.enum(["melee", "throw"])).optional(),
+        weaponRanges: z.record(z.enum(["close", "medium", "far"])).optional(),
         attackerHasMagic: z.boolean().optional(),
         inEncounter: z.boolean().optional(),
         closedHelmet: z.boolean(),
@@ -410,10 +425,23 @@ export const characterSchema = z
             property: string.optional(),
             effectCreated: z.boolean().optional(),
             applicationTarget: string.optional(),
+            application: z.enum(["combat", "sails"]).optional(),
+            carrierId: string.optional(),
+            completedHour: nonnegative.optional(),
+            timingVersion: z.literal(1).optional(),
+            reviewRequired: z.boolean().optional(),
+            restoreEffectId: string.optional(),
             kind: z
-              .enum(["formula", "scroll", "talisman", "renewable"])
+              .enum([
+                "formula",
+                "scroll",
+                "talisman",
+                "renewable",
+                "restoration",
+              ])
               .default("formula"),
           })
+          .passthrough()
           .nullable(),
         effects: z.array(
           z
@@ -443,12 +471,47 @@ export const characterSchema = z
               sourceItemId: string.optional(),
               property: string.optional(),
               status: z
-                .enum(["pending", "active", "ended", "resisted"])
+                .enum([
+                  "pending",
+                  "active",
+                  "ended",
+                  "resisted",
+                  "suspended",
+                  "due",
+                ])
                 .optional(),
               result: string.optional(),
               contact: z.boolean().optional(),
               maintenancePerRound: nonnegative.optional(),
               canEnd: z.boolean().optional(),
+              timingVersion: z.literal(1).optional(),
+              carrierId: string.optional(),
+              onsetHour: nonnegative.optional(),
+              application: z.enum(["combat", "sails"]).optional(),
+              maintenance: z
+                .object({
+                  cost: nonnegative,
+                  intervalHours: finite.positive(),
+                  failure: z.enum(["end", "suspend"]),
+                  choice: z.enum(["ask", "continue", "stop"]),
+                  pending: z.boolean().optional(),
+                  supportId: string.optional(),
+                  order: finite.optional(),
+                })
+                .optional(),
+              linkState: z.enum(["active", "suspended", "broken"]).optional(),
+              resistance: z
+                .object({
+                  intervalHours: finite.positive(),
+                  nextDueHour: nonnegative,
+                  failures: integer,
+                  permanentAfter: integer,
+                  permanent: z.boolean(),
+                  pending: z.boolean().optional(),
+                })
+                .optional(),
+              reviewRequired: z.array(string).optional(),
+              legacyTiming: z.record(z.unknown()).optional(),
             })
             .passthrough(),
         ),
@@ -573,6 +636,7 @@ export function createCharacter(manual = false): Character {
     moneyLocation: "self",
     items: [],
     combat: {
+      inEncounter: false,
       closedHelmet: false,
       knockedDown: false,
       blind: false,

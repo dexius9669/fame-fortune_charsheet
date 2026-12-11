@@ -204,7 +204,7 @@ describe("Накопление, подготовка, отмена и отдых
     rest(c, 8, true);
     expect(strainLimit(c)).toBe(6);
   });
-  it("поддержание оплачивается по новой принадлежности с собственным расписанием", () => {
+  it("Беззаботность не требует поддержания: стоимость сотворения не создаёт оплату", () => {
     const c = magician();
     c.magic.adjustment = 10;
     c.magic.path = "light";
@@ -219,9 +219,9 @@ describe("Накопление, подготовка, отмена и отдых
       notes: "",
     });
     advanceTime(c, 24);
-    payMaintenance(c, "e");
-    expect(c.magic.strain).toBe(4);
-    expect(c.magic.effects[0].nextDueHour).toBe(48);
+    expect(() => payMaintenance(c, "e")).toThrow();
+    expect(c.magic.strain).toBe(0);
+    expect(c.magic.effects[0].nextDueHour).toBe(24);
   });
   it("годовые записи не исчезают при уничтожении предмета", () => {
     const c = magician();

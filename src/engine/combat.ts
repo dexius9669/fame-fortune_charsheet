@@ -87,3 +87,63 @@ export function attackProfile(
     detail: `Владение ${trained}; сила ${strengthPenalty}; магия ${magic}; состояние ${state.physical}; закрытый шлем ${helmet}; дистанция ${rangeText} (${rangePenalty}). Б ${item.magic.B} прибавляется к ранениям.`,
   };
 }
+
+/** Modes belong to one physical weapon, never to the entire character. */
+export function weaponUse(c: Character, item: Item) {
+  const d = itemDefinition(item),
+    throwable = !d.ranged && !!d.ranges?.length;
+  const training = educationResult(c).weaponModifiers;
+  const raw = d.training ?? "",
+    thrown = raw.startsWith("throw-") ? raw : "throw-" + raw,
+    melee = raw.startsWith("throw-") ? raw.slice(6) : raw;
+  const preferred =
+    raw.startsWith("throw-") ||
+    (training[thrown] ?? -1) > (training[melee] ?? -1)
+      ? "throw"
+      : "melee";
+  const mode = d.ranged
+    ? "ranged"
+    : throwable
+      ? (c.combat.weaponModes?.[item.id] ?? preferred)
+      : "melee";
+  const range = c.combat.weaponRanges?.[item.id] ?? "close";
+  return {
+    mode,
+    range,
+    throwable,
+    ranged: mode !== "melee",
+    profile: attackProfile(c, item, mode === "throw", range),
+  };
+}
+export function setWeaponMode(
+  c: Character,
+  id: string,
+  mode: "melee" | "throw",
+) {
+  const item = c.items.find(
+    (x) =>
+      x.id === id &&
+      x.quantity > 0 &&
+      x.status === "owned" &&
+      x.location === "self",
+  );
+  if (!item || !weaponUse(c, item).throwable)
+    throw new Error("У этого оружия нет отдельного применения метанием.");
+  c.combat.weaponModes ??= {};
+  c.combat.weaponModes[id] = mode;
+}
+export function setWeaponRange(c: Character, id: string, range: RangeZone) {
+  if (!["close", "medium", "far"].includes(range))
+    throw new Error("Выберите допустимую дистанцию.");
+  const item = c.items.find(
+    (x) =>
+      x.id === id &&
+      x.quantity > 0 &&
+      x.status === "owned" &&
+      x.location === "self",
+  );
+  if (!item || !weaponUse(c, item).ranged)
+    throw new Error("Для ближнего боя дистанционная поправка не применяется.");
+  c.combat.weaponRanges ??= {};
+  c.combat.weaponRanges[id] = range;
+}

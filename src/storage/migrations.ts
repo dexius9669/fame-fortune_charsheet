@@ -1,3 +1,4 @@
+import { normalizeHarness } from "../engine/harness";
 import { magicProperties } from "../model/character";
 import type { Character } from "../model/character";
 import { makeItem } from "../engine/equipment";
@@ -138,11 +139,6 @@ export function migrateCharacter(value: unknown): unknown {
     result = next;
   }
   normalizeMagicEffects(result as unknown as Character);
-  if (Array.isArray(result.companions))
-    for (const raw of result.companions) {
-      const companion = raw as Record<string, unknown>;
-      if (companion.assignment === "draft" && !companion.draftFor)
-        companion.assignment = "pack";
-    }
+  normalizeHarness(result as unknown as Character);
   return result;
 }
