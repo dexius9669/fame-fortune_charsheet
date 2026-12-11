@@ -28,6 +28,7 @@ import {
   scores,
 } from "../engine/equipment";
 import { attackProfile } from "../engine/combat";
+import { checkModifiers } from "../engine/checks";
 import { educationResult, languageList } from "../engine/education";
 import { arts, knownSpells, strainLimit } from "../engine/magic";
 import { Markdown } from "../ui/shared";
@@ -40,12 +41,13 @@ export function PrintSheet({ c, compact }: { c: Character; compact: boolean }) {
     known = knownSpells(c),
     education = educationResult(c),
     t = scores(c),
-    protection = defense(c);
+    protection = defense(c),
+    checks = checkModifiers(c);
   return (
     <article className="print-sheet" aria-label="Печатная версия листа">
       <header>
         <p className="print-kicker">
-          Поиски Славы и Удачи · 3.3.15 · {compact ? "Компактный" : "Полный"}{" "}
+          Поиски Славы и Удачи · 3.3.16 · {compact ? "Компактный" : "Полный"}{" "}
           лист
         </p>
         <h1>{c.identity.name || "Без имени"}</h1>
@@ -111,6 +113,17 @@ export function PrintSheet({ c, compact }: { c: Character; compact: boolean }) {
           {protection.right ? plus(protection.modifier) : "нет применимого БЗ"}.
           М и магические прибавки к спасброску: {plus(protection.magicSave)}.
         </p>
+        {!compact && (
+          <p>
+            Проверки: спасбросок — уклонение {plus(checks.saveArmor)}, яды и
+            болезни{" "}
+            {checks.saveHealth === null
+              ? "определяет Рефери"
+              : plus(checks.saveHealth)}
+            , Чары {plus(checks.saveMagic)}. Мораль: 2к6 {plus(checks.morale)}{" "}
+            (Храбрость). Рассудок: 2к6 {plus(checks.sanity)} (Храбрость).
+          </p>
+        )}
         <p>
           Монеты: {metalCoinText(c.money.gold, "gold")};{" "}
           {metalCoinText(c.money.silver, "silver")};{" "}
@@ -138,7 +151,11 @@ export function PrintSheet({ c, compact }: { c: Character; compact: boolean }) {
         </thead>
         <tbody>
           {owned(c)
-            .filter((x) => itemDefinition(x).category === "weapon")
+            .filter(
+              (x) =>
+                itemDefinition(x).category === "weapon" &&
+                x.location === "self",
+            )
             .map((x) => {
               const p = attackProfile(c, x),
                 d = itemDefinition(x);
@@ -151,8 +168,11 @@ export function PrintSheet({ c, compact }: { c: Character; compact: boolean }) {
                   <td>{plus(p.modifier)}</td>
                   <td>{p.wounds || "приём"}</td>
                   <td>
-                    {d.body} {d.ranges?.join(" / ")} {x.magic.gift}{" "}
-                    {x.magic.ban}
+                    {d.body}{" "}
+                    {d.ranges
+                      ? `${d.ranges.join(" / ")} м; средняя −1, предельная −2.`
+                      : ""}{" "}
+                    {x.magic.gift} {x.magic.ban}
                   </td>
                 </tr>
               );

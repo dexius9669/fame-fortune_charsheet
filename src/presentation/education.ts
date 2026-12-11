@@ -16,7 +16,7 @@ const summaries: Record<string, string> = {
   miner: "Работа в выработках и горное дело",
   jeweler: "Работа с драгоценными металлами и камнями",
   lore: "Знание выбранной области и исследование источников",
-  "shield-training": "Боевое применение щита и упражнения в строю",
+  "shield-training": "Прикрытие щитом и работа в строю",
   cavalry: "Бой верхом и верховая езда",
   wrestling: "Захваты, броски и удержания",
   unarmed: "Удары руками, ногами, локтями и коленями",
@@ -25,7 +25,7 @@ const summaries: Record<string, string> = {
   "ship-role": "Выбранная роль в управлении судном",
   ranger: "Охота, следопытство, добыча пропитания, ручной топор",
   sailor: "Судовая практика, кинжал, плавание и язык морского общения",
-  merchant: "Торговля, арифметика, грамотность на родном языке",
+  merchant: "Торговля, арифметика, грамотность на одном известном языке",
   engineer: "Строительство, арифметика, грамотность",
   sorcery:
     "Колдовство, грамотность, арифметика, магический язык и три Общие формулы",
@@ -62,7 +62,7 @@ export const needsTopic = courseNeedsTopic;
 export function courseTopics(c: Character, id: string) {
   if (id === "engineer") return ["Гражданская", "Военная"];
   if (id === "soldier-bow") return ["shortbow", "longbow", "compositebow"];
-  if (id === "literacy")
+  if (id === "literacy" || id === "merchant")
     return languageList(c)
       .filter((x) => x.spoken)
       .map((x) => x.name);

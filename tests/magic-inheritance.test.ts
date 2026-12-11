@@ -4,6 +4,7 @@ import { makeItem, addWounds, healthStatus } from "../src/engine/equipment";
 import {
   arts,
   addStrainIncrease,
+  activateRenewable,
   advancePreparation,
   advanceTime,
   enchantmentUsage,
@@ -12,6 +13,7 @@ import {
   interruptCast,
   payMaintenance,
   rest,
+  starterFormulas,
   startCast,
   strainLimit,
   syncArts,
@@ -350,5 +352,72 @@ describe("Наследство", () => {
     expect(healthStatus(c)).toContain("Жив");
     addWounds(c, 0.5);
     expect(healthStatus(c)).toBe("Погиб");
+  });
+});
+
+describe("Фэйри, стартовые формулы и отдых", () => {
+  it("без народной традиции репертуар пуст, обучение требует выбора", () => {
+    const c = person();
+    expect(faeSequence(c, "song")).toEqual([]);
+    expect(faeSequence(c, "rune")).toEqual([]);
+    const errors = formulaLearningErrors(c, formula("Песня Щита", "song"));
+    expect(errors.join(" ")).toContain("Выберите народную традицию фэйри");
+    c.magic.tradition = "дварф";
+    expect(faeSequence(c, "song")).toHaveLength(10);
+    expect(faeSequence(c, "rune")).toHaveLength(16);
+  });
+
+  it("стартовые формулы ограничены стоимостью 3 и постоянным Умом", () => {
+    const c = person();
+    c.traits.base.mind = 10;
+    c.traits.temporary.mind = 2;
+    const starters = starterFormulas(c);
+    expect(starters.length).toBeGreaterThan(0);
+    expect(
+      starters.every((s) => Math.min(...s.modes.map((m) => m.cost)) <= 3),
+    ).toBe(true);
+    expect(starters.some((s) => s.name === "Полёт")).toBe(false);
+  });
+
+  it("временный Ум не отменяет требование Ума 10 для обучения", () => {
+    const c = person();
+    c.traits.base.mind = 8;
+    c.traits.temporary.mind = 2;
+    const errors = formulaLearningErrors(c, formula("Создание плодов"));
+    expect(errors.join(" ")).toContain("Ум 10");
+  });
+
+  it("отдых восстанавливает только предметы при персонаже", () => {
+    const c = person();
+    const item = makeItem("dagger");
+    item.magic.usesMax = 2;
+    item.magic.usesLeft = 0;
+    item.magic.poolUsed = 5;
+    item.location = "stashed";
+    c.items.push(item);
+    rest(c, 24, true);
+    expect(item.magic.usesLeft).toBe(0);
+    expect(item.magic.poolUsed).toBe(5);
+    item.location = "self";
+    rest(c, 24, true);
+    expect(item.magic.usesLeft).toBe(2);
+    expect(item.magic.poolUsed).toBe(0);
+  });
+
+  it("сообщение о ранней активации предупреждает о гибели", () => {
+    const c = person();
+    const item = makeItem("dagger");
+    item.magic.formulaIds = [formula("Создание плодов").id];
+    item.magic.lastUsedHour = 0;
+    c.magic.timeHours = 1;
+    c.items.push(item);
+    expect(() =>
+      activateRenewable(
+        c,
+        item.id,
+        formula("Создание плодов").id,
+        formula("Создание плодов").modes[0].cost,
+      ),
+    ).toThrow(/при провале — гибель/);
   });
 });

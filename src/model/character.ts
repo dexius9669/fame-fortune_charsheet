@@ -492,7 +492,7 @@ export function createCharacter(manual = false): Character {
   const at = new Date().toISOString();
   return {
     schemaVersion: 3,
-    rulesVersion: "3.3.15",
+    rulesVersion: "3.3.16",
     id: newId(),
     createdAt: at,
     updatedAt: at,
@@ -582,7 +582,7 @@ export function createCharacter(manual = false): Character {
       arts: [],
       path: "undecided",
       additional: "",
-      tradition: "general",
+      tradition: "",
       access: "ordinary",
       faeLanguage: "",
       mentor: "",

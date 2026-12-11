@@ -215,7 +215,7 @@ export function App() {
             </span>
             <span>
               Поиски Славы и Удачи
-              <small>Лист искателя приключений · правила 3.3.15</small>
+              <small>Лист искателя приключений · правила 3.3.16</small>
             </span>
           </a>
           <div className="header-actions">
@@ -408,10 +408,10 @@ export function App() {
               </div>
             </div>
             {c.mode === "campaign" && <Summary c={c} />}
-            {c.rulesVersion !== "3.3.15" && (
+            {c.rulesVersion !== "3.3.16" && (
               <p className="warning">
                 Персонаж отмечен версией правил {c.rulesVersion}. Расчёты
-                приложения используют 3.3.15; исторически зафиксированные
+                приложения используют 3.3.16; исторически зафиксированные
                 пределы сохраняются.
               </p>
             )}
@@ -602,7 +602,7 @@ export function App() {
         />
         {reference && (
           <Modal
-            title="Справочник правил 3.3.15"
+            title="Справочник правил 3.3.16"
             close={() => setReference(false)}
           >
             <Field

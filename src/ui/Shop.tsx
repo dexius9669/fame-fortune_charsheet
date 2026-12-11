@@ -38,6 +38,7 @@ import {
   purchaseReceipts,
   masteryFilterApplies,
 } from "../presentation/shop";
+import { gearHelp } from "../presentation/gear";
 import { undoPurchasePack } from "../engine/equipment";
 
 export function travelRecommendations(c: ScreenProps["c"]) {
@@ -365,14 +366,13 @@ function ShopContent({
                     <p className="hint">{buyReason}.</p>
                   )}
                   <p>
-                    {g.body ||
-                      g.loadText ||
+                    {gearHelp(g) ||
                       "Обычная вещь; применение зависит от обстоятельств."}
                   </p>
                   {heavy && (
                     <p className="danger">
                       {g.category === "armor"
-                        ? "Скорость не быстрее половины."
+                        ? "Скорость не быстрее половины. −2 к действиям с движением — по решению Рефери."
                         : g.category === "shield"
                           ? "Защита этого щита неприменима."
                           : "Штраф к атаке; особые преимущества ограничены."}
@@ -392,7 +392,7 @@ function ShopContent({
                     )}
                   <Rule
                     title="Первоисточник и полные свойства"
-                    body={g.body || g.loadText || g.name}
+                    body={gearHelp(g) || g.name}
                     line={g.line}
                   />
                 </div>

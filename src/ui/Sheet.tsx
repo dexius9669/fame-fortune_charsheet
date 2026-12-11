@@ -25,7 +25,7 @@ import {
   scores,
   type DefenseContext,
 } from "../engine/equipment";
-import { attackProfile } from "../engine/combat";
+import { attackProfile, type RangeZone } from "../engine/combat";
 import { educationResult } from "../engine/education";
 import { weaponName } from "../presentation/education";
 import {
@@ -47,6 +47,7 @@ import {
 } from "./shared";
 import { hexText, itemText, roundText, woundText } from "./text";
 import { characterWarnings } from "../engine/character";
+import { Checks } from "./Checks";
 
 export function Summary({ c }: { c: Character }) {
   const pace = movement(c),
@@ -652,7 +653,8 @@ export function Health({ c, change, notice }: ScreenProps) {
 }
 export function Combat({ c, change }: ScreenProps) {
   const [context, setContext] = useState<DefenseContext>("melee"),
-    [throwing, setThrowing] = useState(false);
+    [throwing, setThrowing] = useState(false),
+    [ranges, setRanges] = useState<Record<string, RangeZone>>({});
   const protection = defense(c, context),
     pace = movement(c),
     weapons = owned(c).filter(
@@ -664,8 +666,9 @@ export function Combat({ c, change }: ScreenProps) {
       <Section title="Оружие и боевые показатели">
         <p className="hint">
           БА: 2к6 + поправки на 8+. БЗ: 2к6 + применимая защита на 9+.
-          Натуральные 6+6 — критическое попадание без БЗ. Б увеличивает ранения,
-          М защищает от Чар.
+          Натуральные 6+6 — критическое попадание без БЗ. Две натуральные
+          единицы — критический промах; осложнение определяет Рефери. Б
+          увеличивает ранения, М защищает от Чар.
         </p>
         <Check
           label="Показать подготовку к метанию"
@@ -674,7 +677,8 @@ export function Combat({ c, change }: ScreenProps) {
         />
         {weapons.map((x) => {
           const d = itemDefinition(x),
-            p = attackProfile(c, x, throwing);
+            range = ranges[x.id] ?? "close",
+            p = attackProfile(c, x, throwing, range);
           return (
             <article className="weapon-line" key={x.id}>
               <div className="course-title">
@@ -689,6 +693,23 @@ export function Combat({ c, change }: ScreenProps) {
                 </b>
               </div>
               <p>{p.detail}</p>
+              {(d.ranged || throwing) && (
+                <select
+                  className="range-select"
+                  aria-label={`Дистанция: ${x.name}`}
+                  value={range}
+                  onChange={(e) =>
+                    setRanges({
+                      ...ranges,
+                      [x.id]: e.target.value as RangeZone,
+                    })
+                  }
+                >
+                  <option value="close">Ближняя</option>
+                  <option value="medium">Средняя −1</option>
+                  <option value="far">Предельная −2</option>
+                </select>
+              )}
               <p>
                 {p.wounds === 0
                   ? "Приём без ранений"
@@ -817,6 +838,7 @@ export function Combat({ c, change }: ScreenProps) {
           />
         </div>
       </Section>
+      <Checks c={c} />
       <Section title="Передвижение">
         <div className="ledger">
           <span>

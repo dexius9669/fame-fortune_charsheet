@@ -18,6 +18,7 @@ import { ReceiveStockButton } from "./StockControls";
 import { useState } from "react";
 import { Shop } from "./Shop";
 import { catalogs, categoryNames, type Gear } from "../data";
+import { gearHelp } from "../presentation/gear";
 import { newId, type Item, type Character } from "../model/character";
 import { coinCount, formatMoney, moneyValue } from "../engine/core";
 import {
@@ -613,7 +614,7 @@ export function Inventory(props: ScreenProps) {
             />
             <Rule
               title="Свойства предмета"
-              body={def.body || "Особые свойства в каталоге не указаны."}
+              body={gearHelp(def) || "Особые свойства в каталоге не указаны."}
               line={def.line}
             />
             {item.paidBronze > 0 && (

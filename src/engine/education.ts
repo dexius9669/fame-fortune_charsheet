@@ -1,7 +1,11 @@
 import { catalogs, courseById, spellById, type Course } from "../data";
 import { newId, type Character, type Study } from "../model/character";
-import { educationBudget, intellectMultiplier, sum } from "./core";
-import { scores } from "./equipment";
+import {
+  educationBudget,
+  intellectMultiplier,
+  permanentScores,
+  sum,
+} from "./core";
 
 const normalized = (value: string) => value.trim().toLocaleLowerCase("ru");
 const topicKey = (id: string, topic: string) => `${id}:${normalized(topic)}`;
@@ -44,9 +48,13 @@ export const openTopicCourses = [
   "craft:оценщик",
 ];
 export function courseNeedsTopic(id: string) {
-  return ["literacy", "engineer", "soldier-bow", ...openTopicCourses].includes(
-    id,
-  );
+  return [
+    "literacy",
+    "merchant",
+    "engineer",
+    "soldier-bow",
+    ...openTopicCourses,
+  ].includes(id);
 }
 function studyKey(id: string, topic: string) {
   return ["literacy", "engineer", ...openTopicCourses].includes(id) ||
@@ -213,12 +221,13 @@ export function planCourse(
     reason =
       "Несократимая программа: 36 месяцев, независимо от Ума и прежних знаний";
   } else credit = Math.min(base, credit + entry.creditDays);
+  const learningMind = permanentScores(c).mind;
   const fullDays = Math.ceil(
-    base * (course.intellectual ? intellectMultiplier(scores(c).mind) : 1),
+    base * (course.intellectual ? intellectMultiplier(learningMind) : 1),
   );
   const days = Math.ceil(
     Math.max(0, base - credit) *
-      (course.intellectual ? intellectMultiplier(scores(c).mind) : 1),
+      (course.intellectual ? intellectMultiplier(learningMind) : 1),
   );
   return { days, fullDays, credit, reason, duplicate: false, errors };
 }
@@ -266,7 +275,7 @@ export function educationResult(c: Character) {
     const errors = [...plan.errors];
     if (
       (entry.courseId === "sorcery" || entry.courseId.startsWith("formula:")) &&
-      scores(c).mind < 10 &&
+      permanentScores(c).mind < 10 &&
       c.mode === "creation"
     )
       errors.push("Для магического обучения требуется Ум 10 или выше.");
@@ -439,7 +448,7 @@ export function completeStudy(c: Character, id: string) {
     throw new Error("Подтвердите выполнение требований и условий курса.");
   if (
     (entry.courseId === "sorcery" || entry.courseId.startsWith("formula:")) &&
-    scores(c).mind < 10
+    permanentScores(c).mind < 10
   )
     throw new Error("Магическое обучение при Уме ниже 10 прерывается.");
   entry.completed = true;

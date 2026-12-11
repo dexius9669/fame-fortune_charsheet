@@ -279,6 +279,9 @@ test("фэйри: условия и независимая последоват�
     .getByRole("button", { name: "Начальное искусство фэйри", exact: true })
     .click();
   await page
+    .getByLabel("Народная традиция фэйри", { exact: true })
+    .selectOption("дварф");
+  await page
     .getByLabel("Язык традиции фэйри", { exact: true })
     .selectOption("Общий");
   await page

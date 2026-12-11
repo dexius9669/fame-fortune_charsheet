@@ -1,8 +1,7 @@
 import { roundText } from "./text";
 import { catalogs, groupNames, spellById } from "../data";
-import { fmtDays } from "../engine/core";
+import { fmtDays, permanentScores } from "../engine/core";
 import { educationResult, languageList, makeStudy } from "../engine/education";
-import { scores } from "../engine/equipment";
 import {
   arts,
   faeSequence,
@@ -29,12 +28,12 @@ export function InitialMagic({
     known = knownSpells(c);
   if (c.mode !== "creation") return null;
   if (!sorcery && !showFae) return null;
-  if (scores(c).mind < 10)
+  if (permanentScores(c).mind < 10)
     return (
       <Section title="Сверхъестественное обучение">
         <p>
-          Для первого освоения нужен Ум 10; сейчас {scores(c).mind}. Доступность
-          наставника и условия определяет Рефери.
+          Для первого освоения нужен Ум 10; сейчас {permanentScores(c).mind}.
+          Доступность наставника и условия определяет Рефери.
         </p>
       </Section>
     );
@@ -110,7 +109,7 @@ export function InitialMagic({
                 })
               }
               options={[
-                { value: "general", label: "Общий каталог" },
+                { value: "", label: "Выберите традицию" },
                 ...catalogs.traditions.map((x) => ({
                   value: x.id,
                   label: x.name,
@@ -157,7 +156,8 @@ export function InitialMagic({
                 },
                 {
                   value: "druid",
-                  label: "Посвящение друида: 6 Песен / 20 Рун",
+                  label:
+                    "Посвящение друида: 6 Песен / все допустимые Руны",
                 },
               ]}
             />

@@ -8,6 +8,7 @@ import {
   recalculateRemainingCourse,
 } from "../src/engine/education";
 import { person, trained, magician } from "./helpers";
+import { arts } from "../src/engine/magic";
 
 describe("Три примера начального образования из книги", () => {
   it("Егерь: 46 месяцев 12 дней, остаток 1 месяц 18 дней", () => {
@@ -207,5 +208,35 @@ describe("Перерывы и завершение", () => {
     e.requirementsConfirmed = true;
     completeStudy(c, e.id);
     expect(e.completed).toBe(true);
+  });
+});
+
+describe("Постоянный Ум и купец", () => {
+  it("временный Ум не сокращает язык, постоянный сокращает", () => {
+    const c = person();
+    c.traits.base.mind = 10;
+    expect(makeStudy(c, "language", "Эльфийский").assignedDays).toBe(135);
+    c.traits.temporary.mind = 2;
+    expect(makeStudy(c, "language", "Дварфийский").assignedDays).toBe(135);
+    c.traits.temporary.mind = 0;
+    c.traits.permanent.mind = 2;
+    expect(makeStudy(c, "language", "Дварфийский").assignedDays).toBe(90);
+  });
+
+  it("временный Ум не поднимает первоначальный предел искусства", () => {
+    const c = magician(10);
+    c.traits.temporary.mind = 2;
+    expect(educationResult(c).known.has("sorcery")).toBe(true);
+    // arts() derives the creation-time limit from permanent Mind.
+    expect(arts(c)[0].initialLimit).toBe(3);
+  });
+
+  it("купец включает грамотность на выбранном известном языке", () => {
+    const c = person();
+    trained(c, "language", "Эльфийский");
+    trained(c, "merchant", "Эльфийский");
+    const known = educationResult(c).known;
+    expect(known.has("literacy:эльфийский")).toBe(true);
+    expect(known.has("literacy:общий")).toBe(false);
   });
 });

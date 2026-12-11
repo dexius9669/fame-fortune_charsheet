@@ -284,3 +284,40 @@ describe("Применимость защиты и различие Б / М / Б
     expect(scores(c).strength).toBe(9);
   });
 });
+
+describe("Дротик, дистанция и пеший переход", () => {
+  it("дротик обучается метанию, а не ближнему бою", () => {
+    const c = person();
+    const javelin = makeItem("javelins");
+    expect(attackProfile(c, javelin).modifier).toBe(-1);
+    expect(attackProfile(c, javelin, true).modifier).toBe(-1);
+    trained(c, "weapon:throw-javelin");
+    expect(attackProfile(c, javelin).modifier).toBe(-1);
+    expect(attackProfile(c, javelin, true).modifier).toBe(1);
+  });
+  it("штраф за среднюю и предельную дистанцию", () => {
+    const c = person();
+    trained(c, "weapon:shortbow");
+    const bow = makeItem("shortbow");
+    expect(attackProfile(c, bow, false, "close").modifier).toBe(1);
+    expect(attackProfile(c, bow, false, "medium").modifier).toBe(0);
+    expect(attackProfile(c, bow, false, "far").modifier).toBe(-1);
+    expect(attackProfile(c, bow, false, "medium").rangePenalty).toBe(-1);
+    expect(attackProfile(c, bow, false, "far").rangePenalty).toBe(-2);
+  });
+  it("дистанция не влияет на ближний бой", () => {
+    const c = person();
+    trained(c, "weapon:sword");
+    const sword = makeItem("shortsword");
+    expect(attackProfile(c, sword, false, "far").modifier).toBe(1);
+    expect(attackProfile(c, sword, false, "far").rangePenalty).toBe(0);
+  });
+  it("пеший переход — 2 гекса, обременение и перегрузка уменьшают", () => {
+    const c = person();
+    expect(movement(c).day).toBe(2);
+    c.items.push({ ...makeItem("rope"), quantity: 12 });
+    expect(movement(c).day).toBe(1);
+    c.items[0].quantity = 22;
+    expect(movement(c).day).toBe(0.5);
+  });
+});
