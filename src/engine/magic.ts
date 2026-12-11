@@ -11,6 +11,7 @@ import {
   deprivationDamage,
   initialStrainLimit,
   modifiers,
+  permanentScores,
   sum,
 } from "./core";
 import {
@@ -48,8 +49,8 @@ export function arts(c: Character) {
       if (available && !result.some((x) => x.id === id))
         result.push({
           id,
-          initialLimit: initialStrainLimit(scores(c).mind),
-          acquiredMind: scores(c).mind,
+          initialLimit: initialStrainLimit(permanentScores(c).mind),
+          acquiredMind: permanentScores(c).mind,
           at: "При создании",
         });
     }
@@ -85,14 +86,14 @@ export function syncArts(c: Character) {
             ["song", "rune"].includes(spellById[x].group),
           );
     if (available && !c.magic.arts.some((x) => x.id === id)) {
-      if (scores(c).mind < 10)
+      if (permanentScores(c).mind < 10)
         throw new Error(
           "Для первого освоения искусства требуется Ум 10 или выше.",
         );
       c.magic.arts.push({
         id,
-        initialLimit: initialStrainLimit(scores(c).mind),
-        acquiredMind: scores(c).mind,
+        initialLimit: initialStrainLimit(permanentScores(c).mind),
+        acquiredMind: permanentScores(c).mind,
         at: new Date().toISOString(),
       });
     }
@@ -116,7 +117,7 @@ export function faeSequence(c: Character, group: "song" | "rune") {
   const tradition = catalogs.traditions.find((x) => x.id === c.magic.tradition);
   const list = group === "song" ? tradition?.songs : tradition?.runes;
   const all = catalogs.spells.filter((x) => x.group === group);
-  if (!list) return all;
+  if (!list) return [];
   const names = list
     .replace(/\.$/, "")
     .split(",")
@@ -126,17 +127,27 @@ export function faeSequence(c: Character, group: "song" | "rune") {
     .map((name) => all.find((x) => x.name === prefix + name))
     .filter((x): x is Spell => !!x);
 }
+function learningStrainLimit(c: Character) {
+  const initial = Math.max(0, ...arts(c).map((x) => x.initialLimit));
+  return (
+    initial +
+    sum(c.magic.increases.filter((x) => x.effective).map((x) => x.amount)) +
+    c.magic.adjustment
+  );
+}
 export function formulaLearningErrors(c: Character, formula: Spell) {
   const errors: string[] = [];
   if (knownSpells(c).includes(formula.id)) errors.push("Формула уже известна.");
-  if (scores(c).mind < 10)
-    errors.push("Для обучения требуется Ум 10 или выше.");
+  const mind = permanentScores(c).mind;
+  if (mind < 10) errors.push("Для обучения требуется Ум 10 или выше.");
   const fae = ["song", "rune"].includes(formula.group);
   const hasArt = arts(c).some((x) => x.id === (fae ? "fae" : "sorcery"));
   const limit = hasArt
-    ? strainLimit(c)
-    : Math.max(strainLimit(c), initialStrainLimit(scores(c).mind));
+    ? learningStrainLimit(c)
+    : Math.max(learningStrainLimit(c), initialStrainLimit(mind));
   if (fae) {
+    if (!c.magic.tradition)
+      errors.push("Выберите народную традицию фэйри.");
     const sequence = faeSequence(c, formula.group as "song" | "rune");
     const position = sequence.findIndex((x) => x.id === formula.id);
     if (position < 0)
@@ -149,7 +160,7 @@ export function formulaLearningErrors(c: Character, formula: Spell) {
         : c.magic.access === "druid"
           ? formula.group === "song"
             ? 6
-            : 20
+            : sequence.length
           : formula.group === "song"
             ? 3
             : 4;
@@ -194,10 +205,11 @@ export function formulaLearningErrors(c: Character, formula: Spell) {
   return errors;
 }
 export function starterFormulas(c: Character) {
+  const limit = initialStrainLimit(permanentScores(c).mind);
   return catalogs.spells.filter(
     (s) =>
       s.group === "common" &&
-      s.modes.some((x) => x.cost <= 3 && x.cost <= strainLimit(c)),
+      s.modes.some((x) => x.cost <= 3 && x.cost <= limit),
   );
 }
 export function itemPool(c: Character, item: Item) {
@@ -452,10 +464,11 @@ export function rest(
     c.magic.strain = 0;
     c.magic.lastRestHour = c.magic.timeHours;
     for (const increase of c.magic.increases) increase.effective = true;
-    for (const item of c.items) {
-      item.magic.poolUsed = 0;
-      item.magic.usesLeft = item.magic.usesMax;
-    }
+    for (const item of c.items)
+      if (item.location === "self" && item.status === "owned") {
+        item.magic.poolUsed = 0;
+        item.magic.usesLeft = item.magic.usesMax;
+      }
   }
   if (hours >= 8) c.vitals.fatigue = "rested";
   else if (hours >= 1 && c.vitals.fatigue === "exhausted")
@@ -675,7 +688,7 @@ export function activateRenewable(
     c.magic.timeHours - item.magic.lastUsedHour < 24
   )
     throw new Error(
-      "Формула возобновляется через 24 местных часа. Намеренная ранняя активация уничтожает зачарование и требует спасброска от Чар стоимостью 15; последствия определите с Рефери.",
+      "Формула возобновляется через 24 местных часа. Намеренная ранняя активация уничтожает зачарование и требует спасброска от Чар стоимостью 15; при провале — гибель. Последствия определяет Рефери.",
     );
   if (c.magic.preparation?.status === "preparing")
     throw new Error("Сначала завершите текущую подготовку.");

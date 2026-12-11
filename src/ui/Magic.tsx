@@ -176,7 +176,7 @@ export function Magic({ c, change }: ScreenProps) {
                 })
               }
               options={[
-                { value: "general", label: "Общий каталог" },
+                { value: "", label: "Выберите традицию" },
                 ...catalogs.traditions.map((x) => ({
                   value: x.id,
                   label: x.name,

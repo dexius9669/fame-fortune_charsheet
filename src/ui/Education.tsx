@@ -5,6 +5,7 @@ import { newId } from "../model/character";
 import {
   fmtDays,
   intellectMultiplier,
+  permanentScores,
   traitTrainingDays,
 } from "../engine/core";
 import {
@@ -16,7 +17,6 @@ import {
   planCourse,
   resolveCourse,
 } from "../engine/education";
-import { scores } from "../engine/equipment";
 import { educationOffer, studyTopic } from "../presentation/education";
 import { gearById } from "../data";
 import { syncArts } from "../engine/magic";
@@ -150,7 +150,7 @@ export function Education({ c, change, notice }: ScreenProps) {
           <p>
             Обычный срок: {fmtDays(course.days)}. {plan.reason}.{" "}
             {course.intellectual && (
-              <>Поправка Ума ×{intellectMultiplier(scores(c).mind)}.</>
+              <>Поправка Ума ×{intellectMultiplier(permanentScores(c).mind)}.</>
             )}
           </p>
           <p className="micro">
@@ -651,10 +651,11 @@ export function Education({ c, change, notice }: ScreenProps) {
       {c.mode === "campaign" && (
         <Section title="Совершенствование Черт">
           <p>
-            Ориентир повышения Силы на 1 при текущей Силе {scores(c).strength}:{" "}
-            {traitTrainingDays(scores(c).strength) === null
+            Ориентир повышения Силы на 1 при текущей Силе{" "}
+            {permanentScores(c).strength}:{" "}
+            {traitTrainingDays(permanentScores(c).strength) === null
               ? "обычный рост завершён"
-              : fmtDays(traitTrainingDays(scores(c).strength)!)}
+              : fmtDays(traitTrainingDays(permanentScores(c).strength)!)}
             .
           </p>
           <p className="hint">

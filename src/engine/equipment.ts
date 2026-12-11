@@ -890,7 +890,7 @@ export function movement(c: Character) {
     factor,
     round: 12 * factor,
     run: factor <= 0.25 ? null : 24 * factor,
-    day: 3 * factor,
+    day: 2 * factor,
     tooHeavyArmor,
   };
 }
@@ -1097,7 +1097,7 @@ export function equipmentWarnings(c: Character) {
     const d = itemDefinition(item);
     if ((d.grade ?? 0) > category)
       warnings.push(
-        `${item.name}: категория выше допустимой. ${d.category === "weapon" ? "Штраф −1 к БА за каждую лишнюю категорию; особые преимущества недоступны." : d.category === "armor" ? "Защита сохраняется; обременение и −2 к действиям с движением." : "Обычный БЗ щита недоступен; возможно переносимое укрытие."}`,
+        `${item.name}: категория выше допустимой. ${d.category === "weapon" ? "Штраф −1 к БА за каждую лишнюю категорию; особые преимущества недоступны." : d.category === "armor" ? "Защита сохраняется; скорость не выше половины. −2 к действиям, требующим движения, определяет Рефери." : "Обычный БЗ щита недоступен; возможно переносимое укрытие."}`,
       );
   }
   for (const item of owned(c))
@@ -1422,7 +1422,7 @@ export function logisticsWarnings(c: Character) {
 export function partyMovement(c: Character) {
   const loads = carrierLoads(c).filter((x) => x.present);
   const riding = loads.find((x) => x.rider);
-  const speeds = [riding ? riding.actualSpeed : 2 * movement(c).factor];
+  const speeds = [riding ? riding.actualSpeed : movement(c).day];
   const restrictions: string[] = [];
   for (const carrier of loads) {
     let speed = carrier.actualSpeed;
