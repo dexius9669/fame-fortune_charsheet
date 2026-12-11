@@ -283,6 +283,11 @@ test("POL: одинаковая вместимость в имуществе и 
     .click();
   expect(containerCount(await saved(page), quiver.id)).toBe(20);
   await page
+    .locator(".weapon-row")
+    .filter({ hasText: "Лук, короткий" })
+    .getByRole("button")
+    .click();
+  await page
     .locator(".weapon-actions")
     .getByRole("button", { name: /Записать полученное/ })
     .click();
@@ -363,16 +368,19 @@ test("POL: персональный справочник, специализац
     const row = selection
       .locator(".selected-course")
       .filter({ has: page.getByText(title, { exact: true }) });
-    await row.locator(".course-more > summary").click();
-    await expect(row.locator(".markdown")).toBeVisible();
+    await expect(row.locator(".course-facts")).toBeVisible();
+    await expect(row.getByRole("button", { name: /Правила/ })).toBeVisible();
   }
   await expect(selection.locator(`[data-study="${partial.id}"]`)).toContainText(
-    "Возможности полной программы ниже доступны после её завершения",
+    "Обучение не завершено",
+  );
+  await expect(selection.locator(`[data-study="${partial.id}"]`)).toContainText(
+    "Осталось",
   );
   await expect(selection.locator(`[data-study="${partial.id}"]`)).toContainText(
     "Подготовка 0",
   );
-  await expect(selection).toContainText("Дополнительного БЗ");
+  await expect(selection).toContainText("Прикрытие щитом и работа в строю");
   await selection.locator(`[data-study="${partial.id}"]`).screenshot({
     path: test.info().outputPath("education-details.png"),
   });

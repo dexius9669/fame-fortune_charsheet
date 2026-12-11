@@ -1,0 +1,306 @@
+import { test, expect, type Page } from "@playwright/test";
+import { makeItem } from "../src/engine/equipment";
+import { setCreationStage } from "../src/engine/character";
+import { exportCharacter } from "../src/storage";
+import type { Character } from "../src/model/character";
+import { creationStages } from "../src/model/character";
+import { person } from "../tests/helpers";
+import { caster, cast } from "../tests/viii-1-helpers";
+import { uxCharacter } from "../tests/ux-fixtures";
+
+async function load(page: Page, c: Character) {
+  await page.goto("./");
+  await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
+    name: "ux.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(exportCharacter(c)),
+  });
+}
+
+function creationAtEducation() {
+  const c = person();
+  c.mode = "creation";
+  setCreationStage(c, "education");
+  c.money.gold = 50;
+  return c;
+}
+
+test("UX-01 вооружение: одинаковые кинжалы в одной строке, в руке отмечено один раз", async ({
+  page,
+}) => {
+  await load(page, uxCharacter());
+  const table = page.getByRole("table", { name: "Вооружение" });
+  await expect(table).toBeVisible();
+  const rows = table.locator("tbody > tr.weapon-row");
+  await expect(rows).toHaveCount(4);
+  await expect(table).toContainText("Кинжал ×2");
+  await expect(table).toContainText("Меч, полуторный / Бастард");
+  const held = table.locator("tr[data-held]");
+  await expect(held).toHaveCount(1);
+  await expect(held).toContainText("В руке");
+  await expect(held).toContainText("одноручный хват");
+  await expect(
+    page.getByRole("button", { name: "Расчёт", exact: true }),
+  ).toHaveCount(0);
+
+  await rows.filter({ hasText: "Кинжал" }).getByRole("button").click();
+  const details = page.locator("#selected-weapon");
+  await expect(details).toBeVisible();
+  await expect(details).toContainText("2 ранения по цели, лежащей на земле");
+  await expect(
+    details.getByLabel("Способ применения: Кинжал", { exact: true }),
+  ).toBeVisible();
+});
+
+test("UX-01 группировка не смешивает зачарованный кинжал с обычными", async ({
+  page,
+}) => {
+  const c = uxCharacter();
+  const magicDagger = makeItem("dagger");
+  magicDagger.magic.enchanted = true;
+  magicDagger.magic.defense = 1;
+  c.items.push(magicDagger);
+  await load(page, c);
+  const table = page.getByRole("table", { name: "Вооружение" });
+  await expect(table.locator("tbody > tr.weapon-row")).toHaveCount(5);
+  await expect(table).toContainText("Кинжал ×2");
+  await expect(
+    table.locator(`tr[data-weapon="${magicDagger.id}"]`),
+  ).toBeVisible();
+});
+
+test("UX-02 защита: только БЗ, источники и фактические поправки; полей противника нет", async ({
+  page,
+}) => {
+  const c = uxCharacter();
+  await load(page, c);
+  const defense = page
+    .locator("section.section")
+    .filter({
+      has: page.getByRole("heading", { name: "Защита", exact: true }),
+    });
+  await expect(defense).toContainText("Базовый БЗ +3");
+  await expect(defense).toContainText("2к6 на 9+");
+  await expect(defense).toContainText("Средний доспех +2");
+  await expect(defense).toContainText("Щит +1");
+  await expect(
+    page.getByText("Вид входящей атаки", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByLabel("Контекст входящей атаки", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText(/оружие противника|свой топор|магия 0/),
+  ).toHaveCount(0);
+  await expect(page.getByText(/Класс[а-я]* брони/)).toHaveCount(0);
+
+  const table = page.getByRole("table", { name: "Вооружение" });
+  const axe = c.items.find((x) => x.catalogId === "greataxe")!;
+  await table
+    .locator(`tr[data-weapon="${axe.id}"]`)
+    .getByRole("button")
+    .click();
+  await page.getByRole("button", { name: "Взять в руку", exact: true }).click();
+  await expect(defense).toContainText("Двуручный топор в руках");
+  await expect(defense).toContainText("Выбранное оружие требует двух рук");
+  await expect(defense).not.toContainText("Щит +1");
+});
+
+test("UX-03 проверки: компактная памятка с Моралью, Паникой, Рассудком и Безумием", async ({
+  page,
+}) => {
+  await load(page, uxCharacter());
+  const checks = page.locator(".checks");
+  await checks.locator(":scope > summary").click();
+  await expect(checks).toContainText("Уклонение");
+  await expect(checks).toContainText("Яды и болезни");
+  await expect(checks).toContainText("Против Чар");
+  await expect(checks).toContainText("Мораль");
+  await expect(checks).toContainText("Паника");
+  await expect(checks).toContainText("Рассудок");
+  await expect(checks).toContainText("Бегство");
+  await expect(checks).toContainText("Ярость берсерка");
+  await expect(checks).toContainText("Формы Безумия");
+  await expect(checks).not.toContainText("Правила спасброска");
+  await expect(checks).not.toContainText("Правила Морали");
+  await expect(checks).not.toContainText("Правила Рассудка");
+  await expect(checks).not.toContainText("воспринимаемая опасность");
+});
+
+test("UX-04 приобретённое образование: только факты курса, без общей статьи", async ({
+  page,
+}) => {
+  await load(page, uxCharacter());
+  await page.getByRole("button", { name: "Образование", exact: true }).click();
+  const learned = page.locator(".learned-education");
+  await expect(learned).toContainText("Купец");
+  await expect(learned).toContainText("Владение: Кинжал");
+  await expect(learned).toContainText("6 месяцев");
+  await expect(learned).toContainText("Владение +1");
+  await expect(learned).not.toContainText("Булава");
+  await expect(learned).not.toContainText("Средний срок: по виду оружия");
+});
+
+test("UX-04 каталог образования: карточка курса без полной таблицы подготовки", async ({
+  page,
+}) => {
+  await load(page, creationAtEducation());
+  const row = page.locator('[data-course="weapon:dagger"]');
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("6 месяцев");
+  await expect(row).toContainText("Владение +1");
+  await expect(row).not.toContainText("Булава");
+  await expect(row).not.toContainText("Средний срок: по виду оружия");
+});
+
+test("UX-06 магия: текущая подготовка и воздействия раньше каталога формул", async ({
+  page,
+}) => {
+  const c = caster(40);
+  cast(c, "Зрение Мага");
+  await load(page, c);
+  await page.getByRole("button", { name: "Магия", exact: true }).click();
+  const main = page.locator("main");
+  await expect(main).toContainText("Подготовка магии");
+  await expect(main).toContainText("Действующие Чары");
+  const text = await main.innerText();
+  expect(text.indexOf("Действующие Чары")).toBeLessThan(
+    text.indexOf("Каталог Чар"),
+  );
+  const catalog = page
+    .locator("details")
+    .filter({ has: page.getByText("Каталог Чар, Песен и Рун · обучение") });
+  await expect(catalog).not.toHaveAttribute("open", "");
+  await expect(
+    page.getByLabel("Группа магических формул", { exact: true }),
+  ).not.toBeVisible();
+  const marks = page
+    .locator("details")
+    .filter({ has: page.getByText("Начертания и постоянные зачарования") });
+  await expect(marks).not.toHaveAttribute("open", "");
+});
+
+test("UX-06 магический предмет не показывает нулевые и неприменимые поля", async ({
+  page,
+}) => {
+  const c = uxCharacter();
+  const dagger = makeItem("dagger");
+  dagger.magic.enchanted = true;
+  dagger.magic.B = 0;
+  dagger.magic.M = 0;
+  c.items.push(dagger);
+  await load(page, c);
+  const card = page.locator(`[data-magic-item="${dagger.id}"]`);
+  await expect(card).toBeVisible();
+  await expect(card).not.toContainText("Б / М");
+  await expect(card).not.toContainText("0 / 0");
+  await expect(card).not.toContainText("Отдельный запас Напряжения");
+  await expect(card).not.toContainText("effectId");
+});
+
+test("UX-07 имущество: количество и состояние не дублируются", async ({
+  page,
+}) => {
+  await load(page, uxCharacter());
+  await page.getByRole("button", { name: "Имущество", exact: true }).click();
+  const arrows = page.locator('[data-catalog="arrows"]').first();
+  await expect(arrows.locator(".item-qty")).toContainText("20 шт.");
+  await expect(arrows.locator(".inventory-item-main small")).toHaveCount(0);
+  const spear = page
+    .locator("[data-item]")
+    .filter({ hasText: "Копьё" })
+    .first();
+  await expect(spear).not.toContainText("Запасное оружие");
+  const sword = page
+    .locator("[data-item]")
+    .filter({ hasText: "Меч, полуторный / Бастард" })
+    .first();
+  await expect(sword).toContainText("В руке");
+});
+
+test("UX-07 магазин: свойства товара показаны один раз", async ({ page }) => {
+  await load(page, uxCharacter());
+  await page.getByRole("button", { name: "Имущество", exact: true }).click();
+  await page
+    .getByText("Магазин · приобрести снаряжение", { exact: true })
+    .click();
+  await page.getByLabel("Поиск товара").fill("Лёгкий доспех");
+  await page
+    .getByRole("button", { name: "Подробнее: Лёгкий доспех", exact: true })
+    .click();
+  const details = page.locator("#good-armor-light");
+  await expect(details).toContainText("+1 к БЗ");
+  await expect(details.locator(".rule")).toHaveCount(0);
+});
+
+test("UX-08 этапы создания не создают горизонтальную прокрутку на 320 px", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  for (const stage of creationStages) {
+    const c = person();
+    c.money.gold = 50;
+    setCreationStage(c, stage);
+    await load(page, c);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(321);
+  }
+});
+
+test("UX-05 карточка образования ведёт к нужной статье справочника", async ({
+  page,
+}) => {
+  await load(page, uxCharacter());
+  await page.getByRole("button", { name: "Образование", exact: true }).click();
+  if (!(await page.locator(".selected-course").first().isVisible()))
+    await page.locator(".mobile-selection-disclosure > summary").click();
+  await page
+    .locator(".learned-education")
+    .getByRole("button", { name: "Правила обучения", exact: true })
+    .first()
+    .click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(
+    dialog.getByLabel("Поиск раздела правил", { exact: true }),
+  ).toHaveValue("Формальное и неформальное обучение");
+  await expect(
+    dialog.getByText("Формальное и неформальное обучение"),
+  ).toBeVisible();
+  await page.getByLabel("Закрыть диалог").click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("UX-08 лист не создаёт горизонтальную прокрутку на 320 px", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await load(page, uxCharacter());
+  const offenders = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>("main *")]
+      .filter(
+        (el) =>
+          el.getClientRects().length > 0 &&
+          el.getBoundingClientRect().right > innerWidth + 1,
+      )
+      .map(
+        (el) =>
+          `${el.tagName.toLowerCase()}.${el.className} "${el.textContent?.trim().slice(0, 40)}" right=${Math.round(el.getBoundingClientRect().right)}`,
+      )
+      .slice(0, 12),
+  );
+  expect(offenders).toEqual([]);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(321);
+});
+
+test("UX-05 технические номера строк исходника не выводятся в интерфейсе", async ({
+  page,
+}) => {
+  await load(page, uxCharacter());
+  await expect(
+    page.locator(".micro", { hasText: /Правила 3\.3_16, строка/ }),
+  ).toHaveCount(0);
+});

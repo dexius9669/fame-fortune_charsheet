@@ -103,11 +103,9 @@ test("VIII-R01/R02 Подчинение: 1 за 24 часа, срок, отка�
     .getByRole("button", { name: "Отказаться от поддержания", exact: true })
     .click();
   await expect(e).toContainText("Цель действует свободно");
+  await e.getByLabel("Расстояние до цели", { exact: true }).fill("48");
   await e
-    .getByLabel("Расстояние до цели: Стражник", { exact: true })
-    .fill("48");
-  await e
-    .getByLabel("Наличие цели и расстояние подтверждены Рефери: Стражник", {
+    .getByLabel("Цель и расстояние подтверждены Рефери", {
       exact: true,
     })
     .check();
@@ -156,7 +154,7 @@ test("VIII-R03 Луна: пробуждение в браузере и поин�
   await load(page, c);
   const card = page.locator(`[data-magic-item="${item.id}"]`);
   await card.getByText("Пробудить талисман", { exact: true }).click();
-  await card.getByLabel("Цель: Луна", { exact: true }).fill("Водные существа");
+  await card.getByLabel("Цель", { exact: true }).fill("Водные существа");
   await card
     .getByRole("button", { name: "Пробудить · 3 раунда", exact: true })
     .click();
@@ -244,7 +242,7 @@ test("VIII-R05 первое применение вне схватки и два
   for (let turn = 0; turn < 3; turn++) {
     if (turn) {
       await page
-        .getByRole("button", { name: "Подробнее о бое", exact: true })
+        .getByRole("button", { name: "Боевые условия", exact: true })
         .click();
       await page
         .getByRole("button", { name: "Начать схватку", exact: true })
@@ -399,32 +397,29 @@ test("оружие: метание дротика выбирается в сво
     javelin = makeItem("javelins");
   c.items.push(mace, javelin);
   await load(page, c);
-  const jrow = page
-      .locator(".weapon-row")
-      .filter({ has: page.getByText(javelin.name, { exact: true }) }),
-    mrow = page
-      .locator(".weapon-row")
-      .filter({ has: page.getByText(mace.name, { exact: true }) });
+  const jrow = page.locator(`.weapon-row[data-weapon="${javelin.id}"]`),
+    mrow = page.locator(`.weapon-row[data-weapon="${mace.id}"]`);
   await expect(jrow.locator(".weapon-ba")).toHaveText("+1");
   await expect(mrow.locator(".weapon-ba")).toHaveText("+1");
+  await jrow.getByRole("button").click();
   await expect(
-    jrow.getByLabel(`Способ применения: ${javelin.name}`, { exact: true }),
+    page.getByLabel(`Способ применения: ${javelin.name}`, { exact: true }),
   ).toHaveValue("throw");
-  await jrow
+  await page
     .getByLabel(`Способ применения: ${javelin.name}`, { exact: true })
     .selectOption("melee");
   await expect(jrow.locator(".weapon-ba")).toHaveText("-1");
   await expect(mrow.locator(".weapon-ba")).toHaveText("+1");
-  await jrow
+  await page
     .getByLabel(`Способ применения: ${javelin.name}`, { exact: true })
     .selectOption("throw");
-  await jrow
+  await page
     .getByLabel(`Дистанция: ${javelin.name}`, { exact: true })
     .selectOption("medium");
   await expect(jrow.locator(".weapon-ba")).toHaveText("0");
   await expect(mrow.locator(".weapon-ba")).toHaveText("+1");
   await page
-    .getByRole("button", { name: "Подробнее о бое", exact: true })
+    .getByRole("button", { name: "Боевые условия", exact: true })
     .click();
   const dialog = page.getByRole("dialog");
   await expect(
@@ -490,7 +485,7 @@ test("VIII-R05 старое отсутствие контекста требуе
     .selectOption("outside");
   expect((await saved(page)).combat.inEncounter).toBe(false);
 });
-test("главный лист: щит виден в вооружении, БЗ +3 объяснён названиями доспеха и щита", async ({
+test("главный лист: щит и доспех названы в источниках БЗ", async ({
   page,
 }, testInfo) => {
   const { equip } = await import("../src/engine/equipment");
@@ -507,14 +502,13 @@ test("главный лист: щит виден в вооружении, БЗ +
   await load(page, c);
   const row = page.locator(`[data-shield="${shield.id}"]`);
   await expect(row).toContainText(shield.name);
-  await expect(row).toContainText("В руке");
   await expect(page.locator(".defense-sources")).toContainText(
     armor.name + " +2",
   );
   await expect(page.locator(".defense-sources")).toContainText(
     shield.name + " +1",
   );
-  await expect(page.locator(".defense-sources")).toContainText("Итого БЗ +3");
+  await expect(page.locator(".defense-value")).toContainText("Базовый БЗ +3");
   await expect(page.getByText(/свой топор 0/)).toHaveCount(0);
   for (const theme of ["dark", "light"]) {
     await page.evaluate(
@@ -527,8 +521,11 @@ test("главный лист: щит виден в вооружении, БЗ +
     });
   }
   await page
-    .getByRole("button", { name: `Взять в руку: ${axe.name}`, exact: true })
+    .locator(".weapon-row")
+    .filter({ hasText: axe.name })
+    .getByRole("button")
     .click();
+  await page.getByRole("button", { name: "Взять в руку", exact: true }).click();
   await expect(row).toContainText("Выбранное оружие требует двух рук");
   await expect(page.locator(".defense-sources")).toContainText(
     "Двуручный топор в руках -1",

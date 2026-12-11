@@ -32,8 +32,10 @@ test("Проверки: панель и штрафы за дистанцию", a
   await expect(page.locator(".checks")).toContainText("Мораль");
   await expect(page.locator(".checks")).toContainText("Рассудок");
 
-  const ba = page.locator(".weapon-row .weapon-ba").first();
+  const row = page.locator(".weapon-row").filter({ hasText: "Лук, короткий" });
+  const ba = row.locator(".weapon-ba");
   await expect(ba).toHaveText("+1");
+  await row.getByRole("button").click();
   await page
     .getByLabel("Дистанция: Лук, короткий", { exact: true })
     .selectOption("far");
