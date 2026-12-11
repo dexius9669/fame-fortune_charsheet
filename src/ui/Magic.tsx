@@ -44,7 +44,6 @@ export function Magic({ c, change }: ScreenProps) {
     [baseCost, setBaseCost] = useState(1),
     [support, setSupport] = useState(""),
     [target, setTarget] = useState(""),
-    [counter, setCounter] = useState(false),
     [increaseReason, setIncreaseReason] = useState("");
   const [effectName, setEffectName] = useState(""),
     [effectCost, setEffectCost] = useState(1),
@@ -421,11 +420,6 @@ export function Magic({ c, change }: ScreenProps) {
               ]}
             />
           </div>
-          <Check
-            label="Контрзаклинание: одно действие подготовки"
-            value={counter}
-            onChange={setCounter}
-          />
           {formula && (
             <p>
               Фактическое Напряжение:{" "}
@@ -441,7 +435,7 @@ export function Magic({ c, change }: ScreenProps) {
             disabled={!formula || c.mode === "creation"}
             onClick={() =>
               change((d) =>
-                startCast(d, formula.id, cost, support, target, counter),
+                startCast(d, formula.id, cost, support, target),
               )
             }
           >

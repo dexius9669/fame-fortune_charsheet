@@ -228,7 +228,12 @@ describe("Полнота и нормативные значения катало
     expect(armor.body).not.toContain("|Латы|");
   });
   it("сохраняет все разделы исходника и руническую письменность", () => {
-    expect(catalogs.sections).toHaveLength(485);
+    expect(catalogs.sections).toHaveLength(484);
+    expect(
+      catalogs.sections.some(
+        (x) => x.id === "контрзаклинание",
+      ),
+    ).toBe(false);
     expect(
       catalogs.sections.some(
         (x) =>

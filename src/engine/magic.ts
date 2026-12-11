@@ -265,7 +265,6 @@ export function startCast(
   baseCost: number,
   supportId = "",
   target = "",
-  counterspell = false,
 ) {
   const formula = spellById[formulaId];
   if (!formula || !knownSpells(c).includes(formulaId))
@@ -322,9 +321,8 @@ export function startCast(
       support.magic.activeMode = "";
   }
   c.magic.strain += ownCost;
-  let rounds = counterspell ? 1 : mode.rounds;
+  let rounds = mode.rounds;
   if (
-    !counterspell &&
     rounds === 1 &&
     c.vitals.conditions.some((x) => x.active && x.kind === "shock")
   )
