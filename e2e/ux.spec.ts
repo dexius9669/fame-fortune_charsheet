@@ -195,7 +195,7 @@ test("B: возраст, раннее наследство, связанные �
     .click();
   await page.getByLabel("Поиск обучения").fill("Копьё");
   await expect(page.locator('[data-course="weapon:spear"]')).toContainText(
-    "4 мес.",
+    "4 месяца",
   );
   await page
     .getByRole("button", {

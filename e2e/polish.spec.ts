@@ -1,5 +1,4 @@
 import { test, expect, type Page } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
 import { person, trained } from "../tests/helpers";
 import { gearById } from "../src/data";
 import { type Character } from "../src/model/character";
@@ -374,9 +373,8 @@ test("POL: персональный справочник, специализац
     "Подготовка 0",
   );
   await expect(selection).toContainText("Дополнительного БЗ");
-  await mkdir("docs/polish-screenshots", { recursive: true });
   await selection.locator(`[data-study="${partial.id}"]`).screenshot({
-    path: `docs/polish-screenshots/education-details-${test.info().project.name}.png`,
+    path: test.info().outputPath("education-details.png"),
   });
   await page
     .locator("details.section")

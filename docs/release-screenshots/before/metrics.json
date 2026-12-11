@@ -1,0 +1,2090 @@
+[
+  {
+    "theme": "dark",
+    "screen": "education",
+    "scroll": 320,
+    "width": 320,
+    "font": 18,
+    "dialog": [],
+    "text": [
+      {
+        "label": "10 г.",
+        "box": {
+          "x": 24,
+          "y": 402.703125,
+          "width": 130,
+          "height": 25.5,
+          "top": 402.703125,
+          "right": 154,
+          "bottom": 428.203125,
+          "left": 24
+        },
+        "rects": [
+          {
+            "x": 24,
+            "y": 402.703125,
+            "width": 35,
+            "height": 25,
+            "top": 402.703125,
+            "right": 59,
+            "bottom": 427.703125,
+            "left": 24
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 166,
+          "y": 402.703125,
+          "width": 130,
+          "height": 25.5,
+          "top": 402.703125,
+          "right": 296,
+          "bottom": 428.203125,
+          "left": 166
+        },
+        "rects": [
+          {
+            "x": 166,
+            "y": 402.703125,
+            "width": 26,
+            "height": 25,
+            "top": 402.703125,
+            "right": 192,
+            "bottom": 427.703125,
+            "left": 166
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 24,
+          "y": 456.203125,
+          "width": 272,
+          "height": 25.5,
+          "top": 456.203125,
+          "right": 296,
+          "bottom": 481.703125,
+          "left": 24
+        },
+        "rects": [
+          {
+            "x": 24,
+            "y": 456.203125,
+            "width": 26,
+            "height": 25,
+            "top": 456.203125,
+            "right": 50,
+            "bottom": 481.203125,
+            "left": 24
+          }
+        ]
+      },
+      {
+        "label": "Гражданская специализация · 5 г.",
+        "box": {
+          "x": 24,
+          "y": 551.703125,
+          "width": 224,
+          "height": 44.78125,
+          "top": 551.703125,
+          "right": 248,
+          "bottom": 596.484375,
+          "left": 24
+        },
+        "rects": [
+          {
+            "x": 24,
+            "y": 550.703125,
+            "width": 217,
+            "height": 24,
+            "top": 550.703125,
+            "right": 241,
+            "bottom": 574.703125,
+            "left": 24
+          },
+          {
+            "x": 24,
+            "y": 573.09375,
+            "width": 23,
+            "height": 24,
+            "top": 573.09375,
+            "right": 47,
+            "bottom": 597.09375,
+            "left": 24
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "theme": "dark",
+    "screen": "specialization",
+    "scroll": 320,
+    "width": 320,
+    "font": 18,
+    "dialog": [],
+    "text": [
+      {
+        "label": "10 г.",
+        "box": {
+          "x": 24,
+          "y": 402.703125,
+          "width": 130,
+          "height": 25.5,
+          "top": 402.703125,
+          "right": 154,
+          "bottom": 428.203125,
+          "left": 24
+        },
+        "rects": [
+          {
+            "x": 24,
+            "y": 402.703125,
+            "width": 35,
+            "height": 25,
+            "top": 402.703125,
+            "right": 59,
+            "bottom": 427.703125,
+            "left": 24
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 166,
+          "y": 402.703125,
+          "width": 130,
+          "height": 25.5,
+          "top": 402.703125,
+          "right": 296,
+          "bottom": 428.203125,
+          "left": 166
+        },
+        "rects": [
+          {
+            "x": 166,
+            "y": 402.703125,
+            "width": 26,
+            "height": 25,
+            "top": 402.703125,
+            "right": 192,
+            "bottom": 427.703125,
+            "left": 166
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 24,
+          "y": 456.203125,
+          "width": 272,
+          "height": 25.5,
+          "top": 456.203125,
+          "right": 296,
+          "bottom": 481.703125,
+          "left": 24
+        },
+        "rects": [
+          {
+            "x": 24,
+            "y": 456.203125,
+            "width": 26,
+            "height": 25,
+            "top": 456.203125,
+            "right": 50,
+            "bottom": 481.203125,
+            "left": 24
+          }
+        ]
+      },
+      {
+        "label": "Гражданская специализация · 5 г.",
+        "box": {
+          "x": 24,
+          "y": 551.703125,
+          "width": 224,
+          "height": 44.78125,
+          "top": 551.703125,
+          "right": 248,
+          "bottom": 596.484375,
+          "left": 24
+        },
+        "rects": [
+          {
+            "x": 24,
+            "y": 550.703125,
+            "width": 217,
+            "height": 24,
+            "top": 550.703125,
+            "right": 241,
+            "bottom": 574.703125,
+            "left": 24
+          },
+          {
+            "x": 24,
+            "y": 573.09375,
+            "width": 23,
+            "height": 24,
+            "top": 573.09375,
+            "right": 47,
+            "bottom": 597.09375,
+            "left": 24
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "theme": "dark",
+    "screen": "shop-filters",
+    "scroll": 320,
+    "width": 320,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "dark",
+    "screen": "services",
+    "scroll": 320,
+    "width": 320,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "dark",
+    "screen": "return",
+    "scroll": 320,
+    "width": 320,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "dark",
+    "screen": "ammunition",
+    "scroll": 320,
+    "width": 320,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "dark",
+    "screen": "education",
+    "scroll": 390,
+    "width": 390,
+    "font": 18,
+    "dialog": [],
+    "text": [
+      {
+        "label": "10 г.",
+        "box": {
+          "x": 24,
+          "y": 472.109375,
+          "width": 106,
+          "height": 25.5,
+          "top": 472.109375,
+          "right": 130,
+          "bottom": 497.609375,
+          "left": 24
+        },
+        "rects": [
+          {
+            "x": 24,
+            "y": 472.109375,
+            "width": 35,
+            "height": 25,
+            "top": 472.109375,
+            "right": 59,
+            "bottom": 497.109375,
+            "left": 24
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 142,
+          "y": 472.109375,
+          "width": 106,
+          "height": 25.5,
+          "top": 472.109375,
+          "right": 248,
+          "bottom": 497.609375,
+          "left": 142
+        },
+        "rects": [
+          {
+            "x": 142,
+            "y": 472.109375,
+            "width": 26,
+            "height": 25,
+            "top": 472.109375,
+            "right": 168,
+            "bottom": 497.109375,
+            "left": 142
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 260,
+          "y": 472.109375,
+          "width": 106,
+          "height": 25.5,
+          "top": 472.109375,
+          "right": 366,
+          "bottom": 497.609375,
+          "left": 260
+        },
+        "rects": [
+          {
+            "x": 260,
+            "y": 472.109375,
+            "width": 26,
+            "height": 25,
+            "top": 472.109375,
+            "right": 286,
+            "bottom": 497.109375,
+            "left": 260
+          }
+        ]
+      },
+      {
+        "label": "Гражданская специализация · 5 г.",
+        "box": {
+          "x": 24,
+          "y": 567.609375,
+          "width": 294,
+          "height": 22.390625,
+          "top": 567.609375,
+          "right": 318,
+          "bottom": 590,
+          "left": 24
+        },
+        "rects": [
+          {
+            "x": 24,
+            "y": 566.609375,
+            "width": 244,
+            "height": 24,
+            "top": 566.609375,
+            "right": 268,
+            "bottom": 590.609375,
+            "left": 24
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "theme": "dark",
+    "screen": "specialization",
+    "scroll": 390,
+    "width": 390,
+    "font": 18,
+    "dialog": [],
+    "text": [
+      {
+        "label": "10 г.",
+        "box": {
+          "x": 24,
+          "y": 472.109375,
+          "width": 106,
+          "height": 25.5,
+          "top": 472.109375,
+          "right": 130,
+          "bottom": 497.609375,
+          "left": 24
+        },
+        "rects": [
+          {
+            "x": 24,
+            "y": 472.109375,
+            "width": 35,
+            "height": 25,
+            "top": 472.109375,
+            "right": 59,
+            "bottom": 497.109375,
+            "left": 24
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 142,
+          "y": 472.109375,
+          "width": 106,
+          "height": 25.5,
+          "top": 472.109375,
+          "right": 248,
+          "bottom": 497.609375,
+          "left": 142
+        },
+        "rects": [
+          {
+            "x": 142,
+            "y": 472.109375,
+            "width": 26,
+            "height": 25,
+            "top": 472.109375,
+            "right": 168,
+            "bottom": 497.109375,
+            "left": 142
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 260,
+          "y": 472.109375,
+          "width": 106,
+          "height": 25.5,
+          "top": 472.109375,
+          "right": 366,
+          "bottom": 497.609375,
+          "left": 260
+        },
+        "rects": [
+          {
+            "x": 260,
+            "y": 472.109375,
+            "width": 26,
+            "height": 25,
+            "top": 472.109375,
+            "right": 286,
+            "bottom": 497.109375,
+            "left": 260
+          }
+        ]
+      },
+      {
+        "label": "Гражданская специализация · 5 г.",
+        "box": {
+          "x": 24,
+          "y": 567.609375,
+          "width": 294,
+          "height": 22.390625,
+          "top": 567.609375,
+          "right": 318,
+          "bottom": 590,
+          "left": 24
+        },
+        "rects": [
+          {
+            "x": 24,
+            "y": 566.609375,
+            "width": 244,
+            "height": 24,
+            "top": 566.609375,
+            "right": 268,
+            "bottom": 590.609375,
+            "left": 24
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "theme": "dark",
+    "screen": "shop-filters",
+    "scroll": 390,
+    "width": 390,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "dark",
+    "screen": "services",
+    "scroll": 390,
+    "width": 390,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "dark",
+    "screen": "return",
+    "scroll": 390,
+    "width": 390,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "dark",
+    "screen": "ammunition",
+    "scroll": 390,
+    "width": 390,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "dark",
+    "screen": "education",
+    "scroll": 768,
+    "width": 768,
+    "font": 18,
+    "dialog": [],
+    "text": [
+      {
+        "label": "10 г.",
+        "box": {
+          "x": 28,
+          "y": 435.4375,
+          "width": 229.328125,
+          "height": 25.5,
+          "top": 435.4375,
+          "right": 257.328125,
+          "bottom": 460.9375,
+          "left": 28
+        },
+        "rects": [
+          {
+            "x": 28,
+            "y": 435.4375,
+            "width": 35,
+            "height": 25,
+            "top": 435.4375,
+            "right": 63,
+            "bottom": 460.4375,
+            "left": 28
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 269.328125,
+          "y": 435.4375,
+          "width": 229.328125,
+          "height": 25.5,
+          "top": 435.4375,
+          "right": 498.65625,
+          "bottom": 460.9375,
+          "left": 269.328125
+        },
+        "rects": [
+          {
+            "x": 269.328125,
+            "y": 435.4375,
+            "width": 26,
+            "height": 25,
+            "top": 435.4375,
+            "right": 295.328125,
+            "bottom": 460.4375,
+            "left": 269.328125
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 510.65625,
+          "y": 435.4375,
+          "width": 229.328125,
+          "height": 25.5,
+          "top": 435.4375,
+          "right": 739.984375,
+          "bottom": 460.9375,
+          "left": 510.65625
+        },
+        "rects": [
+          {
+            "x": 510.65625,
+            "y": 435.4375,
+            "width": 26,
+            "height": 25,
+            "top": 435.4375,
+            "right": 536.65625,
+            "bottom": 460.4375,
+            "left": 510.65625
+          }
+        ]
+      },
+      {
+        "label": "Гражданская специализация · 5 г.",
+        "box": {
+          "x": 28,
+          "y": 530.9375,
+          "width": 664,
+          "height": 22.390625,
+          "top": 530.9375,
+          "right": 692,
+          "bottom": 553.328125,
+          "left": 28
+        },
+        "rects": [
+          {
+            "x": 28,
+            "y": 529.9375,
+            "width": 244,
+            "height": 24,
+            "top": 529.9375,
+            "right": 272,
+            "bottom": 553.9375,
+            "left": 28
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "theme": "dark",
+    "screen": "specialization",
+    "scroll": 768,
+    "width": 768,
+    "font": 18,
+    "dialog": [],
+    "text": [
+      {
+        "label": "10 г.",
+        "box": {
+          "x": 28,
+          "y": 435.4375,
+          "width": 229.328125,
+          "height": 25.5,
+          "top": 435.4375,
+          "right": 257.328125,
+          "bottom": 460.9375,
+          "left": 28
+        },
+        "rects": [
+          {
+            "x": 28,
+            "y": 435.4375,
+            "width": 35,
+            "height": 25,
+            "top": 435.4375,
+            "right": 63,
+            "bottom": 460.4375,
+            "left": 28
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 269.328125,
+          "y": 435.4375,
+          "width": 229.328125,
+          "height": 25.5,
+          "top": 435.4375,
+          "right": 498.65625,
+          "bottom": 460.9375,
+          "left": 269.328125
+        },
+        "rects": [
+          {
+            "x": 269.328125,
+            "y": 435.4375,
+            "width": 26,
+            "height": 25,
+            "top": 435.4375,
+            "right": 295.328125,
+            "bottom": 460.4375,
+            "left": 269.328125
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 510.65625,
+          "y": 435.4375,
+          "width": 229.328125,
+          "height": 25.5,
+          "top": 435.4375,
+          "right": 739.984375,
+          "bottom": 460.9375,
+          "left": 510.65625
+        },
+        "rects": [
+          {
+            "x": 510.65625,
+            "y": 435.4375,
+            "width": 26,
+            "height": 25,
+            "top": 435.4375,
+            "right": 536.65625,
+            "bottom": 460.4375,
+            "left": 510.65625
+          }
+        ]
+      },
+      {
+        "label": "Гражданская специализация · 5 г.",
+        "box": {
+          "x": 28,
+          "y": 530.9375,
+          "width": 664,
+          "height": 22.390625,
+          "top": 530.9375,
+          "right": 692,
+          "bottom": 553.328125,
+          "left": 28
+        },
+        "rects": [
+          {
+            "x": 28,
+            "y": 529.9375,
+            "width": 244,
+            "height": 24,
+            "top": 529.9375,
+            "right": 272,
+            "bottom": 553.9375,
+            "left": 28
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "theme": "dark",
+    "screen": "shop-filters",
+    "scroll": 768,
+    "width": 768,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "dark",
+    "screen": "services",
+    "scroll": 768,
+    "width": 768,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "dark",
+    "screen": "return",
+    "scroll": 768,
+    "width": 768,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "dark",
+    "screen": "ammunition",
+    "scroll": 768,
+    "width": 768,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "dark",
+    "screen": "education",
+    "scroll": 1440,
+    "width": 1440,
+    "font": 18,
+    "dialog": [],
+    "text": [
+      {
+        "label": "10 г.",
+        "box": {
+          "x": 946,
+          "y": 335.0625,
+          "width": 94,
+          "height": 25.5,
+          "top": 335.0625,
+          "right": 1040,
+          "bottom": 360.5625,
+          "left": 946
+        },
+        "rects": [
+          {
+            "x": 946,
+            "y": 335.0625,
+            "width": 35,
+            "height": 25,
+            "top": 335.0625,
+            "right": 981,
+            "bottom": 360.0625,
+            "left": 946
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 1052,
+          "y": 335.0625,
+          "width": 100,
+          "height": 25.5,
+          "top": 335.0625,
+          "right": 1152,
+          "bottom": 360.5625,
+          "left": 1052
+        },
+        "rects": [
+          {
+            "x": 1052,
+            "y": 335.0625,
+            "width": 26,
+            "height": 25,
+            "top": 335.0625,
+            "right": 1078,
+            "bottom": 360.0625,
+            "left": 1052
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 1164,
+          "y": 335.0625,
+          "width": 94,
+          "height": 25.5,
+          "top": 335.0625,
+          "right": 1258,
+          "bottom": 360.5625,
+          "left": 1164
+        },
+        "rects": [
+          {
+            "x": 1164,
+            "y": 335.0625,
+            "width": 26,
+            "height": 25,
+            "top": 335.0625,
+            "right": 1190,
+            "bottom": 360.0625,
+            "left": 1164
+          }
+        ]
+      },
+      {
+        "label": "Гражданская специализация · 5 г.",
+        "box": {
+          "x": 946,
+          "y": 430.5625,
+          "width": 264,
+          "height": 22.390625,
+          "top": 430.5625,
+          "right": 1210,
+          "bottom": 452.953125,
+          "left": 946
+        },
+        "rects": [
+          {
+            "x": 946,
+            "y": 429.5625,
+            "width": 244,
+            "height": 24,
+            "top": 429.5625,
+            "right": 1190,
+            "bottom": 453.5625,
+            "left": 946
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "theme": "dark",
+    "screen": "specialization",
+    "scroll": 1440,
+    "width": 1440,
+    "font": 18,
+    "dialog": [],
+    "text": [
+      {
+        "label": "10 г.",
+        "box": {
+          "x": 946,
+          "y": 335.0625,
+          "width": 94,
+          "height": 25.5,
+          "top": 335.0625,
+          "right": 1040,
+          "bottom": 360.5625,
+          "left": 946
+        },
+        "rects": [
+          {
+            "x": 946,
+            "y": 335.0625,
+            "width": 35,
+            "height": 25,
+            "top": 335.0625,
+            "right": 981,
+            "bottom": 360.0625,
+            "left": 946
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 1052,
+          "y": 335.0625,
+          "width": 100,
+          "height": 25.5,
+          "top": 335.0625,
+          "right": 1152,
+          "bottom": 360.5625,
+          "left": 1052
+        },
+        "rects": [
+          {
+            "x": 1052,
+            "y": 335.0625,
+            "width": 26,
+            "height": 25,
+            "top": 335.0625,
+            "right": 1078,
+            "bottom": 360.0625,
+            "left": 1052
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 1164,
+          "y": 335.0625,
+          "width": 94,
+          "height": 25.5,
+          "top": 335.0625,
+          "right": 1258,
+          "bottom": 360.5625,
+          "left": 1164
+        },
+        "rects": [
+          {
+            "x": 1164,
+            "y": 335.0625,
+            "width": 26,
+            "height": 25,
+            "top": 335.0625,
+            "right": 1190,
+            "bottom": 360.0625,
+            "left": 1164
+          }
+        ]
+      },
+      {
+        "label": "Гражданская специализация · 5 г.",
+        "box": {
+          "x": 946,
+          "y": 430.5625,
+          "width": 264,
+          "height": 22.390625,
+          "top": 430.5625,
+          "right": 1210,
+          "bottom": 452.953125,
+          "left": 946
+        },
+        "rects": [
+          {
+            "x": 946,
+            "y": 429.5625,
+            "width": 244,
+            "height": 24,
+            "top": 429.5625,
+            "right": 1190,
+            "bottom": 453.5625,
+            "left": 946
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "theme": "dark",
+    "screen": "shop-filters",
+    "scroll": 1440,
+    "width": 1440,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "dark",
+    "screen": "services",
+    "scroll": 1440,
+    "width": 1440,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "dark",
+    "screen": "return",
+    "scroll": 1440,
+    "width": 1440,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "dark",
+    "screen": "ammunition",
+    "scroll": 1440,
+    "width": 1440,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "light",
+    "screen": "education",
+    "scroll": 320,
+    "width": 320,
+    "font": 18,
+    "dialog": [],
+    "text": [
+      {
+        "label": "10 г.",
+        "box": {
+          "x": 24,
+          "y": 402.703125,
+          "width": 130,
+          "height": 25.5,
+          "top": 402.703125,
+          "right": 154,
+          "bottom": 428.203125,
+          "left": 24
+        },
+        "rects": [
+          {
+            "x": 24,
+            "y": 402.703125,
+            "width": 35,
+            "height": 25,
+            "top": 402.703125,
+            "right": 59,
+            "bottom": 427.703125,
+            "left": 24
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 166,
+          "y": 402.703125,
+          "width": 130,
+          "height": 25.5,
+          "top": 402.703125,
+          "right": 296,
+          "bottom": 428.203125,
+          "left": 166
+        },
+        "rects": [
+          {
+            "x": 166,
+            "y": 402.703125,
+            "width": 26,
+            "height": 25,
+            "top": 402.703125,
+            "right": 192,
+            "bottom": 427.703125,
+            "left": 166
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 24,
+          "y": 456.203125,
+          "width": 272,
+          "height": 25.5,
+          "top": 456.203125,
+          "right": 296,
+          "bottom": 481.703125,
+          "left": 24
+        },
+        "rects": [
+          {
+            "x": 24,
+            "y": 456.203125,
+            "width": 26,
+            "height": 25,
+            "top": 456.203125,
+            "right": 50,
+            "bottom": 481.203125,
+            "left": 24
+          }
+        ]
+      },
+      {
+        "label": "Гражданская специализация · 5 г.",
+        "box": {
+          "x": 24,
+          "y": 551.703125,
+          "width": 224,
+          "height": 44.78125,
+          "top": 551.703125,
+          "right": 248,
+          "bottom": 596.484375,
+          "left": 24
+        },
+        "rects": [
+          {
+            "x": 24,
+            "y": 550.703125,
+            "width": 217,
+            "height": 24,
+            "top": 550.703125,
+            "right": 241,
+            "bottom": 574.703125,
+            "left": 24
+          },
+          {
+            "x": 24,
+            "y": 573.09375,
+            "width": 23,
+            "height": 24,
+            "top": 573.09375,
+            "right": 47,
+            "bottom": 597.09375,
+            "left": 24
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "theme": "light",
+    "screen": "specialization",
+    "scroll": 320,
+    "width": 320,
+    "font": 18,
+    "dialog": [],
+    "text": [
+      {
+        "label": "10 г.",
+        "box": {
+          "x": 24,
+          "y": 402.703125,
+          "width": 130,
+          "height": 25.5,
+          "top": 402.703125,
+          "right": 154,
+          "bottom": 428.203125,
+          "left": 24
+        },
+        "rects": [
+          {
+            "x": 24,
+            "y": 402.703125,
+            "width": 35,
+            "height": 25,
+            "top": 402.703125,
+            "right": 59,
+            "bottom": 427.703125,
+            "left": 24
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 166,
+          "y": 402.703125,
+          "width": 130,
+          "height": 25.5,
+          "top": 402.703125,
+          "right": 296,
+          "bottom": 428.203125,
+          "left": 166
+        },
+        "rects": [
+          {
+            "x": 166,
+            "y": 402.703125,
+            "width": 26,
+            "height": 25,
+            "top": 402.703125,
+            "right": 192,
+            "bottom": 427.703125,
+            "left": 166
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 24,
+          "y": 456.203125,
+          "width": 272,
+          "height": 25.5,
+          "top": 456.203125,
+          "right": 296,
+          "bottom": 481.703125,
+          "left": 24
+        },
+        "rects": [
+          {
+            "x": 24,
+            "y": 456.203125,
+            "width": 26,
+            "height": 25,
+            "top": 456.203125,
+            "right": 50,
+            "bottom": 481.203125,
+            "left": 24
+          }
+        ]
+      },
+      {
+        "label": "Гражданская специализация · 5 г.",
+        "box": {
+          "x": 24,
+          "y": 551.703125,
+          "width": 224,
+          "height": 44.78125,
+          "top": 551.703125,
+          "right": 248,
+          "bottom": 596.484375,
+          "left": 24
+        },
+        "rects": [
+          {
+            "x": 24,
+            "y": 550.703125,
+            "width": 217,
+            "height": 24,
+            "top": 550.703125,
+            "right": 241,
+            "bottom": 574.703125,
+            "left": 24
+          },
+          {
+            "x": 24,
+            "y": 573.09375,
+            "width": 23,
+            "height": 24,
+            "top": 573.09375,
+            "right": 47,
+            "bottom": 597.09375,
+            "left": 24
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "theme": "light",
+    "screen": "shop-filters",
+    "scroll": 320,
+    "width": 320,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "light",
+    "screen": "services",
+    "scroll": 320,
+    "width": 320,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "light",
+    "screen": "return",
+    "scroll": 320,
+    "width": 320,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "light",
+    "screen": "ammunition",
+    "scroll": 320,
+    "width": 320,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "light",
+    "screen": "education",
+    "scroll": 390,
+    "width": 390,
+    "font": 18,
+    "dialog": [],
+    "text": [
+      {
+        "label": "10 г.",
+        "box": {
+          "x": 24,
+          "y": 472.109375,
+          "width": 106,
+          "height": 25.5,
+          "top": 472.109375,
+          "right": 130,
+          "bottom": 497.609375,
+          "left": 24
+        },
+        "rects": [
+          {
+            "x": 24,
+            "y": 472.109375,
+            "width": 35,
+            "height": 25,
+            "top": 472.109375,
+            "right": 59,
+            "bottom": 497.109375,
+            "left": 24
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 142,
+          "y": 472.109375,
+          "width": 106,
+          "height": 25.5,
+          "top": 472.109375,
+          "right": 248,
+          "bottom": 497.609375,
+          "left": 142
+        },
+        "rects": [
+          {
+            "x": 142,
+            "y": 472.109375,
+            "width": 26,
+            "height": 25,
+            "top": 472.109375,
+            "right": 168,
+            "bottom": 497.109375,
+            "left": 142
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 260,
+          "y": 472.109375,
+          "width": 106,
+          "height": 25.5,
+          "top": 472.109375,
+          "right": 366,
+          "bottom": 497.609375,
+          "left": 260
+        },
+        "rects": [
+          {
+            "x": 260,
+            "y": 472.109375,
+            "width": 26,
+            "height": 25,
+            "top": 472.109375,
+            "right": 286,
+            "bottom": 497.109375,
+            "left": 260
+          }
+        ]
+      },
+      {
+        "label": "Гражданская специализация · 5 г.",
+        "box": {
+          "x": 24,
+          "y": 567.609375,
+          "width": 294,
+          "height": 22.390625,
+          "top": 567.609375,
+          "right": 318,
+          "bottom": 590,
+          "left": 24
+        },
+        "rects": [
+          {
+            "x": 24,
+            "y": 566.609375,
+            "width": 244,
+            "height": 24,
+            "top": 566.609375,
+            "right": 268,
+            "bottom": 590.609375,
+            "left": 24
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "theme": "light",
+    "screen": "specialization",
+    "scroll": 390,
+    "width": 390,
+    "font": 18,
+    "dialog": [],
+    "text": [
+      {
+        "label": "10 г.",
+        "box": {
+          "x": 24,
+          "y": 472.109375,
+          "width": 106,
+          "height": 25.5,
+          "top": 472.109375,
+          "right": 130,
+          "bottom": 497.609375,
+          "left": 24
+        },
+        "rects": [
+          {
+            "x": 24,
+            "y": 472.109375,
+            "width": 35,
+            "height": 25,
+            "top": 472.109375,
+            "right": 59,
+            "bottom": 497.109375,
+            "left": 24
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 142,
+          "y": 472.109375,
+          "width": 106,
+          "height": 25.5,
+          "top": 472.109375,
+          "right": 248,
+          "bottom": 497.609375,
+          "left": 142
+        },
+        "rects": [
+          {
+            "x": 142,
+            "y": 472.109375,
+            "width": 26,
+            "height": 25,
+            "top": 472.109375,
+            "right": 168,
+            "bottom": 497.109375,
+            "left": 142
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 260,
+          "y": 472.109375,
+          "width": 106,
+          "height": 25.5,
+          "top": 472.109375,
+          "right": 366,
+          "bottom": 497.609375,
+          "left": 260
+        },
+        "rects": [
+          {
+            "x": 260,
+            "y": 472.109375,
+            "width": 26,
+            "height": 25,
+            "top": 472.109375,
+            "right": 286,
+            "bottom": 497.109375,
+            "left": 260
+          }
+        ]
+      },
+      {
+        "label": "Гражданская специализация · 5 г.",
+        "box": {
+          "x": 24,
+          "y": 567.609375,
+          "width": 294,
+          "height": 22.390625,
+          "top": 567.609375,
+          "right": 318,
+          "bottom": 590,
+          "left": 24
+        },
+        "rects": [
+          {
+            "x": 24,
+            "y": 566.609375,
+            "width": 244,
+            "height": 24,
+            "top": 566.609375,
+            "right": 268,
+            "bottom": 590.609375,
+            "left": 24
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "theme": "light",
+    "screen": "shop-filters",
+    "scroll": 390,
+    "width": 390,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "light",
+    "screen": "services",
+    "scroll": 390,
+    "width": 390,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "light",
+    "screen": "return",
+    "scroll": 390,
+    "width": 390,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "light",
+    "screen": "ammunition",
+    "scroll": 390,
+    "width": 390,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "light",
+    "screen": "education",
+    "scroll": 768,
+    "width": 768,
+    "font": 18,
+    "dialog": [],
+    "text": [
+      {
+        "label": "10 г.",
+        "box": {
+          "x": 28,
+          "y": 435.4375,
+          "width": 229.328125,
+          "height": 25.5,
+          "top": 435.4375,
+          "right": 257.328125,
+          "bottom": 460.9375,
+          "left": 28
+        },
+        "rects": [
+          {
+            "x": 28,
+            "y": 435.4375,
+            "width": 35,
+            "height": 25,
+            "top": 435.4375,
+            "right": 63,
+            "bottom": 460.4375,
+            "left": 28
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 269.328125,
+          "y": 435.4375,
+          "width": 229.328125,
+          "height": 25.5,
+          "top": 435.4375,
+          "right": 498.65625,
+          "bottom": 460.9375,
+          "left": 269.328125
+        },
+        "rects": [
+          {
+            "x": 269.328125,
+            "y": 435.4375,
+            "width": 26,
+            "height": 25,
+            "top": 435.4375,
+            "right": 295.328125,
+            "bottom": 460.4375,
+            "left": 269.328125
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 510.65625,
+          "y": 435.4375,
+          "width": 229.328125,
+          "height": 25.5,
+          "top": 435.4375,
+          "right": 739.984375,
+          "bottom": 460.9375,
+          "left": 510.65625
+        },
+        "rects": [
+          {
+            "x": 510.65625,
+            "y": 435.4375,
+            "width": 26,
+            "height": 25,
+            "top": 435.4375,
+            "right": 536.65625,
+            "bottom": 460.4375,
+            "left": 510.65625
+          }
+        ]
+      },
+      {
+        "label": "Гражданская специализация · 5 г.",
+        "box": {
+          "x": 28,
+          "y": 530.9375,
+          "width": 664,
+          "height": 22.390625,
+          "top": 530.9375,
+          "right": 692,
+          "bottom": 553.328125,
+          "left": 28
+        },
+        "rects": [
+          {
+            "x": 28,
+            "y": 529.9375,
+            "width": 244,
+            "height": 24,
+            "top": 529.9375,
+            "right": 272,
+            "bottom": 553.9375,
+            "left": 28
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "theme": "light",
+    "screen": "specialization",
+    "scroll": 768,
+    "width": 768,
+    "font": 18,
+    "dialog": [],
+    "text": [
+      {
+        "label": "10 г.",
+        "box": {
+          "x": 28,
+          "y": 435.4375,
+          "width": 229.328125,
+          "height": 25.5,
+          "top": 435.4375,
+          "right": 257.328125,
+          "bottom": 460.9375,
+          "left": 28
+        },
+        "rects": [
+          {
+            "x": 28,
+            "y": 435.4375,
+            "width": 35,
+            "height": 25,
+            "top": 435.4375,
+            "right": 63,
+            "bottom": 460.4375,
+            "left": 28
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 269.328125,
+          "y": 435.4375,
+          "width": 229.328125,
+          "height": 25.5,
+          "top": 435.4375,
+          "right": 498.65625,
+          "bottom": 460.9375,
+          "left": 269.328125
+        },
+        "rects": [
+          {
+            "x": 269.328125,
+            "y": 435.4375,
+            "width": 26,
+            "height": 25,
+            "top": 435.4375,
+            "right": 295.328125,
+            "bottom": 460.4375,
+            "left": 269.328125
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 510.65625,
+          "y": 435.4375,
+          "width": 229.328125,
+          "height": 25.5,
+          "top": 435.4375,
+          "right": 739.984375,
+          "bottom": 460.9375,
+          "left": 510.65625
+        },
+        "rects": [
+          {
+            "x": 510.65625,
+            "y": 435.4375,
+            "width": 26,
+            "height": 25,
+            "top": 435.4375,
+            "right": 536.65625,
+            "bottom": 460.4375,
+            "left": 510.65625
+          }
+        ]
+      },
+      {
+        "label": "Гражданская специализация · 5 г.",
+        "box": {
+          "x": 28,
+          "y": 530.9375,
+          "width": 664,
+          "height": 22.390625,
+          "top": 530.9375,
+          "right": 692,
+          "bottom": 553.328125,
+          "left": 28
+        },
+        "rects": [
+          {
+            "x": 28,
+            "y": 529.9375,
+            "width": 244,
+            "height": 24,
+            "top": 529.9375,
+            "right": 272,
+            "bottom": 553.9375,
+            "left": 28
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "theme": "light",
+    "screen": "shop-filters",
+    "scroll": 768,
+    "width": 768,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "light",
+    "screen": "services",
+    "scroll": 768,
+    "width": 768,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "light",
+    "screen": "return",
+    "scroll": 768,
+    "width": 768,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "light",
+    "screen": "ammunition",
+    "scroll": 768,
+    "width": 768,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "light",
+    "screen": "education",
+    "scroll": 1440,
+    "width": 1440,
+    "font": 18,
+    "dialog": [],
+    "text": [
+      {
+        "label": "10 г.",
+        "box": {
+          "x": 946,
+          "y": 335.0625,
+          "width": 94,
+          "height": 25.5,
+          "top": 335.0625,
+          "right": 1040,
+          "bottom": 360.5625,
+          "left": 946
+        },
+        "rects": [
+          {
+            "x": 946,
+            "y": 335.0625,
+            "width": 35,
+            "height": 25,
+            "top": 335.0625,
+            "right": 981,
+            "bottom": 360.0625,
+            "left": 946
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 1052,
+          "y": 335.0625,
+          "width": 100,
+          "height": 25.5,
+          "top": 335.0625,
+          "right": 1152,
+          "bottom": 360.5625,
+          "left": 1052
+        },
+        "rects": [
+          {
+            "x": 1052,
+            "y": 335.0625,
+            "width": 26,
+            "height": 25,
+            "top": 335.0625,
+            "right": 1078,
+            "bottom": 360.0625,
+            "left": 1052
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 1164,
+          "y": 335.0625,
+          "width": 94,
+          "height": 25.5,
+          "top": 335.0625,
+          "right": 1258,
+          "bottom": 360.5625,
+          "left": 1164
+        },
+        "rects": [
+          {
+            "x": 1164,
+            "y": 335.0625,
+            "width": 26,
+            "height": 25,
+            "top": 335.0625,
+            "right": 1190,
+            "bottom": 360.0625,
+            "left": 1164
+          }
+        ]
+      },
+      {
+        "label": "Гражданская специализация · 5 г.",
+        "box": {
+          "x": 946,
+          "y": 430.5625,
+          "width": 264,
+          "height": 22.390625,
+          "top": 430.5625,
+          "right": 1210,
+          "bottom": 452.953125,
+          "left": 946
+        },
+        "rects": [
+          {
+            "x": 946,
+            "y": 429.5625,
+            "width": 244,
+            "height": 24,
+            "top": 429.5625,
+            "right": 1190,
+            "bottom": 453.5625,
+            "left": 946
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "theme": "light",
+    "screen": "specialization",
+    "scroll": 1440,
+    "width": 1440,
+    "font": 18,
+    "dialog": [],
+    "text": [
+      {
+        "label": "10 г.",
+        "box": {
+          "x": 946,
+          "y": 335.0625,
+          "width": 94,
+          "height": 25.5,
+          "top": 335.0625,
+          "right": 1040,
+          "bottom": 360.5625,
+          "left": 946
+        },
+        "rects": [
+          {
+            "x": 946,
+            "y": 335.0625,
+            "width": 35,
+            "height": 25,
+            "top": 335.0625,
+            "right": 981,
+            "bottom": 360.0625,
+            "left": 946
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 1052,
+          "y": 335.0625,
+          "width": 100,
+          "height": 25.5,
+          "top": 335.0625,
+          "right": 1152,
+          "bottom": 360.5625,
+          "left": 1052
+        },
+        "rects": [
+          {
+            "x": 1052,
+            "y": 335.0625,
+            "width": 26,
+            "height": 25,
+            "top": 335.0625,
+            "right": 1078,
+            "bottom": 360.0625,
+            "left": 1052
+          }
+        ]
+      },
+      {
+        "label": "5 г.",
+        "box": {
+          "x": 1164,
+          "y": 335.0625,
+          "width": 94,
+          "height": 25.5,
+          "top": 335.0625,
+          "right": 1258,
+          "bottom": 360.5625,
+          "left": 1164
+        },
+        "rects": [
+          {
+            "x": 1164,
+            "y": 335.0625,
+            "width": 26,
+            "height": 25,
+            "top": 335.0625,
+            "right": 1190,
+            "bottom": 360.0625,
+            "left": 1164
+          }
+        ]
+      },
+      {
+        "label": "Гражданская специализация · 5 г.",
+        "box": {
+          "x": 946,
+          "y": 430.5625,
+          "width": 264,
+          "height": 22.390625,
+          "top": 430.5625,
+          "right": 1210,
+          "bottom": 452.953125,
+          "left": 946
+        },
+        "rects": [
+          {
+            "x": 946,
+            "y": 429.5625,
+            "width": 244,
+            "height": 24,
+            "top": 429.5625,
+            "right": 1190,
+            "bottom": 453.5625,
+            "left": 946
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "theme": "light",
+    "screen": "shop-filters",
+    "scroll": 1440,
+    "width": 1440,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "light",
+    "screen": "services",
+    "scroll": 1440,
+    "width": 1440,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "light",
+    "screen": "return",
+    "scroll": 1440,
+    "width": 1440,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  },
+  {
+    "theme": "light",
+    "screen": "ammunition",
+    "scroll": 1440,
+    "width": 1440,
+    "font": 18,
+    "dialog": [],
+    "text": []
+  }
+]

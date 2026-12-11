@@ -3554,3 +3554,34 @@ dialog::backdrop {
     width: 18%;
   }
 }
+
+/* Release fixes: full duration labels and explicit ammunition choices. */
+.ammunition-choices {
+  display: grid;
+  gap: var(--s2);
+  margin-block: var(--s3);
+}
+.ammunition-choices > button {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+  text-align: left;
+  white-space: normal;
+  min-width: 0;
+}
+.ammunition-choices small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.course-cost {
+  min-width: 0;
+  white-space: normal;
+}
+.course-cost > b {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .ammunition-choices > button {
+    flex-wrap: wrap;
+  }
+}

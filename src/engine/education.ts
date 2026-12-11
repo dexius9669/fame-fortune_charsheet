@@ -30,8 +30,26 @@ export function resolveCourse(
     };
   throw new Error("Неизвестный курс: " + entry.courseId);
 }
+export const openTopicCourses = [
+  "language",
+  "lore",
+  "riding",
+  "sailor",
+  "veterinary",
+  "animal-training",
+  "ship-role",
+  "breeder",
+  "craft:музыкант",
+  "craft:художник",
+  "craft:оценщик",
+];
+export function courseNeedsTopic(id: string) {
+  return ["literacy", "engineer", "soldier-bow", ...openTopicCourses].includes(
+    id,
+  );
+}
 function studyKey(id: string, topic: string) {
-  return ["language", "literacy", "lore", "engineer"].includes(id) ||
+  return ["literacy", "engineer", ...openTopicCourses].includes(id) ||
     id.startsWith("craft:")
     ? topicKey(id, topic)
     : id;
@@ -40,6 +58,9 @@ function grantsFor(entry: Study, nativeLanguage: string) {
   const id = entry.courseId,
     topic = entry.topic;
   const grants = [studyKey(id, topic)];
+  // Keep the existing general prerequisites for related courses. A different
+  // species or role is still identified by its own studyKey for duplication.
+  if (["riding", "sailor", "breeder"].includes(id)) grants.push(id);
   const include: Record<string, string[]> = {
     ranger: ["weapon:handaxe", "forest"],
     sailor: ["weapon:dagger", "swim", topicKey("language", topic)],
@@ -217,6 +238,11 @@ export function educationResult(c: Character) {
     topicKey("language", "Общий"),
     topicKey("language", c.identity.nativeLanguage),
   ]);
+  for (const language of c.languages) {
+    if (language.spoken || language.literate)
+      known.add(topicKey("language", language.name));
+    if (language.literate) known.add(topicKey("literacy", language.name));
+  }
   const weaponModifiers: Record<string, number> = {};
   const entries: EducationEntry[] = [];
   for (const entry of c.education) {
@@ -259,6 +285,13 @@ export function educationResult(c: Character) {
       !["гражданская", "военная"].includes(normalized(entry.topic))
     )
       errors.push("Выберите инженерную область: гражданская или военная.");
+    if (
+      entry.courseId === "soldier-bow" &&
+      !["shortbow", "longbow", "compositebow"].includes(
+        entry.topic || "shortbow",
+      )
+    )
+      errors.push("Выберите вид лука из программы Лучника.");
     if (!entry.requirementsConfirmed)
       errors.push(
         "Подтвердите наличие наставника, практики и требований курса.",

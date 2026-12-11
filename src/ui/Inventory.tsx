@@ -1,3 +1,5 @@
+import { dailyRationText } from "./text";
+import { dayText, waterskinText, roundText } from "./text";
 import { ReceiveStockButton } from "./StockControls";
 import { useState } from "react";
 import { Shop } from "./Shop";
@@ -102,12 +104,12 @@ export function LogisticsSummary({ c }: { c: Character }) {
   return (
     <details className="section logistics-summary">
       <summary>
-        Припасы и путь · пища {l.consumers[0].foodDays} дн. · вода отряда{" "}
-        {l.waterDays} дн.
+        Припасы и путь · пища: {dayText(l.consumers[0].foodDays)} · вода отряда{" "}
+        {dayText(l.waterDays)}
       </summary>
       <p>
-        Доступно: {l.food} дневных рационов · {l.water} бурдюков воды. Общая
-        потребность воды: {l.waterRate} в сутки.
+        Доступно: {dailyRationText(l.food)} · {waterskinText(l.water)} воды.
+        Общая потребность воды: {waterskinText(l.waterRate)} в сутки.
       </p>
       <div className="logistics-consumers">
         {l.consumers.map((x) => (
@@ -115,7 +117,7 @@ export function LogisticsSummary({ c }: { c: Character }) {
             <b>{x.name}</b>
             <span>
               {x.id === "self"
-                ? `${count(x.foodRate, "дневной рацион", "дневных рациона", "дневных рационов")}`
+                ? `${dailyRationText(x.foodRate)}`
                 : `${count(x.foodRate, "предмет", "предмета", "предметов")} корма`}{" "}
               в сутки · запас на{" "}
               {count(x.foodDays, "полный день", "полных дня", "полных дней")}
@@ -131,11 +133,12 @@ export function LogisticsSummary({ c }: { c: Character }) {
         Вода общая:{" "}
         {count(l.waterDays, "полный день", "полных дня", "полных дней")} для
         всего отряда. Для одного Персонажа:{" "}
-        {Math.floor(l.water / c.vitals.waterFactor)} дн., если всю воду выделить
-        ему. Запас не считается одновременно выделенным каждому потребителю.
+        {dayText(Math.floor(l.water / c.vitals.waterFactor))}, если всю воду
+        выделить ему. Запас не считается одновременно выделенным каждому
+        потребителю.
       </p>
       <p>
-        Отряд: до {hexText(pace.day)} в день на открытой местности.{" "}
+        Скорость отряда: {hexText(pace.day)} в день на открытой местности.{" "}
         {pace.restrictions.join(" ")}
       </p>
       <p className="micro">
@@ -850,8 +853,10 @@ export function Inventory(props: ScreenProps) {
         {carriers.map((place) => (
           <p key={place.value}>
             {place.label}:{" "}
-            {coinWallets(c, place.value).reduce((n, x) => n + coinCount(x), 0)}{" "}
-            монет ·{" "}
+            {coinText(
+              coinWallets(c, place.value).reduce((n, x) => n + coinCount(x), 0),
+            )}{" "}
+            ·{" "}
             {formatMoney(
               coinWallets(c, place.value).reduce(
                 (n, x) => n + moneyValue(x),
@@ -1767,7 +1772,7 @@ export function MagicItemEditor({
               catalogs.spells.find((x) => x.id === id)?.modes ?? []
             ).map((mode) => ({
               value: String(mode.cost),
-              label: `Базовая стоимость ${mode.cost}; ${mode.rounds} раунд.`,
+              label: `Базовая стоимость ${mode.cost}; ${roundText(mode.rounds)}`,
             }))}
             onChange={(s) =>
               edit((x) => {

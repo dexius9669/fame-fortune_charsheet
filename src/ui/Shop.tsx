@@ -1,3 +1,4 @@
+import { packText } from "./text";
 import { useState } from "react";
 import { catalogs, categoryNames } from "../data";
 import {
@@ -36,6 +37,7 @@ import {
   shopGoods,
   proficiencyLabel,
   purchaseReceipts,
+  masteryFilterApplies,
 } from "../presentation/shop";
 import { undoPurchasePack } from "../engine/equipment";
 
@@ -234,7 +236,7 @@ function ShopContent({ c, change, notice }: ScreenProps) {
           {receipts.map((r) => (
             <div className="purchase-row" key={r.id}>
               <span>
-                {r.parts[0].name} · {r.packs} компл. ·{" "}
+                {r.parts[0].name} · {packText(r.packs)} ·{" "}
                 {formatMoney(r.paidBronze)}
                 {r.reason && <small>{r.reason}</small>}
               </span>
@@ -277,7 +279,13 @@ function ShopContent({ c, change, notice }: ScreenProps) {
         <button aria-pressed={!category} onClick={() => setCategory("")}>
           Все
         </button>
-        {[...new Set(catalogs.gear.map((x) => x.category))].map((id) => (
+        {[
+          ...new Set(
+            catalogs.gear
+              .filter((x) => !creation || x.category !== "service")
+              .map((x) => x.category),
+          ),
+        ].map((id) => (
           <button
             key={id}
             aria-pressed={category === id}
@@ -288,11 +296,13 @@ function ShopContent({ c, change, notice }: ScreenProps) {
         ))}
       </div>
       <div className="shop-filters">
-        <Check
-          label="Только освоенное оружие"
-          value={masteredOnly}
-          onChange={setMasteredOnly}
-        />
+        {masteryFilterApplies(category) && (
+          <Check
+            label="Только освоенное оружие"
+            value={masteredOnly}
+            onChange={setMasteredOnly}
+          />
+        )}
         <Check
           label="Только доступное по средствам"
           value={affordableOnly}
@@ -303,10 +313,12 @@ function ShopContent({ c, change, notice }: ScreenProps) {
         {goods.map((g) => {
           const history = receipts.filter((r) => r.parts[0].catalogId === g.id),
             packs = Math.round(sum(history.map((r) => r.packs)) * 1e8) / 1e8,
-            reversible = [...history].reverse().find((r) => !r.reason),
+            reversible = [...history].reverse().find((r) => !r.packReason),
             undoReason = reversible
               ? ""
-              : history.at(-1)?.reason || "Начальных покупок этого товара нет",
+              : history.find((r) => !r.reason)?.packReason ||
+                history.at(-1)?.packReason ||
+                "Начальных покупок этого товара нет",
             trained = education.weaponModifiers[g.training ?? ""] ?? -1,
             heavy =
               ["armor", "shield", "weapon"].includes(g.category) &&
@@ -365,7 +377,7 @@ function ShopContent({ c, change, notice }: ScreenProps) {
                 <button
                   className="shop-count"
                   aria-label={`Массовая закупка: ${g.name}`}
-                  title={`${packs} купленных комплектов. Нажмите для массовой закупки`}
+                  title={`Куплено: ${packText(packs)}. Нажмите для массовой закупки`}
                   onClick={() => {
                     setBulk(g.id);
                     setBulkCount(1);
@@ -383,11 +395,14 @@ function ShopContent({ c, change, notice }: ScreenProps) {
                   +
                 </button>
               </div>
+              {creation && !reversible && history.some((r) => !r.reason) && (
+                <small className="shop-description hint">{undoReason}</small>
+              )}
               {open && (
                 <div className="shop-description" id={`good-${g.id}`}>
                   <p>
                     {g.packSize > 1
-                      ? `Один комплект: ${g.packSize} шт. · Куплено ${packs} компл. (${packs * g.packSize} шт.).`
+                      ? `Один комплект: ${g.packSize} шт. · Куплено: ${packText(packs)} (${packs * g.packSize} шт.).`
                       : "Одно нажатие «+» — одна единица товара."}
                   </p>
                   {creation && undoReason && history.length > 0 && (

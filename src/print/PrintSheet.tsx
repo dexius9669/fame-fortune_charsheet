@@ -5,7 +5,13 @@ import {
   traitNames,
   type Character,
 } from "../model/character";
-import { formatMoney, modifiers, plus, woundLimit } from "../engine/core";
+import {
+  fmtDays,
+  formatMoney,
+  modifiers,
+  plus,
+  woundLimit,
+} from "../engine/core";
 import {
   carrierLoads,
   containerType,
@@ -24,7 +30,7 @@ import { educationResult, languageList } from "../engine/education";
 import { arts, knownSpells, strainLimit } from "../engine/magic";
 import { Markdown } from "../ui/shared";
 import { studyTopic, trainingName } from "../presentation/education";
-import { ageText, count, hexText } from "../ui/text";
+import { ageText, hexText, numberText, metalCoinText } from "../ui/text";
 
 export function PrintSheet({ c, compact }: { c: Character; compact: boolean }) {
   const pace = movement(c),
@@ -70,7 +76,7 @@ export function PrintSheet({ c, compact }: { c: Character; compact: boolean }) {
         <div className="print-stats">
           <p>
             <b>
-              Ранения {c.vitals.wounds} / {woundLimit(c)}
+              Ранения {numberText(c.vitals.wounds)} / {woundLimit(c)}
             </b>
             <br />
             {healthStatus(c)} · Физические действия {plus(state.physical)}
@@ -104,8 +110,9 @@ export function PrintSheet({ c, compact }: { c: Character; compact: boolean }) {
           М и магические прибавки к спасброску: {plus(protection.magicSave)}.
         </p>
         <p>
-          Монеты: {c.money.gold} золотых; {c.money.silver} серебряных;{" "}
-          {c.money.bronze} бронзовых. Бег:{" "}
+          Монеты: {metalCoinText(c.money.gold, "gold")};{" "}
+          {metalCoinText(c.money.silver, "silver")};{" "}
+          {metalCoinText(c.money.bronze, "bronze")}. Бег:{" "}
           {pace.run === null ? "невозможен" : pace.run + " м/раунд"}. Закрытый
           шлем: {c.combat.closedHelmet ? "да" : "нет"}.
         </p>
@@ -158,8 +165,8 @@ export function PrintSheet({ c, compact }: { c: Character; compact: boolean }) {
             {studyTopic(x.entry) ? " (" + studyTopic(x.entry) + ")" : ""}.
           </b>{" "}
           {x.complete
-            ? "Освоено"
-            : `${x.progress} из ${count(x.plan.days, "учебного дня", "учебных дней", "учебных дней")}`}
+            ? `Освоено · ${fmtDays(x.plan.days)}`
+            : `Пройдено: ${fmtDays(x.progress)}. Полный срок: ${fmtDays(x.plan.days)}. Осталось: ${fmtDays(Math.max(0, x.plan.days - x.progress))}`}
           {!compact && x.entry.notes ? " · " + x.entry.notes : ""}
         </p>
       ))}

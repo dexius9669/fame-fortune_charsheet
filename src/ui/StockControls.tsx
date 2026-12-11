@@ -1,6 +1,8 @@
 import { useState } from "react";
 import {
   ammunitionType,
+  ammunitionVariants,
+  spendAmmunition,
   inventoryName,
   recordReceivedStock,
   recoverAmmunition,
@@ -8,6 +10,125 @@ import {
 } from "../engine/equipment";
 import { Modal, Num, Select, type ScreenProps } from "./shared";
 import { gearById } from "../data";
+import {
+  itemSchema,
+  magicPropertiesSchema,
+  type Item,
+} from "../model/character";
+import { numberText } from "./text";
+
+function ammunitionDetails(item: Item) {
+  const valueText = (value: unknown): string => {
+    if (typeof value === "number") return numberText(value);
+    if (typeof value === "boolean") return value ? "да" : "нет";
+    if (Array.isArray(value)) return value.map(valueText).join(", ");
+    if (value && typeof value === "object")
+      return Object.values(value).map(valueText).join(", ");
+    return String(value ?? "");
+  };
+  const material = String(item.material || item.magic.material || "");
+  const extras = Object.entries(item).filter(
+    ([key]) => !(key in itemSchema.shape) && key !== "material",
+  );
+  const customExtras = Object.entries(item.custom ?? {}).filter(
+    ([key, value]) =>
+      !["id", "name", "body", "priceBronze", "priceText", "line"].includes(
+        key,
+      ) &&
+      JSON.stringify(value) !==
+        JSON.stringify(gearById[ammunitionType(item)][key]),
+  );
+  const magicExtras = Object.entries(item.magic).filter(
+    ([key]) => !(key in magicPropertiesSchema.shape),
+  );
+  return [
+    material
+      ? `Материал: ${{ silver: "серебро", steel: "сталь", iron: "железо" }[material] ?? material}`
+      : "",
+    item.magic.enchanted ? "Зачарование" : "",
+    ...(
+      [
+        ["Б", item.magic.B],
+        ["М", item.magic.M],
+        ["БА", item.magic.attack],
+        ["БЗ", item.magic.defense],
+        ["Спасбросок", item.magic.save],
+      ] as const
+    )
+      .filter(([, value]) => value)
+      .map(
+        ([label, value]) =>
+          `${label} ${value > 0 ? "+" : ""}${numberText(value)}`,
+      ),
+    item.magic.gift,
+    item.magic.notes,
+    item.magic.ban,
+    item.magic.purpose,
+    item.magic.affiliation,
+    item.notes,
+    item.loadOverride !== null
+      ? `Нагрузка: ${numberText(item.loadOverride)}`
+      : "",
+    item.custom?.body &&
+    item.custom.body !== gearById[ammunitionType(item)].body
+      ? item.custom.body
+      : "",
+    ...[...extras, ...customExtras, ...magicExtras].map(
+      ([key, value]) =>
+        `${({ load: "Нагрузка", packSize: "Размер комплекта", ranges: "Дальность", grade: "Категория", rate: "Скорострельность" } as Record<string, string>)[key] ?? (/[а-яё]/i.test(key) ? key : "Особое свойство")}: ${valueText(value)}`,
+    ),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** Selecting a variant consumes its accessible container stock first. */
+export function AmmunitionChoice({
+  c,
+  change,
+  kind,
+  close,
+}: ScreenProps & {
+  kind: string;
+  close: () => void;
+}) {
+  const variants = ammunitionVariants(c, kind);
+  return (
+    <Modal
+      title={
+        kind === "arrows"
+          ? "Какую стрелу израсходовать?"
+          : kind === "bolts"
+            ? "Какой болт израсходовать?"
+            : "Какие боеприпасы израсходовать?"
+      }
+      close={close}
+    >
+      <div className="ammunition-choices">
+        {variants.map((variant) => {
+          const item = variant.items[0];
+          const details = ammunitionDetails(item);
+          return (
+            <button
+              key={variant.key}
+              onClick={() => {
+                change((d) => spendAmmunition(d, kind, item.id));
+                close();
+              }}
+            >
+              <span>
+                <b>{inventoryName(item)}</b>
+                {details && <small>{details}</small>}
+              </span>
+              <span>Доступно: {variant.quantity}</span>
+            </button>
+          );
+        })}
+      </div>
+      <button onClick={close}>Отмена</button>
+    </Modal>
+  );
+}
 
 export function ReceiveStockButton({
   c,

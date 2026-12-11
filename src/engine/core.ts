@@ -1,3 +1,4 @@
+import { formatDuration, numberText } from "../presentation/text";
 import {
   origins,
   physicalTraits,
@@ -11,7 +12,7 @@ import {
 
 export type Random = () => number;
 export const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
-export const plus = (n: number) => `${n > 0 ? "+" : ""}${n}`;
+export const plus = (n: number) => `${n > 0 ? "+" : ""}${numberText(n)}`;
 export function die(random: Random = Math.random): number {
   const r = random();
   if (!Number.isFinite(r) || r < 0 || r >= 1)
@@ -242,20 +243,7 @@ export function healthModifier(health: number) {
             ? 1
             : 2;
 }
-export function fmtDays(days: number) {
-  const years = Math.floor(days / 360),
-    months = Math.floor((days - years * 360) / 30),
-    rest = days - years * 360 - months * 30;
-  return (
-    [
-      years ? `${years} г.` : "",
-      months ? `${months} мес.` : "",
-      rest ? `${Number(rest.toFixed(3))} дн.` : "",
-    ]
-      .filter(Boolean)
-      .join(" ") || "0 дней"
-  );
-}
+export const fmtDays = formatDuration;
 export function moneyValue(coins: Coins) {
   return coins.gold * 10000 + coins.silver * 100 + coins.bronze;
 }

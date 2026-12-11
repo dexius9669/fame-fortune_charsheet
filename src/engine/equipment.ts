@@ -322,6 +322,8 @@ export function buyItem(
   const d = gearById[catalogId];
   if (!d || d.priceBronze === null)
     throw new Error("Цена требует решения Рефери.");
+  if (c.mode === "creation" && d.category === "service")
+    throw new Error("Услуги приобретаются только во время кампании.");
   if (
     !["self", "stashed", ...c.companions.map((x) => x.id)].includes(destination)
   )
@@ -468,10 +470,10 @@ export function purchaseReturnReason(c: Character, id: string): string {
   return "";
 }
 
-/** Cancel one paid pack, including packs split over different locations. */
-export function undoPurchasePack(c: Character, id: string) {
+/** One check shared by the counter, receipt view and mutation. */
+export function purchasePackReturnReason(c: Character, id: string): string {
   const reason = purchaseReturnReason(c, id);
-  if (reason) throw new Error(reason);
+  if (reason) return reason;
   const item = c.items.find((x) => x.id === id)!;
   const receipt = c.items.filter((x) => purchaseKey(x) === purchaseKey(item));
   const packs = sum(receipt.map((x) => x.purchasePacks));
@@ -480,9 +482,18 @@ export function undoPurchasePack(c: Character, id: string) {
     Math.abs(packs - Math.round(packs)) > 1e-6 ||
     !Number.isInteger(paid / Math.round(packs))
   )
-    throw new Error(
-      "Эту покупку можно отменить только целиком через историю покупок.",
-    );
+    return "Эту покупку можно отменить только целиком через историю закупки.";
+  return "";
+}
+
+/** Cancel one paid pack, including packs split over different locations. */
+export function undoPurchasePack(c: Character, id: string) {
+  const reason = purchasePackReturnReason(c, id);
+  if (reason) throw new Error(reason);
+  const item = c.items.find((x) => x.id === id)!;
+  const receipt = c.items.filter((x) => purchaseKey(x) === purchaseKey(item));
+  const packs = sum(receipt.map((x) => x.purchasePacks));
+  const paid = sum(receipt.map((x) => x.paidBronze));
   if (Math.round(packs) === 1) return returnPurchase(c, id);
   const refund = paid / Math.round(packs);
   let left = itemDefinition(item).packSize;
@@ -541,13 +552,21 @@ export function changePurchasePacks(c: Character, id: string, packs: number) {
     throw new Error(
       "Покупка уже разделена или израсходована. Отмените исходную покупку целиком.",
     );
-  const delta = packs - item.purchasePacks,
-    cost = Math.abs(delta) * d.priceBronze;
+  const delta = packs - item.purchasePacks;
+  if (d.category === "service" && delta > 0)
+    throw new Error("Услуги приобретаются только во время кампании.");
+  if (delta < 0) {
+    const reason = purchasePackReturnReason(c, id);
+    if (reason) throw new Error(reason);
+  }
+  const unitPrice =
+    delta < 0 ? item.paidBronze / item.purchasePacks : d.priceBronze;
+  const cost = Math.abs(delta) * unitPrice;
   if (delta > 0) payMoney(c.money, cost);
   else creditMoney(c.money, cost);
   item.quantity += delta * d.packSize;
   item.purchasePacks = packs;
-  item.paidBronze += delta * d.priceBronze;
+  item.paidBronze += delta * unitPrice;
   if (!item.quantity) {
     item.status = "used";
     item.equipped = false;
@@ -1111,10 +1130,67 @@ export function recordReceivedStock(c: Character, id: string, quantity = 1) {
   item.quantity += quantity;
   item.status = "owned";
 }
+/** Bookkeeping and storage do not define ammunition properties. Extensions do. */
+export function ammunitionSignature(item: Item): string {
+  const properties = { ...item } as Record<string, unknown>;
+  for (const key of [
+    "id",
+    "catalogId",
+    "custom",
+    "quantity",
+    "location",
+    "containerId",
+    "paidBronze",
+    "purchasePacks",
+    "purchaseId",
+    "purchaseAltered",
+    "status",
+    "equipped",
+    "primary",
+    "hands",
+    "sharedWith",
+    "carrierIds",
+  ])
+    delete properties[key];
+  if (!properties.material) delete properties.material;
+  const definition = { ...itemDefinition(item) } as Record<string, unknown>;
+  for (const key of ["id", "name", "priceBronze", "priceText", "line"])
+    delete definition[key];
+  const canonical = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(canonical);
+    if (value && typeof value === "object")
+      return Object.fromEntries(
+        Object.entries(value)
+          .filter(([, v]) => v !== undefined)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([k, v]) => [k, canonical(v)]),
+      );
+    return value;
+  };
+  return JSON.stringify(canonical({ properties, definition }));
+}
+export function ammunitionVariants(c: Character, kind: string) {
+  const variants = new Map<
+    string,
+    { key: string; items: Item[]; quantity: number }
+  >();
+  const stock = owned(c)
+    .filter((x) => ammunitionType(x) === kind && x.location === "self")
+    .sort((a, b) => Number(!!b.containerId) - Number(!!a.containerId));
+  for (const item of stock) {
+    const key = ammunitionSignature(item);
+    const variant = variants.get(key) ?? { key, items: [], quantity: 0 };
+    variant.items.push(item);
+    variant.quantity += item.quantity;
+    variants.set(key, variant);
+  }
+  return [...variants.values()];
+}
 export function spendAmmunition(c: Character, kind: string, id?: string) {
-  const stock = owned(c).filter(
-    (x) => ammunitionType(x) === kind && x.location === "self",
-  );
+  const variants = ammunitionVariants(c, kind);
+  if (!id && variants.length > 1)
+    throw new Error("Выберите разновидность расходуемых боеприпасов.");
+  const stock = variants.flatMap((x) => x.items);
   const item = id
     ? stock.find((x) => x.id === id)
     : (stock.find((x) => !!x.containerId) ?? stock[0]);
