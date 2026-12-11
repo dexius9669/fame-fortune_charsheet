@@ -1,5 +1,5 @@
 import { reconcileMagicItems } from "../engine/magic";
-import { useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { catalogs } from "../data";
 import {
   createCharacter,
@@ -92,6 +92,10 @@ export function App() {
     c =
       repo.characters.find((x) => x.id === repo.activeId) ?? repo.characters[0];
   const step = c ? creationStages.indexOf(c.creationStage) : 0;
+  // A new screen starts at its own beginning: never inherit the previous scroll.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [tab, c?.id, c?.creationStage]);
   const [recoveryRaw, setRecoveryRaw] = useState(
     initial.error ? initial.raw : "",
   );
