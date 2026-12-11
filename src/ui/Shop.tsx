@@ -392,7 +392,7 @@ function ShopContent({
                     )}
                   <Rule
                     title="Первоисточник и полные свойства"
-                    body={g.body || g.loadText || g.name}
+                    body={gearHelp(g) || g.name}
                     line={g.line}
                   />
                 </div>

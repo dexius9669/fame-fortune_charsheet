@@ -139,7 +139,7 @@ describe("Миграция 1 → 2", () => {
     old.step = step;
     const c = validateCharacter(old);
     expect(c.creationStage).toBe(stage);
-    expect(c.rulesVersion).toBe("3.3.15");
+    expect(c.rulesVersion).toBe("3.3.16");
   });
   it("старое незавершённое наследство открывается до образования", () => {
     const old = oldState();
