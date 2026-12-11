@@ -150,7 +150,7 @@ describe("POL-01/02: фактическая подготовка и предск
     expect(shopGoods(c, "", "", true).map((g) => g.id)).toEqual([
       "compositebow",
     ]);
-    const original = catalogs.gear.filter((x) => x.category !== "weapon");
+    const original = catalogs.gear.filter((x) => x.category !== "weapon" && x.category !== "service");
     expect(shopGoods(c).filter((x) => x.category !== "weapon")).toEqual(
       original,
     );

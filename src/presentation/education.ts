@@ -1,6 +1,12 @@
-import { catalogs, type Course } from "../data";
+import { catalogs, courseById, type Course } from "../data";
 import type { Character } from "../model/character";
-import { educationResult, makeStudy, planCourse } from "../engine/education";
+import {
+  courseNeedsTopic,
+  educationResult,
+  languageList,
+  makeStudy,
+  planCourse,
+} from "../engine/education";
 
 const summaries: Record<string, string> = {
   smith: "Кузнечное ремесло, изготовление и ремонт изделий из металла",
@@ -52,22 +58,15 @@ export function defaultTopic(c: Character, id: string) {
         ? "shortbow"
         : "";
 }
-export function needsTopic(id: string) {
-  return [
-    "literacy",
-    "language",
-    "lore",
-    "riding",
-    "sailor",
-    "engineer",
-    "soldier-bow",
-    "veterinary",
-    "animal-training",
-    "ship-role",
-    "breeder",
-    "craft:музыкант",
-    "craft:оценщик",
-  ].includes(id);
+export const needsTopic = courseNeedsTopic;
+export function courseTopics(c: Character, id: string) {
+  if (id === "engineer") return ["Гражданская", "Военная"];
+  if (id === "soldier-bow") return ["shortbow", "longbow", "compositebow"];
+  if (id === "literacy")
+    return languageList(c)
+      .filter((x) => x.spoken)
+      .map((x) => x.name);
+  return null; // An open specialization is entered by the player, never invented.
 }
 export function educationOffer(
   c: Character,
@@ -75,15 +74,22 @@ export function educationOffer(
   topic = defaultTopic(c, course.id),
   partial = false,
 ) {
-  const education = educationResult(c),
-    entry = makeStudy(c, course.id, topic);
+  const education = educationResult(c);
+  // A trained military archer learns another bow via the existing weapon
+  // course, rather than repeating military service and the dagger training.
+  const target =
+    course.id === "soldier-bow" && education.known.has("soldier-bow")
+      ? (courseById["weapon:" + topic] ?? course)
+      : course;
+  const entry = makeStudy(c, target.id, topic);
   entry.requirementsConfirmed = true; // Preview only; availability of a teacher is confirmed separately.
   const plan = planCourse(c, entry, education.known);
   const same = c.education.some(
     (x) =>
-      x.courseId === course.id &&
-      (!needsTopic(course.id) ||
-        x.topic.toLocaleLowerCase("ru") === topic.toLocaleLowerCase("ru")),
+      x.courseId === target.id &&
+      (!needsTopic(target.id) ||
+        x.topic.trim().toLocaleLowerCase("ru") ===
+          topic.trim().toLocaleLowerCase("ru")),
   );
   // Half of the assigned course includes same-course credits, not half of the
   // historical full course. This mirrors educationResult's proficiency rule.
@@ -98,8 +104,19 @@ export function educationOffer(
   }
   const simulation = { ...c, education: [...c.education, entry] };
   const errors = educationResult(simulation).entries.at(-1)?.errors ?? [];
+  const acquired = educationResult({
+    ...c,
+    education: [
+      ...c.education,
+      { ...entry, completed: !partial || entry.completed },
+    ],
+  }).entries.at(-1)!;
   const time = partial ? half : plan.days;
   const budgetError = c.mode === "creation" && time > education.remaining;
+  const topicRequired = needsTopic(target.id) && !topic.trim();
+  const topicErrors = errors.filter(
+    (x) => !/Укажите язык|сначала необходимо знать устный язык/.test(x),
+  );
   const reason = same
     ? "Уже выбрано"
     : plan.duplicate
@@ -120,7 +137,46 @@ export function educationOffer(
     errors,
     same,
     budgetError,
-    available: !same && !plan.duplicate && !errors.length && !budgetError,
+    topicRequired,
+    gains: acquired.grants.filter((id) => !education.known.has(id)),
+    weaponModifiers: acquired.weaponModifiers,
+    configurable:
+      topicRequired &&
+      !same &&
+      !plan.duplicate &&
+      !topicErrors.length &&
+      !budgetError,
+    available:
+      !topicRequired &&
+      !same &&
+      !plan.duplicate &&
+      !errors.length &&
+      !budgetError,
+  };
+}
+/** Aggregate only actual finite choices, or an unfilled open-topic preview. */
+export function educationAvailability(
+  c: Character,
+  course: Course,
+  partial = false,
+) {
+  const topics = courseTopics(c, course.id);
+  const offers = (topics ?? [defaultTopic(c, course.id)]).map((topic) => ({
+    topic,
+    offer: educationOffer(c, course, topic, partial),
+  }));
+  const chosen =
+    offers.find((x) => x.offer.available || x.offer.configurable) ?? offers[0];
+  return {
+    offers,
+    selected: chosen,
+    available: offers.some((x) => x.offer.available || x.offer.configurable),
+    varying:
+      new Set(
+        offers
+          .filter((x) => !x.offer.same && !x.offer.plan.duplicate)
+          .map((x) => x.offer.time),
+      ).size > 1,
   };
 }
 export function includedTraining(c: Character) {
@@ -152,6 +208,11 @@ export function trainingName(id: string): string {
   if (direct) return direct.name;
   if (id.startsWith("language:")) return "Язык: " + id.slice(9);
   if (id.startsWith("literacy:")) return "Грамотность: " + id.slice(9);
+  const specialized = catalogs.courses.find(
+    (x) => needsTopic(x.id) && id.startsWith(x.id + ":"),
+  );
+  if (specialized)
+    return specialized.name + ": " + id.slice(specialized.id.length + 1);
   return (
     (
       {

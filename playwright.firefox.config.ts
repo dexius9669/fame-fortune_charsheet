@@ -4,7 +4,12 @@ import base from "./playwright.config";
 // Optional local cross-browser check; the existing Chromium/Pages workflow is unchanged.
 export default defineConfig({
   ...base,
-  testMatch: ["polish.spec.ts", "polish-visual.spec.ts"],
+  testMatch: [
+    "polish.spec.ts",
+    "polish-visual.spec.ts",
+    "release-fixes.spec.ts",
+    "release-visual.spec.ts",
+  ],
   projects: [
     {
       name: "firefox",

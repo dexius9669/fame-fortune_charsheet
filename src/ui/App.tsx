@@ -728,8 +728,9 @@ function CreationReview({ c, change }: ScreenProps) {
         </dd>
         <dt>Образование</dt>
         <dd>
-          {fmtDays(edu.spent)} из {fmtDays(edu.budget.total)}. Остаток{" "}
-          {fmtDays(Math.max(0, edu.remaining))} после завершения теряется.
+          Использовано: {fmtDays(edu.spent)}. Всего: {fmtDays(edu.budget.total)}
+          . Остаток {fmtDays(Math.max(0, edu.remaining))} после завершения
+          теряется.
         </dd>
         <dt>Языки</dt>
         <dd>

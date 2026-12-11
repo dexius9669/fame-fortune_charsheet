@@ -1,3 +1,4 @@
+import { dayText } from "./text";
 import { useState } from "react";
 import { catalogs, type Course } from "../data";
 import { newId } from "../model/character";
@@ -16,7 +17,7 @@ import {
   resolveCourse,
 } from "../engine/education";
 import { scores } from "../engine/equipment";
-import { studyTopic } from "../presentation/education";
+import { educationOffer, studyTopic } from "../presentation/education";
 import { gearById } from "../data";
 import { syncArts } from "../engine/magic";
 import {
@@ -49,7 +50,8 @@ export function Education({ c, change, notice }: ScreenProps) {
   const education = educationResult(c),
     course = catalogs.courses.find((x) => x.id === courseId)!,
     preview = makeStudy(c, courseId, topic),
-    plan = planCourse(c, preview, education.known);
+    plan = planCourse(c, preview, education.known),
+    previewOffer = educationOffer(c, course, topic);
   const courses = catalogs.courses.filter(
     (x) =>
       (!category || x.category === category) &&
@@ -64,6 +66,20 @@ export function Education({ c, change, notice }: ScreenProps) {
         entry.completed = false;
         entry.studiedDays = partial;
       }
+      const offered = educationOffer(d, course, topic);
+      if (
+        offered.same ||
+        planCourse(d, entry, educationResult(d).known).duplicate
+      )
+        throw new Error(
+          "Эта программа или специализация уже выбрана. Продолжайте существующее обучение.",
+        );
+      if (
+        d.mode === "creation" &&
+        educationResult({ ...d, education: [...d.education, entry] })
+          .remaining < 0
+      )
+        throw new Error("Недостаточно времени начального образования.");
       d.education.push(entry);
     });
   return (
@@ -206,6 +222,7 @@ export function Education({ c, change, notice }: ScreenProps) {
             className="primary"
             disabled={
               !confirmed ||
+              previewOffer.same ||
               plan.duplicate ||
               (c.mode === "creation" &&
                 (incomplete ? partial : plan.days) > education.remaining)
@@ -274,6 +291,12 @@ export function Education({ c, change, notice }: ScreenProps) {
                       ×
                     </button>
                   </div>
+                  {previewOffer.same && (
+                    <p className="hint">
+                      Эта программа или специализация уже выбрана. Продолжайте
+                      существующее обучение.
+                    </p>
+                  )}
                   {expanded === entry.id && (
                     <div className="row-detail">
                       <p className="hint">{plan.reason}</p>
@@ -521,7 +544,8 @@ export function Education({ c, change, notice }: ScreenProps) {
                           Перерывы:{" "}
                           {entry.breaks
                             .map(
-                              (x) => `${x.days} дн., потеря ${fmtDays(x.loss)}`,
+                              (x) =>
+                                `${dayText(x.days)}, потеря ${fmtDays(x.loss)}`,
                             )
                             .join("; ")}
                         </p>

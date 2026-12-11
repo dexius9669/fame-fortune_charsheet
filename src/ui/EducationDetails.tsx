@@ -37,9 +37,10 @@ export function CourseDetails({
           </p>
           {!result.complete && (
             <p>
-              Пройдено {fmtDays(result.progress)} из {fmtDays(result.plan.days)}
-              . Возможности полной программы ниже доступны после её завершения;
-              отдельная фактическая оружейная практика указана отдельно.
+              Пройдено: {fmtDays(result.progress)}. Полный срок:{" "}
+              {fmtDays(result.plan.days)}. Возможности полной программы ниже
+              доступны после её завершения; отдельная фактическая оружейная
+              практика указана отдельно.
             </p>
           )}
           {actual.length > 0 && (

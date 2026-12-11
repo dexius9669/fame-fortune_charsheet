@@ -1,5 +1,4 @@
 import { test, expect } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
 import { person, trained } from "../tests/helpers";
 import { buyItem } from "../src/engine/equipment";
 import { exportCharacter } from "../src/storage";
@@ -71,9 +70,8 @@ test("POL: полный и компактный печатные листы со
       expect(t.text.right).toBeLessThanOrEqual(t.cell.right);
     }
     if (info.project.name === "desktop") {
-      await mkdir("docs/polish-screenshots", { recursive: true });
       await page.pdf({
-        path: `docs/polish-screenshots/print-${mode === "полный" ? "full" : "compact"}.pdf`,
+        path: info.outputPath(`print-${mode === "полный" ? "full" : "compact"}.pdf`),
         format: "A4",
         printBackground: false,
       });

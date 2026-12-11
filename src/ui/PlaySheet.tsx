@@ -1,3 +1,4 @@
+import { formulaText, numberText } from "./text";
 import { useState } from "react";
 import { traits, traitNames } from "../model/character";
 import { fatigueState, modifiers, plus, weakened } from "../engine/core";
@@ -5,6 +6,7 @@ import { attackProfile } from "../engine/combat";
 import {
   addWounds,
   ammunitionType,
+  ammunitionVariants,
   containerCapacity,
   containerCount,
   containerType,
@@ -28,9 +30,13 @@ import { Combat, Derived, Health } from "./Sheet";
 import { Errors, Modal, Section, type ScreenProps } from "./shared";
 import { LogisticsSummary } from "./Inventory";
 import { characterWarnings } from "../engine/character";
-import { AmmunitionReceipt, ReceiveStockButton } from "./StockControls";
+import {
+  AmmunitionReceipt,
+  AmmunitionChoice,
+  ReceiveStockButton,
+} from "./StockControls";
 import { LearnedEducation } from "./EducationDetails";
-import { itemText } from "./text";
+import { supplyText } from "./text";
 
 const supplies = new Set([
   "torches",
@@ -87,7 +93,8 @@ export function Overview(
   const { c, change, openMagic, openInventory } = props;
   const [editor, setEditor] = useState(""),
     [expandedWeapon, setExpandedWeapon] = useState(""),
-    [receivedAmmo, setReceivedAmmo] = useState("");
+    [receivedAmmo, setReceivedAmmo] = useState(""),
+    [spentAmmo, setSpentAmmo] = useState("");
   const values = scores(c);
   const weapons = owned(c).filter(
     (x) => itemDefinition(x).category === "weapon" && x.location === "self",
@@ -265,13 +272,13 @@ export function Overview(
                   <div
                     className="weapon-ba"
                     role="cell"
-                    data-wounds={p.wounds}
-                    aria-label={`БА ${p.canAttack ? plus(p.modifier) : "недоступен"}, ранения ${p.wounds}`}
+                    data-wounds={numberText(p.wounds)}
+                    aria-label={`БА ${p.canAttack ? plus(p.modifier) : "недоступен"}, ранения ${numberText(p.wounds)}`}
                   >
                     {p.canAttack ? plus(p.modifier) : "—"}
                   </div>
                   <div className="weapon-wounds" role="cell">
-                    {p.wounds}
+                    {numberText(p.wounds)}
                   </div>
                   <div className="weapon-props" role="cell">
                     {def.body || "Без особых свойств."}
@@ -298,9 +305,11 @@ export function Overview(
                           className="qty-button"
                           aria-label={`Израсходовать: ${ammoLabels[ammoKind].one} для ${x.name}`}
                           disabled={ammoQuantity <= 0}
-                          onClick={() =>
-                            change((d) => spendAmmunition(d, ammoKind))
-                          }
+                          onClick={() => {
+                            if (ammunitionVariants(c, ammoKind).length > 1)
+                              setSpentAmmo(ammoKind);
+                            else change((d) => spendAmmunition(d, ammoKind));
+                          }}
                         >
                           −
                         </button>
@@ -473,7 +482,7 @@ export function Overview(
                         ? x.full
                           ? `Полных бурдюков: ${x.quantity}`
                           : `Пустых бурдюков: ${x.quantity}`
-                        : `${itemText(x.quantity)} · ${x.containerId ? "в ёмкости" : "при себе"}`}
+                        : `${supplyText(x.quantity, ammunitionType(x) || itemDefinition(x).id)} · ${x.containerId ? "в ёмкости" : "при себе"}`}
                     </small>
                   </span>
                   <span className="supply-controls">
@@ -521,6 +530,13 @@ export function Overview(
         </p>
       </Section>
 
+      {spentAmmo && (
+        <AmmunitionChoice
+          {...props}
+          kind={spentAmmo}
+          close={() => setSpentAmmo("")}
+        />
+      )}
       {receivedAmmo && (
         <AmmunitionReceipt
           {...props}
@@ -545,7 +561,7 @@ export function Overview(
           </button>
           {arts(c).length > 0 && (
             <button onClick={openMagic}>
-              Магия · {knownSpells(c).length} формул
+              Магия · {formulaText(knownSpells(c).length)}
             </button>
           )}
         </div>

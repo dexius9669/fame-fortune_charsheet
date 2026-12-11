@@ -8,9 +8,12 @@ import {
   courseSummary,
   defaultTopic,
   educationOffer,
+  educationAvailability,
+  courseTopics,
   includedTraining,
   needsTopic,
   weaponName,
+  trainingName,
 } from "../presentation/education";
 import { CourseDetails, LearnedEducation } from "./EducationDetails";
 import { Education as EducationEditor } from "./Education";
@@ -74,6 +77,12 @@ export function Education(props: ScreenProps) {
   };
   const offerFor = (course: Course, topic?: string, half = false) =>
     educationOffer(c, course, topic, half);
+  const availability = new Map(
+    catalogs.courses.map((course) => [
+      course.id,
+      educationAvailability(c, course),
+    ]),
+  );
   const rows = catalogs.courses.filter((course) => {
     if (
       !matchesCategory(course, category) ||
@@ -83,18 +92,9 @@ export function Education(props: ScreenProps) {
     )
       return false;
     if (!availableOnly) return true;
-    const o = offerFor(course),
-      h = course.weapon ? offerFor(course, undefined, true) : null;
     return (
-      o.available ||
-      h?.available ||
-      (needsTopic(course.id) &&
-        !o.same &&
-        !o.plan.duplicate &&
-        !o.budgetError &&
-        o.errors.every((x) =>
-          /Укажите язык|сначала необходимо знать устный язык/.test(x),
-        ))
+      availability.get(course.id)!.available ||
+      (course.weapon && educationAvailability(c, course, true).available)
     );
   });
   const add = (
@@ -123,11 +123,17 @@ export function Education(props: ScreenProps) {
   const choose = (course: Course, half = false) => {
     if (needsTopic(course.id)) {
       setConfigure(course);
-      setTopic(defaultTopic(c, course.id));
+      setTopic(
+        availability.get(course.id)?.selected?.topic ??
+          defaultTopic(c, course.id),
+      );
       setPartial(half);
     } else add(course, defaultTopic(c, course.id), half);
   };
   const remaining = Math.max(0, education.remaining);
+  const configuredOffer = configure
+    ? offerFor(configure, topic, partial)
+    : null;
   return (
     <>
       <Section
@@ -191,18 +197,12 @@ export function Education(props: ScreenProps) {
             )}
             <div className="catalog-list" aria-label="Каталог обучения">
               {rows.map((course) => {
-                const o = offerFor(course),
+                const context = availability.get(course.id)!,
+                  o = context.selected?.offer ?? offerFor(course),
                   half = course.weapon
                     ? offerFor(course, undefined, true)
                     : null;
-                const contextAvailable =
-                  needsTopic(course.id) &&
-                  !o.same &&
-                  !o.plan.duplicate &&
-                  !o.budgetError &&
-                  o.errors.every((x) =>
-                    /Укажите язык|сначала необходимо знать устный язык/.test(x),
-                  );
+                const contextAvailable = context.available;
                 return (
                   <article
                     className="course-catalog-row"
@@ -215,9 +215,8 @@ export function Education(props: ScreenProps) {
                       <small
                         className={o.same || o.plan.duplicate ? "positive" : ""}
                       >
-                        {contextAvailable ||
-                        (o.reason === "Доступно" && needsTopic(course.id))
-                          ? "Нужно уточнение"
+                        {contextAvailable && needsTopic(course.id)
+                          ? "Выберите специализацию"
                           : o.reason}
                       </small>
                       <CourseDetails course={course} />
@@ -229,7 +228,11 @@ export function Education(props: ScreenProps) {
                         </small>
                       )}
                       <b>
-                        {o.plan.duplicate ? "Включено" : fmtDays(o.plan.days)}
+                        {context.varying
+                          ? "Срок зависит от специализации"
+                          : o.plan.duplicate
+                            ? "Включено"
+                            : fmtDays(o.plan.days)}
                       </b>
                       <button
                         aria-label={`Добавить: ${course.name}`}
@@ -370,35 +373,23 @@ export function Education(props: ScreenProps) {
           close={() => setConfigure(null)}
         >
           <p>{courseSummary(configure)}</p>
-          {configure.id === "literacy" ? (
+          {courseTopics(c, configure.id) ? (
             <Select
-              label="Язык грамотности"
+              label={
+                configure.id === "literacy"
+                  ? "Язык грамотности"
+                  : configure.id === "engineer"
+                    ? "Инженерная область"
+                    : "Вид лука"
+              }
               value={topic}
               onChange={setTopic}
-              options={languageList(c)
-                .filter((x) => x.spoken)
-                .map((x) => ({ value: x.name, label: x.name }))}
-            />
-          ) : configure.id === "engineer" ? (
-            <Select
-              label="Инженерная область"
-              value={topic}
-              onChange={setTopic}
-              options={[
-                { value: "Гражданская", label: "Гражданская" },
-                { value: "Военная", label: "Военная" },
-              ]}
-            />
-          ) : configure.id === "soldier-bow" ? (
-            <Select
-              label="Вид лука"
-              value={topic}
-              onChange={setTopic}
-              options={[
-                { value: "shortbow", label: "Лук, короткий" },
-                { value: "longbow", label: "Лук, длинный" },
-                { value: "compositebow", label: "Лук, составной" },
-              ]}
+              options={availability
+                .get(configure.id)!
+                .offers.map(({ topic: value, offer }) => ({
+                  value,
+                  label: `${configure.id === "soldier-bow" ? weaponName(value) : value} — ${offer.plan.duplicate ? "освоено" : offer.same ? "уже выбрано" : offer.available ? "доступно, " + fmtDays(offer.time) : offer.reason}`,
+                }))}
             />
           ) : (
             <Field
@@ -418,15 +409,34 @@ export function Education(props: ScreenProps) {
             />
           )}
           <p>
-            Срок: {fmtDays(offerFor(configure, topic, partial).time)}.{" "}
-            {configure.requirements}
+            Срок: {fmtDays(configuredOffer!.time)}. {configure.requirements}
           </p>
-          <Errors errors={offerFor(configure, topic, partial).errors} />
+          {configuredOffer!.entry.courseId !== configure.id && (
+            <p className="hint">
+              Другой вид лука изучается отдельным курсом владения оружием.
+              Военная программа повторно не проходится.
+            </p>
+          )}
+          {configuredOffer!.plan.credit > 0 && (
+            <p>Зачтено: {fmtDays(configuredOffer!.plan.credit)}.</p>
+          )}
+          {configuredOffer!.gains.length > 0 && (
+            <p>
+              Приобретаемые умения:{" "}
+              {configuredOffer!.gains.map(trainingName).join(" · ")}.
+            </p>
+          )}
+          <p>{configuredOffer!.reason}</p>
+          {creation && (
+            <p>
+              Останется начального образования:{" "}
+              {fmtDays(education.remaining - configuredOffer!.time)}.
+            </p>
+          )}
+          <Errors errors={configuredOffer!.errors} />
           <button
             className="primary"
-            disabled={
-              !topic.trim() || !offerFor(configure, topic, partial).available
-            }
+            disabled={!topic.trim() || !configuredOffer!.available}
             onClick={() => add(configure, topic, partial)}
           >
             Добавить обучение

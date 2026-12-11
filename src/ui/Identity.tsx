@@ -1,3 +1,4 @@
+import { monthText } from "./text";
 import {
   origins,
   physicalTraits,
@@ -247,7 +248,7 @@ export function OriginScreen({ c, change }: ScreenProps) {
           value={c.generation.origin}
           options={Object.entries(origins).map(([value, x]) => ({
             value,
-            label: `${x.name} · ${x.months} месяцев`,
+            label: `${x.name} · ${monthText(x.months)}`,
           }))}
           onChange={(s) =>
             change((d) => {

@@ -156,6 +156,7 @@ describe("INV-01/02/03 автоматическая экипировка тол�
   it("бурдюк продаётся пустым, услуги не создают груза", () => {
     const c = rich();
     buyItem(c, "waterskin");
+    c.mode = "campaign";
     buyItem(c, "bed-common");
     expect(stock(c, "waterskin")[0].full).toBe(false);
     expect(c.items.find((x) => x.catalogId === "bed-common")!.status).toBe(

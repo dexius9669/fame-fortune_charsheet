@@ -2,7 +2,14 @@ import { catalogs, type Gear } from "../data";
 import type { Character } from "../model/character";
 import { educationResult } from "../engine/education";
 import { moneyValue, sum } from "../engine/core";
-import { purchaseKey, purchaseReturnReason } from "../engine/equipment";
+import {
+  purchaseKey,
+  purchaseReturnReason,
+  purchasePackReturnReason,
+} from "../engine/equipment";
+
+export const masteryFilterApplies = (category: string) =>
+  !category || category === "weapon";
 
 export const proficiencyLabel = (modifier: number) =>
   modifier === 1
@@ -22,9 +29,11 @@ export function shopGoods(
   const { weaponModifiers } = educationResult(c);
   const rows = catalogs.gear.filter(
     (g) =>
+      (c.mode !== "creation" || g.category !== "service") &&
       (!category || g.category === category) &&
       g.name.toLocaleLowerCase("ru").includes(query.toLocaleLowerCase("ru")) &&
       (!masteredOnly ||
+        !masteryFilterApplies(category) ||
         (g.category === "weapon" && weaponModifiers[g.training ?? ""] === 1)) &&
       (!affordableOnly ||
         (g.priceBronze !== null && g.priceBronze <= moneyValue(c.money))),
@@ -58,6 +67,7 @@ export function purchaseReceipts(c: Character, catalogId?: string) {
       quantity: sum(parts.map((x) => x.quantity)),
       paidBronze: sum(parts.map((x) => x.paidBronze)),
       reason: purchaseReturnReason(c, parts[0].id),
+      packReason: purchasePackReturnReason(c, parts[0].id),
     };
   });
 }

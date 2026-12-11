@@ -1,3 +1,4 @@
+import { roundText } from "./text";
 import { catalogs, groupNames, spellById } from "../data";
 import { fmtDays } from "../engine/core";
 import { educationResult, languageList, makeStudy } from "../engine/education";
@@ -83,7 +84,7 @@ export function InitialMagic({
                 <small>
                   {s.modes
                     .filter((m) => m.cost <= 3 && m.cost <= strainLimit(c))
-                    .map((m) => `${m.cost} Напряжения, ${m.rounds} раунд.`)
+                    .map((m) => `${m.cost} Напряжения, ${roundText(m.rounds)}`)
                     .join(" · ")}
                 </small>
                 <Rule title="Подробнее о формуле" body={s.body} line={s.line} />

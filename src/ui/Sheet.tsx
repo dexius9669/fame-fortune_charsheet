@@ -1,3 +1,4 @@
+import { hourText, numberText } from "./text";
 import { useState } from "react";
 import { newId, recordRuling, type Character } from "../model/character";
 import {
@@ -59,7 +60,7 @@ export function Summary({ c }: { c: Character }) {
           При достижении предела персонаж погибает, если нет особого исключения.
         </Help>
         <strong>
-          {c.vitals.wounds} <i>/ {limit}</i>
+          {numberText(c.vitals.wounds)} <i>/ {limit}</i>
         </strong>
         <small>
           {state}
@@ -258,7 +259,7 @@ export function Health({ c, change, notice }: ScreenProps) {
       <Section title="Жизнь и состояние">
         <div className="health-toolbar">
           <div className="large-value">
-            {c.vitals.wounds}
+            {numberText(c.vitals.wounds)}
             <span> / {woundText(woundLimit(c))}</span>
           </div>
           <div className="toolbar">
@@ -357,7 +358,7 @@ export function Health({ c, change, notice }: ScreenProps) {
           <p className="micro">
             Уже учтено:{" "}
             {c.vitals.effortKind === "heavy"
-              ? `${c.vitals.effortElapsed} ч.`
+              ? hourText(c.vitals.effortElapsed)
               : roundText(c.vitals.effortElapsed)}
             . При переноске Нагрузки выше Вместимости интервалы усталости
             сокращаются вдвое.
@@ -448,10 +449,11 @@ export function Health({ c, change, notice }: ScreenProps) {
           </button>
         </div>
         <p className="micro">
-          Личное время: {c.magic.timeHours} ч. Последнее снятие Напряжения:{" "}
+          Личное время: {hourText(c.magic.timeHours)}. Последнее снятие
+          Напряжения:{" "}
           {c.magic.lastRestHour === null
             ? "ещё не отмечено"
-            : c.magic.lastRestHour + " ч."}
+            : hourText(c.magic.lastRestHour)}
           . Суточный вред учитывается перед естественным заживлением.
         </p>
         <div className="fields two">

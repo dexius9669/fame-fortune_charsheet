@@ -1,3 +1,5 @@
+import { hourText } from "./text";
+import { formulaText, roundText } from "./text";
 import { useState } from "react";
 import { catalogs, groupNames, spellById } from "../data";
 import { makeRecord, newId, recordRuling } from "../model/character";
@@ -126,7 +128,7 @@ export function Magic({ c, change }: ScreenProps) {
             </b>
           </span>
           <span>
-            Известно <b>{known.length} формул</b>
+            Известно <b>{formulaText(known.length)}</b>
           </span>
           <span>
             <b>
@@ -408,7 +410,7 @@ export function Magic({ c, change }: ScreenProps) {
                 onChange={(s) => setBaseCost(Number(s))}
                 options={formula.modes.map((x) => ({
                   value: String(x.cost),
-                  label: `${x.cost} · ${x.rounds} раунд. · ${x.save ? x.save + "+" : "без спасброска"}`,
+                  label: `${x.cost} · ${roundText(x.rounds)} · ${x.save ? x.save + "+" : "без спасброска"}`,
                 }))}
               />
             )}
@@ -643,7 +645,7 @@ export function Magic({ c, change }: ScreenProps) {
                     c,
                     spellById[x.formulaId]?.group ?? "common",
                   ) ?? "недоступно"}{" "}
-                  / сутки; следующая оплата в {x.nextDueHour} ч.
+                  / сутки; время следующей оплаты: {hourText(x.nextDueHour)}
                 </span>
                 <button
                   disabled={!x.active || c.magic.timeHours < x.nextDueHour}
@@ -835,7 +837,7 @@ export function Magic({ c, change }: ScreenProps) {
                   {item.name} ·{" "}
                   {item.magic.activeMode ? "действует" : "готов к применению"}
                   {item.magic.remainingRounds
-                    ? ` · ${item.magic.remainingRounds} раунд.`
+                    ? ` · ${roundText(item.magic.remainingRounds)}`
                     : ""}
                 </summary>
                 <p>
