@@ -145,7 +145,8 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
             <>
               {helpers.length > 0 && (
                 <Select
-                  label={`Помощь предмета при поддержании: ${e.name}`}
+                  label="Помощь предмета"
+                  ariaLabel={`Помощь предмета при поддержании: ${e.name}`}
                   value={selectedSupport}
                   onChange={setSupport}
                   options={[
@@ -158,7 +159,8 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
                 />
               )}
               <Select
-                label={`Выбор поддержания: ${e.target}`}
+                label="Поддержание"
+                ariaLabel={`Выбор поддержания: ${e.target}`}
                 value={m.choice}
                 onChange={(v) =>
                   change((d) =>
@@ -185,7 +187,7 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
               />
               {competing && (
                 <Num
-                  label={`Очередность оплаты: ${e.target}`}
+                  label="Очередность оплаты"
                   min={1}
                   value={(m.order ?? 0) + 1}
                   onChange={(n) =>
@@ -278,7 +280,8 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
           </p>
           {helpers.length > 0 && (
             <Select
-              label={`Помощь предмета при восстановлении: ${e.target}`}
+              label="Помощь предмета"
+              ariaLabel={`Помощь предмета при восстановлении: ${e.target}`}
               value={selectedSupport}
               onChange={setSupport}
               options={[
@@ -291,14 +294,14 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
             />
           )}
           <Num
-            label={`Расстояние до цели: ${e.target}`}
+            label="Расстояние до цели"
             value={distance}
             min={0}
             max={48}
             onChange={setDistance}
           />
           <Check
-            label={`Наличие цели и расстояние подтверждены Рефери: ${e.target}`}
+            label="Цель и расстояние подтверждены Рефери"
             value={confirmed}
             onChange={setConfirmed}
           />
@@ -324,7 +327,7 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
         <summary>Подробнее · условия и результат</summary>
         <Rule title="Описание воздействия" body={e.notes} />
         <Field
-          label={`Результат: ${e.name}`}
+          label="Результат"
           value={e.status === "pending" ? result : (e.result ?? "")}
           multiline
           onChange={(s) =>
@@ -338,14 +341,15 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
         {(e.status === "pending" || needsReview) && (
           <>
             <Select
-              label={`Вид продолжительности: ${e.name}`}
+              label="Вид продолжительности"
+              ariaLabel={`Вид продолжительности: ${e.name}`}
               value={kind}
               onChange={(s) => setKind(s as DurationKind)}
               options={durations}
             />
             {["rounds", "minutes", "hours", "days"].includes(kind) && (
               <Num
-                label={`Продолжительность: ${e.name}`}
+                label="Продолжительность"
                 min={0}
                 step="any"
                 value={amount}

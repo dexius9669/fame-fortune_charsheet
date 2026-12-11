@@ -2,79 +2,105 @@ import type { Course } from "../data";
 import { fmtDays } from "../engine/core";
 import { educationResult, type EducationEntry } from "../engine/education";
 import {
+  courseSummary,
   studyTopic,
   trainingName,
   weaponName,
 } from "../presentation/education";
 import { proficiencyLabel } from "../presentation/shop";
-import { Markdown, type ScreenProps } from "./shared";
+import { ReferenceButton, type ScreenProps } from "./shared";
+
+function referenceFor(course: Course) {
+  return course.weapon
+    ? "Владение оружием"
+    : "Формальное и неформальное обучение";
+}
 
 export function CourseDetails({
   course,
   result,
+  gained = [],
+  weapons = {},
 }: {
   course: Course;
   result?: EducationEntry;
+  gained?: string[];
+  weapons?: Record<string, number>;
 }) {
-  const actual =
-    result?.grants.filter(
-      (id) =>
-        id !== result.entry.courseId &&
-        !id.startsWith("weapon:") &&
-        trainingName(id) !== course.name,
-    ) ?? [];
-  const weapons = Object.entries(result?.weaponModifiers ?? {});
+  const ids = result ? result.grants : gained;
+  const actual = ids.filter(
+    (id) =>
+      id !== course.id &&
+      !id.startsWith("weapon:") &&
+      trainingName(id) !== course.name,
+  );
+  const weaponRows = Object.entries(result?.weaponModifiers ?? weapons);
   return (
-    <details className="course-more">
-      <summary>Подробнее</summary>
-      {result && (
-        <div className="acquired-training">
-          <p>
-            <b>
-              {result.complete ? "Программа освоена" : "Обучение не завершено"}
-            </b>
-            {studyTopic(result.entry) ? ` · ${studyTopic(result.entry)}` : ""}.
+    <div className="course-facts">
+      {result ? (
+        <>
+          <p className="course-gains">
+            {result.complete ? "Освоено" : "Обучение не завершено"}.
           </p>
           {!result.complete && (
-            <p>
-              Пройдено: {fmtDays(result.progress)}. Полный срок:{" "}
-              {fmtDays(result.plan.days)}. Возможности полной программы ниже
-              доступны после её завершения; отдельная фактическая оружейная
-              практика указана отдельно.
+            <p className="hint">
+              Пройдено {fmtDays(result.progress)} из {fmtDays(result.plan.days)}
+              . Осталось{" "}
+              {fmtDays(Math.max(0, result.plan.days - result.progress))}.
             </p>
           )}
+          {weaponRows.map(([id, n]) => (
+            <p className="course-benefit" key={id}>
+              {weaponName(id)}: {proficiencyLabel(n)}
+              {n === 1 ? " к БА" : ""}.
+            </p>
+          ))}
           {actual.length > 0 && (
-            <p>Приобретено: {actual.map(trainingName).join(" · ")}.</p>
+            <p className="course-benefit">
+              Приобретено: {actual.map(trainingName).join(" · ")}.
+            </p>
           )}
-          {weapons.length > 0 && (
-            <ul>
-              {weapons.map(([id, n]) => (
-                <li key={id}>
-                  {weaponName(id)} · {proficiencyLabel(n)}
-                </li>
-              ))}
-            </ul>
+          {!weaponRows.length && !actual.length && (
+            <p className="hint">
+              {result.complete
+                ? courseSummary(course)
+                : "Умения полной программы появятся после её завершения."}
+            </p>
           )}
-          {!result.complete && !weapons.length && (
-            <p>Включённые умения полной программы ещё не приобретены.</p>
+          {result.plan.reason !== "Полный курс" && (
+            <p className="hint">{result.plan.reason}.</p>
           )}
-          {result.plan.reason !== "Полный курс" && <p>{result.plan.reason}.</p>}
           {result.entry.extraLanguage && (
-            <p>Дополнительный язык: {result.entry.extraLanguage}.</p>
+            <p className="hint">
+              Дополнительный язык: {result.entry.extraLanguage}.
+            </p>
           )}
-          {result.entry.notes && <p>{result.entry.notes}</p>}
-        </div>
+          {result.entry.notes && <p className="hint">{result.entry.notes}</p>}
+        </>
+      ) : (
+        <>
+          {course.requirements && (
+            <p className="micro">Требования: {course.requirements}</p>
+          )}
+          {weaponRows.map(([id, n]) => (
+            <p className="course-benefit" key={id}>
+              {weaponName(id)}: {proficiencyLabel(n)}
+              {n === 1 ? " к БА" : ""}.
+            </p>
+          ))}
+          {actual.length > 0 && (
+            <p className="course-benefit">
+              Даёт: {actual.map(trainingName).join(" · ")}.
+            </p>
+          )}
+        </>
       )}
-      <p className="hint">
-        {result && !result.complete
-          ? "Полная программа и возможности дальнейшего обучения"
-          : "Содержание программы и возможности дальнейшего обучения"}
-      </p>
-      <Markdown>{course.body}</Markdown>
-      {course.requirements && !course.body.includes(course.requirements) && (
-        <p>Требования: {course.requirements}</p>
-      )}
-    </details>
+      <ReferenceButton title={referenceFor(course)}>
+        {course.weapon
+          ? `Правила: ${referenceFor(course)}`
+          : "Правила обучения"}
+      </ReferenceButton>
+    </div>
   );
 }
 

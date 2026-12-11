@@ -479,7 +479,7 @@ export function Magic({ c, change }: ScreenProps) {
           >
             Начать подготовку и накопить Напряжение
           </button>
-          {prepared && (
+          {prepared && prepared.status !== "Завершено" && (
             <div className="preparation">
               <h3>
                 {spellById[prepared.formulaId]?.name ?? "Пробуждение предмета"}{" "}
@@ -519,7 +519,15 @@ export function Magic({ c, change }: ScreenProps) {
           )}
         </Section>
       )}
-      <Section title="Каталог Чар, Песен и Рун">
+      {c.mode === "campaign" && (
+        <>
+          <MagicItems c={c} change={change} notice={() => {}} />
+          <ActiveEffects c={c} change={change} notice={() => {}} />
+        </>
+      )}
+      <details className="section details">
+        <summary>Каталог Чар, Песен и Рун · обучение</summary>
+
         <div className="fields two">
           <Field
             label="Поиск магической формулы"
@@ -622,10 +630,13 @@ export function Magic({ c, change }: ScreenProps) {
             );
           })}
         </div>
-      </Section>
+      </details>
+
       {hasArts.length > 0 && c.mode === "campaign" && (
         <>
-          <Section title="Начертания и постоянные зачарования">
+          <details className="section details">
+            <summary>Начертания и постоянные зачарования</summary>
+
             <div className="ledger">
               <span>
                 За последние 365 дней{" "}
@@ -774,13 +785,7 @@ export function Magic({ c, change }: ScreenProps) {
                 />
               </article>
             ))}
-          </Section>
-        </>
-      )}
-      {c.mode === "campaign" && (
-        <>
-          <MagicItems c={c} change={change} notice={() => {}} />
-          <ActiveEffects c={c} change={change} notice={() => {}} />
+          </details>
         </>
       )}
       {c.mode === "creation" && education.remaining < 0 && (
