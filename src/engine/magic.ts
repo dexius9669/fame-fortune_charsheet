@@ -314,11 +314,15 @@ export function startCast(
   if (ownCost > 0 && c.magic.strain + ownCost > strainLimit(c))
     throw new Error("Недостаточно свободного Предела Напряжения.");
   if (support) {
-    if (moon) support.magic.activeMode = "";
-    else if (support.magic.poolKind === "none") support.magic.usesLeft--;
-    else support.magic.poolUsed += covered;
-    if ((support.magic.effectId || support.name) === "Жемчужина")
+    if (moon) {
       support.magic.activeMode = "";
+      endItemPropertyEffect(c, support.id, "discount", "Скидка израсходована");
+    } else if (support.magic.poolKind === "none") support.magic.usesLeft--;
+    else support.magic.poolUsed += covered;
+    if ((support.magic.effectId || support.name) === "Жемчужина") {
+      support.magic.activeMode = "";
+      endItemPropertyEffect(c, support.id, "reserve", "Запас израсходован");
+    }
   }
   c.magic.strain += ownCost;
   let rounds = mode.rounds;
@@ -548,8 +552,10 @@ export function payMaintenance(c: Character, id: string, supportId = "") {
   if (item && covered > 0) {
     if (item.magic.poolKind === "none") item.magic.usesLeft--;
     else item.magic.poolUsed += covered;
-    if ((item.magic.effectId || item.name) === "Жемчужина")
+    if ((item.magic.effectId || item.name) === "Жемчужина") {
       item.magic.activeMode = "";
+      endItemPropertyEffect(c, item.id, "reserve", "Запас израсходован");
+    }
   }
   effect.nextDueHour += 24;
 }
@@ -857,8 +863,7 @@ export function endMagicEffect(
   c: Character,
   id: string,
   reason = "Воздействие окончено",
-) {
-  const effect = c.magic.effects.find((x) => x.id === id);
+) {  const effect = c.magic.effects.find((x) => x.id === id);
   if (!effect) return;
   effect.active = false;
   effect.status = "ended";
@@ -871,8 +876,22 @@ export function endMagicEffect(
     }
   }
 }
-export function stopItemEffect(
+/** A one-shot item property closes its tracked effect when its charge is spent. */
+function endItemPropertyEffect(
   c: Character,
+  itemId: string,
+  property: string,
+  reason: string,
+) {
+  for (const effect of c.magic.effects)
+    if (
+      effect.sourceItemId === itemId &&
+      effect.property === property &&
+      (effect.active || effect.status === "pending")
+    )
+      endMagicEffect(c, effect.id, reason);
+}
+export function stopItemEffect(  c: Character,
   itemId: string,
   reason = "Воздействие прекращено",
 ) {

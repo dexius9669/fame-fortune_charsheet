@@ -1,4 +1,8 @@
-import { savingBonus, releaseMagicContact } from "./magic-items";
+import {
+  savingBonus,
+  releaseMagicContact,
+  refusesVoluntaryRemoval,
+} from "./magic-items";
 import { gearById, type Gear } from "../data";
 import {
   magicProperties,
@@ -208,6 +212,14 @@ export function transferItem(
     throw new Error("Нет такого количества имущества.");
   if (!["self", "stashed", ...c.companions.map((x) => x.id)].includes(location))
     throw new Error("Носильщик отсутствует.");
+  if (
+    location !== "self" &&
+    item.location === "self" &&
+    refusesVoluntaryRemoval(c, item)
+  )
+    throw new Error(
+      "Зелёный талисман удерживает носителя без колдовства: добровольно снять его нельзя. Принудительное снятие фиксируется решением Рефери в карточке предмета.",
+    );
   if (item.sharedWith.length && quantity < item.quantity)
     throw new Error(
       "Сначала согласуйте разделение совместно переносимого груза.",
@@ -288,6 +300,10 @@ export function equip(c: Character, id: string, on: boolean) {
   if (!item) return;
   if (!canEquip(item) || item.location !== "self" || item.status !== "owned")
     throw new Error("Эту вещь нельзя надеть или использовать здесь.");
+  if (!on && refusesVoluntaryRemoval(c, item))
+    throw new Error(
+      "Зелёный талисман удерживает носителя без колдовства: добровольно снять его нельзя. Принудительное снятие фиксируется решением Рефери.",
+    );
   const family = equipmentFamily(item);
   if (on && family && item.quantity > 1) item = splitItem(c, id, 1);
   if (on && family)

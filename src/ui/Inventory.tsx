@@ -10,6 +10,9 @@ import {
   waterStock,
   assignHarness,
   harnessRule,
+  companionAssignment,
+  setCompanionAssignment,
+  releaseHarness,
 } from "../engine/expedition";
 import { numberText } from "./text";
 import { dailyRationText } from "./text";
@@ -1121,18 +1124,24 @@ export function Inventory(props: ScreenProps) {
                   />
                   <Select
                     label="Назначение носильщика"
-                    value={x.assignment ?? "pack"}
+                    value={companionAssignment(c, x.id)}
                     options={[
                       { value: "pack", label: "Вьючное" },
                       { value: "mount", label: "Верховое" },
-                      { value: "draft", label: "В упряжке" },
+                      ...(x.draftFor
+                        ? [{ value: "draft", label: "В упряжке" }]
+                        : []),
                     ]}
-                    onChange={(s) =>
-                      change((d) => {
-                        d.companions.find((a) => a.id === x.id)!.assignment =
-                          s as "pack" | "mount" | "draft";
-                      })
-                    }
+                    onChange={(s) => {
+                      if (s === "draft") return;
+                      change((d) =>
+                        setCompanionAssignment(
+                          d,
+                          x.id,
+                          s as "pack" | "mount",
+                        ),
+                      );
+                    }}
                   />
                   {(
                     [
@@ -1172,17 +1181,7 @@ export function Inventory(props: ScreenProps) {
                       onChange={(s) =>
                         change((d) => {
                           const a = d.companions.find((a) => a.id === x.id)!;
-                          if (a.draftFor)
-                            assignHarness(
-                              d,
-                              a.draftFor,
-                              d.companions
-                                .filter(
-                                  (v) =>
-                                    v.draftFor === a.draftFor && v.id !== a.id,
-                                )
-                                .map((v) => v.id),
-                            );
+                          if (a.draftFor) releaseHarness(d, a.id);
                           if (s)
                             assignHarness(d, s, [
                               ...d.companions

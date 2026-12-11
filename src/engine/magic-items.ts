@@ -1,5 +1,5 @@
 import { catalogs } from "../data";
-import type { Character, Item } from "../model/character";
+import { recordRuling, type Character, type Item } from "../model/character";
 export type DurationKind =
   | "rounds"
   | "minutes"
@@ -144,6 +144,29 @@ export function hasSorcery(c: Character) {
     (c.mode === "creation" &&
       c.education.some((x) => x.courseId === "sorcery" && x.completed))
   );
+}
+/** Зелёный talisman holds a bearer without sorcery: no voluntary removal. */
+export function refusesVoluntaryRemoval(c: Character, item: Item) {
+  return (
+    item.magic.effectId === "Зелёный" &&
+    item.magic.useKind === "talisman" &&
+    !hasSorcery(c)
+  );
+}
+/** Forced removal is a Referee decision, recorded with its reason. */
+export function releaseGreenTalisman(
+  c: Character,
+  id: string,
+  reason: string,
+) {
+  const item = c.items.find((x) => x.id === id);
+  if (!item || !refusesVoluntaryRemoval(c, item))
+    throw new Error("Талисман не удерживает носителя.");
+  if (!reason.trim())
+    throw new Error("Зафиксируйте решение Рефери о принудительном снятии.");
+  recordRuling(c, "Принудительное снятие Зелёного талисмана", reason);
+  releaseMagicContact(c, id);
+  item.equipped = false;
 }
 export function magicDefinition(item: Item) {
   // A name alone never converts a custom object to a standard one.
