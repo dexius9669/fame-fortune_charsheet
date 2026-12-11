@@ -1,9 +1,8 @@
 import { useState } from "react";
-import type { DurationKind } from "../engine/magic-items";
+import { magicDefinition, type DurationKind } from "../engine/magic-items";
 import {
   advanceTime,
   assistanceAvailable,
-  endEncounter,
   endMagicEffect,
   maintenanceCost,
   maintenanceSupport,
@@ -26,6 +25,7 @@ import {
   Field,
   Num,
   Rule,
+  ReferenceButton,
   Section,
   Select,
   type ScreenProps,
@@ -86,6 +86,9 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
     [failures, setFailures] = useState(0),
     [permanent, setPermanent] = useState(false);
   const formulaName = spellById[e.formulaId]?.name;
+  const sourceItem = c.items.find((x) => x.id === e.sourceItemId);
+  const referenceTitle =
+    formulaName ?? (sourceItem && magicDefinition(sourceItem)?.name);
   const isMind = formulaName === "Подчинение разума",
     hasResistance = isMind || formulaName === "Преследование",
     isWind = ["Ветер", "Песня Ветра"].includes(formulaName ?? "");
@@ -325,7 +328,13 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
       )}
       <details>
         <summary>Подробнее · условия и результат</summary>
-        <Rule title="Описание воздействия" body={e.notes} />
+        {referenceTitle ? (
+          <ReferenceButton title={referenceTitle}>
+            Полное описание в справочнике
+          </ReferenceButton>
+        ) : (
+          <Rule title="Описание воздействия" body={e.notes} />
+        )}
         <Field
           label="Результат"
           value={e.status === "pending" ? result : (e.result ?? "")}
@@ -558,19 +567,15 @@ function LegacyPreparation({ change }: ScreenProps) {
     </details>
   );
 }
-export function ActiveEffects(
-  props: ScreenProps & { source?: "items" | "spells" },
-) {
-  const { c, change, source = "spells" } = props;
-  const effects = c.magic.effects.filter((e) =>
-      source === "items" ? !!e.sourceItemId : !e.sourceItemId,
-    ),
+export function ActiveEffects(props: ScreenProps) {
+  const { c, change } = props;
+  const effects = c.magic.effects,
     active = effects.filter(
       (e) =>
         e.active || ["pending", "suspended", "due"].includes(e.status ?? ""),
     ),
     ended = effects.filter((e) => !active.includes(e)),
-    oldPrep = source === "spells" && c.magic.preparation?.reviewRequired;
+    oldPrep = c.magic.preparation?.reviewRequired;
   if (!effects.length && !oldPrep) return null;
   const content = (
     <>
@@ -594,12 +599,6 @@ export function ActiveEffects(
       )}
       <details>
         <summary>Учёт игрового времени</summary>
-        <p className="micro">
-          Время всех воздействий продвигается совместно. Раунды подготовки
-          отмечаются отдельно. Сроки поддержания не сбрасываются отдыхом. При
-          совпадении сроков сначала снимается Напряжение после полноценного
-          отдыха, затем оплачивается поддержание.
-        </p>
         <div className="toolbar">
           <button onClick={() => change((d) => advanceTime(d, 1 / 600))}>
             Учесть игровой раунд
@@ -613,19 +612,9 @@ export function ActiveEffects(
           <button onClick={() => change((d) => advanceTime(d, 24))}>
             Учесть игровые сутки
           </button>
-          <button onClick={() => change((d) => endEncounter(d))}>
-            Отметить конец схватки
-          </button>
         </div>
       </details>
     </>
   );
-  return source === "items" ? (
-    <div className="item-effects">
-      <h3>Действующие воздействия предметов</h3>
-      {content}
-    </div>
-  ) : (
-    <Section title="Действующие Чары">{content}</Section>
-  );
+  return <Section title="Действующие воздействия">{content}</Section>;
 }

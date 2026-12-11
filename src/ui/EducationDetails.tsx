@@ -39,9 +39,6 @@ export function CourseDetails({
     <div className="course-facts">
       {result ? (
         <>
-          <p className="course-gains">
-            {result.complete ? "Освоено" : "Обучение не завершено"}.
-          </p>
           {!result.complete && (
             <p className="hint">
               Пройдено {fmtDays(result.progress)} из {fmtDays(result.plan.days)}

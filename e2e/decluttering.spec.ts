@@ -162,9 +162,9 @@ test("UX-06 магия: текущая подготовка и воздейст�
   await page.getByRole("button", { name: "Магия", exact: true }).click();
   const main = page.locator("main");
   await expect(main).toContainText("Подготовка магии");
-  await expect(main).toContainText("Действующие Чары");
+  await expect(main).toContainText("Действующие воздействия");
   const text = await main.innerText();
-  expect(text.indexOf("Действующие Чары")).toBeLessThan(
+  expect(text.indexOf("Действующие воздействия")).toBeLessThan(
     text.indexOf("Каталог Чар"),
   );
   const catalog = page

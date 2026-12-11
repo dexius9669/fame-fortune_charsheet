@@ -11,9 +11,6 @@ import {
 import {
   hasSorcery,
   amuletActions,
-  linkedItemDescription,
-  savingBonus,
-  type SaveContext,
   itemProperties,
   magicDefinition,
   passiveDescription,
@@ -36,15 +33,14 @@ import {
   useScroll,
 } from "../engine/magic";
 import {
-  Check,
   Field,
   Rule,
+  ReferenceButton,
   Section,
   Select,
   type ScreenProps,
 } from "./shared";
 import { roundText } from "./text";
-import { ActiveEffects } from "./MagicEffects";
 export function MagicItemCard({
   c,
   change,
@@ -85,17 +81,6 @@ export function MagicItemCard({
         {!available ? " · у другого носильщика или в хранилище" : ""}
       </p>
       {passive ? <p>{passive}</p> : brief && <p>{brief}</p>}
-      {p.effectId === "Колокольчики" && (
-        <Check
-          label="Атакующее существо владеет магией"
-          value={!!c.combat.attackerHasMagic}
-          onChange={(v) =>
-            change((d) => {
-              d.combat.attackerHasMagic = v;
-            })
-          }
-        />
-      )}
       {canEquip(item) && (
         <button
           disabled={!available || (worn && refusesVoluntaryRemoval(c, item))}
@@ -152,93 +137,105 @@ export function MagicItemCard({
             ]}
           />
         )}
-      <details>
-        <summary>Подробнее · полные свойства</summary>
-        <Rule
-          title="Свойства и ограничения по правилам"
-          body={linkedItemDescription(item, property)}
-          line={definition?.line ?? item.custom?.line}
-        />
-        {p.notes && p.notes !== full && (
-          <Rule title="Сохранённые свойства предмета" body={p.notes} />
-        )}
-        <p>{item.notes}</p>
-        {(p.B !== 0 ||
-          p.M !== 0 ||
-          p.intelligence > 0 ||
-          p.will !== 0 ||
-          p.gift ||
-          p.affiliation ||
-          p.ban ||
-          p.purpose) && (
-          <dl className="magic-parameters">
-            {(p.B !== 0 || p.M !== 0) && (
-              <>
-                <dt>Б / М</dt>
-                <dd>
-                  {p.B} / {p.M}
-                </dd>
-              </>
-            )}
-            {p.gift && (
-              <>
-                <dt>Дар</dt>
-                <dd>{p.gift}</dd>
-              </>
-            )}
-            {(p.intelligence > 0 || p.will !== 0) && (
-              <>
-                <dt>Интеллект / Воля</dt>
-                <dd>
-                  {p.intelligence} / {p.will}
-                </dd>
-              </>
-            )}
-            {p.affiliation && (
-              <>
-                <dt>Принадлежность</dt>
-                <dd>{p.affiliation}</dd>
-              </>
-            )}
-            {p.ban && (
-              <>
-                <dt>Запрет</dt>
-                <dd>{p.ban}</dd>
-              </>
-            )}
-            {p.purpose && (
-              <>
-                <dt>Предназначение</dt>
-                <dd>{p.purpose}</dd>
-              </>
-            )}
-          </dl>
-        )}
-        {hasPool && (
-          <p>
-            {p.poolKind !== "none" || p.gift === "Меч заклинаний"
-              ? `Отдельный запас Напряжения: ${p.poolUsed} / ${itemPool(c, item)}. Доступно: ${assistanceAvailable(c, item)}.`
-              : `Применений с фиксированным поглощением: ${p.usesLeft} / ${p.usesMax}. Поглощение: ${p.absorbs}.`}{" "}
-            Восстановление — после полноценного отдыха, если описание не
-            устанавливает иное.
-          </p>
-        )}
-        {p.formulaIds.length > 0 && (
-          <p>
-            Заключённые формулы:{" "}
-            {p.formulaIds.map((id) => spellById[id]?.name ?? id).join(", ")}
-          </p>
-        )}
-        {type === "armor" && p.M !== 0 && (
-          <p>
-            М защиты от Чар: {p.M}. Применимость физического БЗ определяется
-            доспехом.
-          </p>
-        )}
-        {p.useKind === "potion" && (
-          <p>Эффект и продолжительность — по полному описанию.</p>
-        )}
-      </details>
+      {definition && (
+        <ReferenceButton title={definition.name}>
+          Полное описание в справочнике
+        </ReferenceButton>
+      )}
+      {(p.B !== 0 ||
+        p.M !== 0 ||
+        p.intelligence > 0 ||
+        p.will !== 0 ||
+        p.gift ||
+        p.affiliation ||
+        p.ban ||
+        p.purpose ||
+        hasPool ||
+        p.formulaIds.length > 0 ||
+        item.notes ||
+        (p.notes && p.notes !== full)) && (
+        <details>
+          <summary>Особые свойства предмета</summary>
+          {p.notes && p.notes !== full && (
+            <Rule title="Сохранённые свойства предмета" body={p.notes} />
+          )}
+          <p>{item.notes}</p>
+          {(p.B !== 0 ||
+            p.M !== 0 ||
+            p.intelligence > 0 ||
+            p.will !== 0 ||
+            p.gift ||
+            p.affiliation ||
+            p.ban ||
+            p.purpose) && (
+            <dl className="magic-parameters">
+              {p.B !== 0 && (
+                <>
+                  <dt>Б</dt>
+                  <dd>{p.B}</dd>
+                </>
+              )}
+              {p.M !== 0 && (
+                <>
+                  <dt>М</dt>
+                  <dd>{p.M}</dd>
+                </>
+              )}
+              {p.gift && (
+                <>
+                  <dt>Дар</dt>
+                  <dd>{p.gift}</dd>
+                </>
+              )}
+              {p.intelligence > 0 && (
+                <>
+                  <dt>Интеллект</dt>
+                  <dd>{p.intelligence}</dd>
+                </>
+              )}
+              {p.will !== 0 && (
+                <>
+                  <dt>Воля</dt>
+                  <dd>{p.will}</dd>
+                </>
+              )}
+              {p.affiliation && (
+                <>
+                  <dt>Принадлежность</dt>
+                  <dd>{p.affiliation}</dd>
+                </>
+              )}
+              {p.ban && (
+                <>
+                  <dt>Запрет</dt>
+                  <dd>{p.ban}</dd>
+                </>
+              )}
+              {p.purpose && (
+                <>
+                  <dt>Предназначение</dt>
+                  <dd>{p.purpose}</dd>
+                </>
+              )}
+            </dl>
+          )}
+          {hasPool && (
+            <p>
+              {p.poolKind !== "none" || p.gift === "Меч заклинаний"
+                ? `Отдельный запас Напряжения: ${p.poolUsed} / ${itemPool(c, item)}. Доступно: ${assistanceAvailable(c, item)}.`
+                : `Применений с фиксированным поглощением: ${p.usesLeft} / ${p.usesMax}. Поглощение: ${p.absorbs}.`}{" "}
+              Восстановление — после полноценного отдыха, если описание не
+              устанавливает иное.
+            </p>
+          )}
+          {p.formulaIds.length > 0 && (
+            <p>
+              Заключённые формулы:{" "}
+              {p.formulaIds.map((id) => spellById[id]?.name ?? id).join(", ")}
+            </p>
+          )}
+        </details>
+      )}
       {c.mode === "campaign" && amuletChoices.length > 0 && (
         <details>
           <summary>Применить свойство амулета</summary>
@@ -331,11 +328,17 @@ export function MagicItemCard({
         )}
       {c.mode === "campaign" && (
         <div className="toolbar">
-          {p.activeMode && (
-            <button onClick={() => change((d) => stopItemEffect(d, item.id))}>
-              Прекратить воздействие
-            </button>
-          )}
+          {p.activeMode &&
+            (edit ||
+              !c.magic.effects.some(
+                (e) =>
+                  e.sourceItemId === item.id &&
+                  (e.active || e.status === "pending"),
+              )) && (
+              <button onClick={() => change((d) => stopItemEffect(d, item.id))}>
+                Прекратить воздействие
+              </button>
+            )}
           {p.useKind === "scroll" &&
             p.formulaIds.map((id) => (
               <button
@@ -418,13 +421,12 @@ export function MagicItemCard({
   );
 }
 export function MagicItems(props: ScreenProps) {
-  const c = props.c;
   const items = owned(props.c).filter((x) => x.magic.enchanted);
   const prep = props.c.magic.preparation;
   if (!items.length) return null;
   return (
     <Section title="Магические предметы">
-      {prep?.itemId && (
+      {prep?.itemId && !prep.reviewRequired && prep.status === "preparing" && (
         <div className="preparation">
           <h3>
             {props.c.items.find((x) => x.id === prep.itemId)?.name}:{" "}
@@ -455,40 +457,9 @@ export function MagicItems(props: ScreenProps) {
           )}
         </div>
       )}
-      <details>
-        <summary>Спасброски и невосприимчивость носителя</summary>
-        {(
-          [
-            ["general", "Прочие спасброски"],
-            ["magic", "Чары"],
-            ["dark-disaster", "Бедствия Тьмы"],
-            ["lightning", "Молния"],
-            ["weather", "Дождь, Ветер и магические бури"],
-            ["poison", "Яд"],
-            ["curse", "Проклятия и Порча"],
-            ["soul", "Похищение души"],
-            ["fear", "Страх"],
-            ["madness", "Магическое Безумие"],
-            ["illusion", "Обман восприятия"],
-          ] as [SaveContext, string][]
-        ).map(([context, label]) => {
-          const save = savingBonus(c, context);
-          return save.immune || save.bonus ? (
-            <p key={context}>
-              {label}: {save.immune ? "невосприимчивость" : `+${save.bonus}`}
-            </p>
-          ) : null;
-        })}
-        <p className="hint">
-          Наибольшая применимая магическая прибавка; остальные поправки и
-          исключения определяются правилами. Топаз не отменяет проверок
-          Рассудка.
-        </p>
-      </details>
       {items.map((item) => (
         <MagicItemCard key={item.id} {...props} item={item} />
       ))}
-      <ActiveEffects {...props} source="items" />
     </Section>
   );
 }

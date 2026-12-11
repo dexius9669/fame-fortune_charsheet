@@ -372,7 +372,7 @@ test("POL: персональный справочник, специализац
     await expect(row.getByRole("button", { name: /Правила/ })).toBeVisible();
   }
   await expect(selection.locator(`[data-study="${partial.id}"]`)).toContainText(
-    "Обучение не завершено",
+    "Не завершено",
   );
   await expect(selection.locator(`[data-study="${partial.id}"]`)).toContainText(
     "Осталось",

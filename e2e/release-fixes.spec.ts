@@ -114,19 +114,13 @@ test("POL-R02: обе инженерные области и реальные с
     has: page.locator("summary", { hasText: "Дополнительно: свои курсы" }),
   });
   await advanced.locator(":scope > summary").click();
-  await advanced
-    .getByLabel("Курс или профессия", { exact: true })
-    .selectOption("engineer");
-  await advanced
-    .getByLabel("Инженерная область", { exact: true })
-    .selectOption("Военная");
-  await advanced
-    .getByLabel("Наставник, практика и требования курса согласованы", {
-      exact: true,
-    })
-    .check();
   await expect(
-    advanced.getByRole("button", { name: "Начать обучение", exact: true }),
+    advanced.getByLabel("Курс или профессия", { exact: true }),
+  ).toHaveCount(0);
+  await expect(advanced.locator(".education-row")).toHaveCount(2);
+  await page.getByLabel("Только доступное обучение", { exact: true }).uncheck();
+  await expect(
+    row.getByRole("button", { name: "Добавить: Инженер", exact: true }),
   ).toBeDisabled();
 });
 

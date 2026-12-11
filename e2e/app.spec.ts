@@ -58,9 +58,14 @@ test("применение чужой традиции, отмена и сохр
   await page
     .getByRole("button", { name: "Отменить подготовку", exact: true })
     .click();
-  await expect(page.locator(".preparation")).toContainText(
-    "Отменено добровольно",
-  );
+  await expect(page.locator(".preparation")).toHaveCount(0);
+  expect(
+    await page.evaluate((key) => {
+      const r = JSON.parse(localStorage.getItem(key)!);
+      return r.characters.find((c: { id: string }) => c.id === r.activeId).magic
+        .preparation.status;
+    }, STORAGE_KEY),
+  ).toBe("Отменено добровольно");
   await page.reload();
   await expect(page.locator(".summary-strip")).toContainText("4 / 6");
 });
@@ -354,9 +359,7 @@ test("JSON, конфликт идентификаторов, поврежден�
   expect(saved).toBe(3);
 });
 
-test("большой лист и длинные русские строки", async ({
-  page,
-}, testInfo) => {
+test("большой лист и длинные русские строки", async ({ page }, testInfo) => {
   await page.goto("./");
   const c = magician();
   c.identity.name = "Альрик — хранитель северного пограничья";

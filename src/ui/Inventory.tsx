@@ -457,7 +457,7 @@ export function Inventory(props: ScreenProps) {
                   change((d) => transferItem(d, item.id, item.quantity, s))
                 }
               />
-              {def.category === "weapon" && (
+              {def.id === "bastard" && (
                 <Select
                   label="Хват оружия"
                   value={item.hands}
@@ -494,7 +494,7 @@ export function Inventory(props: ScreenProps) {
                 пересчитается. Здесь поле заблокировано.
               </p>
             )}
-            {canEquip(item) && (
+            {canEquip(item) && !item.magic.enchanted && (
               <Check
                 label={
                   def.category === "weapon"
@@ -616,11 +616,13 @@ export function Inventory(props: ScreenProps) {
                 })
               }
             />
-            <Rule
-              title="Свойства предмета"
-              body={gearHelp(def) || "Особые свойства в каталоге не указаны."}
-              line={def.line}
-            />
+            {!item.magic.enchanted && gearHelp(def) && (
+              <Rule
+                title="Свойства предмета"
+                body={gearHelp(def)}
+                line={def.line}
+              />
+            )}
             {item.paidBronze > 0 && (
               <p className="micro">
                 Историческая оплата этой части: {formatMoney(item.paidBronze)}.
@@ -1773,7 +1775,7 @@ export function MagicItemEditor({
           />
         )}
       </div>
-      {(weapon || p.will !== 0 || allFields) && (
+      {(p.intelligence > 0 || p.will !== 0 || allFields) && (
         <p>
           Воля меча: {p.will}. Признание наследника не отменяет воли и запрета.
         </p>
@@ -1867,7 +1869,6 @@ export function MagicItemEditor({
           })
         }
       />
-      <Rule title="Читать свойства" body={p.notes} />
       <Select
         label="Формула, заключённая в предмете"
         value={selectedFormula}

@@ -18,7 +18,6 @@ import {
 } from "../presentation/education";
 import { CourseDetails, LearnedEducation } from "./EducationDetails";
 import { Education as EducationEditor } from "./Education";
-import { Magic } from "./Magic";
 import { InitialMagic } from "./InitialMagic";
 import {
   Check,
@@ -51,7 +50,7 @@ function matchesCategory(course: Course, category: string) {
     course.category === category
   );
 }
-export function Education(props: ScreenProps) {
+export function Education(props: ScreenProps & { openMagic?: () => void }) {
   const { c, change, notice } = props;
   const [query, setQuery] = useState(""),
     [category, setCategory] = useState("Все"),
@@ -267,7 +266,10 @@ export function Education(props: ScreenProps) {
                 </p>
               )}
             </div>
-            <button onClick={() => setFae(!fae)} aria-expanded={fae}>
+            <button
+              onClick={() => (creation ? setFae(!fae) : props.openMagic?.())}
+              aria-expanded={creation ? fae : undefined}
+            >
               {creation
                 ? "Начальное искусство фэйри"
                 : "Сверхъестественное обучение"}
@@ -362,7 +364,6 @@ export function Education(props: ScreenProps) {
         </div>
       </Section>
       <InitialMagic {...props} showFae={fae} />
-      {!creation && fae && <Magic {...props} />}
       <details
         className="section details"
         onToggle={(e) => setAdvanced(e.currentTarget.open)}

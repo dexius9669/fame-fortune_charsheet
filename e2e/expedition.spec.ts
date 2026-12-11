@@ -199,14 +199,21 @@ test("VII Альберт: магические предметы без колд�
   const bc = page.locator(`[data-magic-item="${bell.id}"]`);
   await bc.getByRole("button", { name: "Снять", exact: true }).click();
   await bc.getByRole("button", { name: "Носить амулет", exact: true }).click();
-  await page
-    .getByLabel("Атакующее существо владеет магией", { exact: true })
-    .check();
-  await expect(page.locator(".defense-value")).toContainText("БЗ +4");
-  await page
-    .getByLabel("Атакующее существо владеет магией", { exact: true })
-    .uncheck();
+  await expect(
+    page.getByLabel("Атакующее существо владеет магией", { exact: true }),
+  ).toHaveCount(0);
   await expect(page.locator(".defense-value")).toContainText("БЗ +2");
+  await expect(bc).toContainText(
+    "+2 к БЗ против физических атак существ, владеющих магией",
+  );
+  await page.locator(".checks > summary").click();
+  await expect(
+    page
+      .locator(".memo-table--numeric tr")
+      .filter({ hasText: "Против Чар" })
+      .locator("td")
+      .last(),
+  ).toHaveText("+1");
   const tc = page.locator(`[data-magic-item="${tour.id}"]`);
   await tc.locator("summary").filter({ hasText: "Пробудить талисман" }).click();
   await expect(
@@ -223,18 +230,38 @@ test("VII Альберт: магические предметы без колд�
     await page
       .getByRole("button", { name: "Завершить раунд подготовки", exact: true })
       .click();
-  await expect(page.locator(".item-effects")).toContainText(
-    /осталось:?\s*3 раунда/i,
-  );
+  await expect(
+    page
+      .locator("section.section")
+      .filter({
+        has: page.getByRole("heading", {
+          name: "Действующие воздействия",
+          exact: true,
+        }),
+      }),
+  ).toContainText(/осталось:?\s*3 раунда/i);
   await page.reload();
   for (let i = 0; i < 3; i++) {
     const time = page
-      .locator(".item-effects")
+      .locator("section.section")
+      .filter({
+        has: page.getByRole("heading", {
+          name: "Действующие воздействия",
+          exact: true,
+        }),
+      })
       .locator("summary")
       .filter({ hasText: "Учёт игрового времени" });
     if (
       (await page
-        .locator(".item-effects details")
+        .locator("section.section")
+        .filter({
+          has: page.getByRole("heading", {
+            name: "Действующие воздействия",
+            exact: true,
+          }),
+        })
+        .locator("details")
         .last()
         .getAttribute("open")) === null
     )

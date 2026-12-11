@@ -1009,11 +1009,12 @@ export type DefenseContext =
   | "ranged"
   | "piercing-close"
   | "special-piercing";
+/** Base defense never inherits opponent facts from a saved character. Contextual bonuses require explicit arguments. */
 export function defense(
   c: Character,
   context: DefenseContext = "melee",
   weaponId = c.combat.activeWeaponId,
-  attackerHasMagic = c.combat.attackerHasMagic ?? false,
+  attackerHasMagic = false,
 ) {
   const active = activeItems(c),
     str = strengthCategory(scores(c).strength);
