@@ -330,7 +330,7 @@ test("POL-R05: услуги исключены из создания, истор
       .getByRole("button", { name: "Услуги", exact: true }),
   ).toHaveCount(0);
   await expect(page.locator('[data-good="bed-common"]')).toHaveCount(0);
-  await page.getByLabel("Поиск товара").fill("Общий зал");
+  await page.getByLabel("Поиск товара").fill("общем зале");
   await expect(page.locator(".shop-row")).toHaveCount(0);
   expect((await saved(page)).items).toEqual(c.items);
   await page.getByRole("button", { name: "Справочник", exact: true }).click();

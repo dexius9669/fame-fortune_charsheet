@@ -114,7 +114,7 @@ test("release: сравнительные экраны, обе темы и гр�
             .click();
         }
         if (screen === "services")
-          await page.getByLabel("Поиск товара").fill("Общий зал");
+          await page.getByLabel("Поиск товара").fill("общем зале");
         if (screen === "return")
           await page.getByLabel("Поиск товара").fill("Стрелы");
         if (screen === "ammunition")
