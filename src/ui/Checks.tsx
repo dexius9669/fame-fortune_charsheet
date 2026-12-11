@@ -14,7 +14,7 @@ const moraleRows = [
     moraleOutcome(12),
     "В следующем раунде отряд действует раньше и получает +1 к БА.",
   ],
-  ["10–11", moraleOutcome(10), "Бой идёт как шёл."],
+  ["10–11", moraleOutcome(10), ""],
   [
     "7–9",
     moraleOutcome(7),
@@ -36,7 +36,7 @@ const panicRows = [
   [
     "1",
     panicOutcome(1),
-    "Бросает вещи и бежит. Если бежать некуда: +1 к БА, противники получают +3 к БА. Подготовка магии вдвое дольше, −2 к встречным броскам дуэли.",
+    "Бросает вещи из рук и бежит. Если бежать некуда: +1 к БА, противники получают +3 к БА. Подготовка магии вдвое дольше, −2 к встречным броскам дуэли.",
   ],
   [
     "2–4",
@@ -51,8 +51,8 @@ const panicRows = [
   ["6", panicOutcome(6), "Индивидуальная проверка Рассудка."],
 ] as const;
 
-const forms = [6, 5, 4, 3, 2, 1].map(
-  (roll) => [String(roll), madnessForm(roll)] as const,
+const forms = [5, 4, 3, 2, 1].map(
+  (roll) => [roll === 5 ? "5–6" : String(roll), madnessForm(roll)] as const,
 );
 
 export function Checks({ c }: { c: Character }) {
@@ -86,7 +86,7 @@ export function Checks({ c }: { c: Character }) {
             </tbody>
           </table>
           <p className="hint">Ситуативные поправки определяет Рефери.</p>
-          <table className="memo-table">
+          <table className="memo-table memo-table--results">
             <thead>
               <tr>
                 <th scope="col">2к6</th>
@@ -125,7 +125,7 @@ export function Checks({ c }: { c: Character }) {
             — собственная поправка. Без командира — 0. Поправка Храбрости:{" "}
             <b className="no-wrap">{plus(m.morale)}</b>.
           </p>
-          <table className="memo-table">
+          <table className="memo-table memo-table--results">
             <thead>
               <tr>
                 <th scope="col">Результат</th>
@@ -138,14 +138,14 @@ export function Checks({ c }: { c: Character }) {
                   <td className="no-wrap">{total}</td>
                   <td>
                     <b>{outcome}</b>
-                    <small>{effect}</small>
+                    {effect && <small>{effect}</small>}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
           <h4>Паника · к6</h4>
-          <table className="memo-table">
+          <table className="memo-table memo-table--results">
             <thead>
               <tr>
                 <th scope="col">к6</th>
@@ -158,7 +158,7 @@ export function Checks({ c }: { c: Character }) {
                   <td className="no-wrap">{roll}</td>
                   <td>
                     <b>{reaction}</b>
-                    <small>{effect}</small>
+                    {effect && <small>{effect}</small>}
                   </td>
                 </tr>
               ))}
@@ -172,7 +172,7 @@ export function Checks({ c }: { c: Character }) {
             2к6 + поправка собственной Храбрости + обстоятельства. Поправка
             Храбрости: <b className="no-wrap">{plus(m.sanity)}</b>.
           </p>
-          <table className="memo-table">
+          <table className="memo-table memo-table--results">
             <thead>
               <tr>
                 <th scope="col">Результат</th>
@@ -198,7 +198,7 @@ export function Checks({ c }: { c: Character }) {
           </table>
           <details>
             <summary>Формы Безумия · к6</summary>
-            <table className="memo-table">
+            <table className="memo-table memo-table--results">
               <thead>
                 <tr>
                   <th scope="col">к6</th>
@@ -214,11 +214,6 @@ export function Checks({ c }: { c: Character }) {
                 ))}
               </tbody>
             </table>
-            <p className="hint">
-              5–6 — Нервное потрясение, 4 — Помрачение рассудка, 3 — Мания
-              преследования, 2 — Амнезия, 1 — Галлюцинации. Подробности — в
-              справочнике.
-            </p>
           </details>
         </section>
 

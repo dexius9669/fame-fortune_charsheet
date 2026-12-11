@@ -518,11 +518,12 @@ export function App() {
                   {tab === "sheet" && (
                     <Overview
                       {...props}
-                      openMagic={() => setTab("magic")}
                       openInventory={() => setTab("inventory")}
                     />
                   )}
-                  {tab === "education" && <Education {...props} />}
+                  {tab === "education" && (
+                    <Education {...props} openMagic={() => setTab("magic")} />
+                  )}
                   {tab === "inventory" && (
                     <>
                       <Inventory {...props} />

@@ -9,6 +9,7 @@ import { plus } from "../engine/core";
 import {
   ammunitionType,
   ammunitionVariants,
+  activeItems,
   defense,
   editInventoryItem,
   equip,
@@ -69,8 +70,8 @@ function groupedWeapons(c: ScreenProps["c"], weapons: Item[]) {
   return [...groups.values()];
 }
 
-export function Armament(props: ScreenProps & { openCombat: () => void }) {
-  const { c, change, openCombat } = props;
+export function Armament(props: ScreenProps) {
+  const { c, change } = props;
   const [selected, setSelected] = useState("");
   const weapons = owned(c).filter(
     (x) => x.location === "self" && itemDefinition(x).category === "weapon",
@@ -79,23 +80,15 @@ export function Armament(props: ScreenProps & { openCombat: () => void }) {
     (x) => x.location === "self" && itemDefinition(x).category === "shield",
   );
   const groups = groupedWeapons(c, weapons);
-  const protection = defense(
-    c,
-    "melee",
-    c.combat.activeWeaponId,
-    c.combat.attackerHasMagic ?? false,
+  const protection = defense(c);
+  const armor = activeItems(c).find(
+    (x) => itemDefinition(x).category === "armor",
   );
+  const hasHelmet = !!armor && (itemDefinition(armor).defense ?? 0) >= 3;
 
   return (
     <>
-      <Section
-        title="Вооружение"
-        aside={
-          <button className="text-button" onClick={openCombat}>
-            Боевые условия
-          </button>
-        }
-      >
+      <Section title="Вооружение">
         {groups.length > 0 ? (
           <table className="weapon-table" aria-label="Вооружение">
             <thead>
@@ -230,6 +223,24 @@ export function Armament(props: ScreenProps & { openCombat: () => void }) {
               </li>
             ))}
         </ul>
+        {hasHelmet && (
+          <p className="helmet-control">
+            Шлем: {c.combat.closedHelmet ? "закрыт" : "открыт"} ·{" "}
+            <button
+              className="text-button"
+              aria-label={
+                c.combat.closedHelmet ? "Открыть шлем" : "Закрыть шлем"
+              }
+              onClick={() =>
+                change((d) => {
+                  d.combat.closedHelmet = !d.combat.closedHelmet;
+                })
+              }
+            >
+              {c.combat.closedHelmet ? "Открыть" : "Закрыть"}
+            </button>
+          </p>
+        )}
       </Section>
     </>
   );

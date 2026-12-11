@@ -925,16 +925,6 @@ textarea:disabled {
   background: var(--surface-1);
 }
 
-.weapon-line {
-  padding: var(--s2) 0;
-  border-bottom: var(--border-w) solid var(--border);
-}
-
-.weapon-line p {
-  margin: var(--s1) 0;
-  font-size: var(--text-sm);
-}
-
 .toolbar {
   display: flex;
   align-items: center;
@@ -1997,21 +1987,6 @@ dl.trait-table {
   border-bottom: var(--border-w) solid var(--border);
 }
 
-.reference-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--s2) var(--s5);
-}
-
-.reference-grid > div {
-  padding: var(--s2) 0;
-  border-bottom: var(--border-w) solid var(--border);
-}
-
-.reference-grid p {
-  font-size: var(--text-sm);
-}
-
 .large-value {
   color: var(--text);
   font-family: var(--font-body);
@@ -2956,10 +2931,6 @@ dialog::backdrop {
     grid-template-columns: minmax(0, 1fr) 8rem;
   }
 
-  .reference-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .welcome {
     grid-template-columns: minmax(0, 1fr);
     min-height: 0;
@@ -3358,16 +3329,6 @@ dialog::backdrop {
   border: var(--border-w) solid var(--border);
 }
 
-.range-select {
-  min-height: 32px;
-  max-width: 10.5rem;
-  padding: 0 var(--s1);
-  border: var(--border-w) solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: 0.875rem;
-}
 .checks-outcomes {
   margin: 0;
   padding-left: 1.1rem;
@@ -3450,14 +3411,20 @@ table.trait-table thead th {
   font-weight: 400;
 }
 
-.memo-table tbody td:first-child {
+.memo-table--results tbody td:first-child {
   width: 5.5rem;
+}
+
+.memo-table--numeric td:first-child {
+  width: auto;
 }
 
 .memo-table--numeric td:last-child,
 .memo-table--numeric th:last-child {
   text-align: right;
   font-variant-numeric: tabular-nums;
+  width: 1%;
+  white-space: nowrap;
 }
 
 .memo-table small {

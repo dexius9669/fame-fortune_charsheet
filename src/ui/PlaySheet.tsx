@@ -1,9 +1,8 @@
 import { MagicItems } from "./MagicItems";
 import { ActiveEffects } from "./MagicEffects";
-import { formulaText } from "./text";
 import { useState } from "react";
 import { traits, traitNames } from "../model/character";
-import { fatigueState, modifiers, plus, weakened } from "../engine/core";
+import { fatigueState, plus, weakened } from "../engine/core";
 import {
   addWounds,
   ammunitionType,
@@ -20,16 +19,15 @@ import {
   scores,
   setWater,
 } from "../engine/equipment";
-import { arts, knownSpells } from "../engine/magic";
+import { beginEncounter, endEncounter } from "../engine/magic";
 import { Identity } from "./Identity";
 import { Checks } from "./Checks";
-import { Combat, Derived, Health } from "./Sheet";
+import { combatConditions, Derived, Health } from "./Sheet";
 import { Armament } from "./Armament";
 import { Errors, Modal, Section, type ScreenProps } from "./shared";
 import { LogisticsSummary } from "./Inventory";
 import { characterWarnings } from "../engine/character";
 import { ReceiveStockButton } from "./StockControls";
-import { LearnedEducation } from "./EducationDetails";
 
 const supplies = new Set([
   "torches",
@@ -43,11 +41,10 @@ const supplies = new Set([
   "javelins",
 ]);
 
-export function Overview(
-  props: ScreenProps & { openMagic: () => void; openInventory: () => void },
-) {
-  const { c, change, openMagic, openInventory } = props;
+export function Overview(props: ScreenProps & { openInventory: () => void }) {
+  const { c, change, openInventory } = props;
   const [editor, setEditor] = useState("");
+  const [conditionId, setConditionId] = useState("");
   const values = scores(c);
   const stock = c.items.filter(
     (x) =>
@@ -58,8 +55,8 @@ export function Overview(
   const containers = owned(c).filter(
     (x) => x.location === "self" && containerType(x),
   );
-  const activeConditions = c.vitals.conditions.filter((x) => x.active),
-    state = modifiers(c);
+  const activeConditions = c.vitals.conditions.filter((x) => x.active);
+  const fixedConditions = combatConditions.filter((x) => c.combat[x.key]);
   const fatigue = ["Отдохнувший", "Утомлённый", "Изнурённый"][fatigueState(c)];
 
   return (
@@ -90,7 +87,10 @@ export function Overview(
         aside={
           <button
             className="text-button"
-            onClick={() => setEditor("conditions")}
+            onClick={() => {
+              setConditionId("");
+              setEditor("conditions");
+            }}
           >
             Добавить состояние
           </button>
@@ -121,10 +121,39 @@ export function Overview(
               Лечение −1
             </button>
             <button onClick={() => setEditor("rest")}>Отдых и усталость</button>
+            <button
+              onClick={() =>
+                change((d) =>
+                  c.combat.inEncounter === true
+                    ? endEncounter(d)
+                    : beginEncounter(d),
+                )
+              }
+            >
+              {c.combat.inEncounter === true
+                ? "Завершить схватку"
+                : "Начать схватку"}
+            </button>
           </div>
         </div>
-        {activeConditions.length > 0 && (
+        {(activeConditions.length > 0 || fixedConditions.length > 0) && (
           <ul className="active-conditions">
+            {fixedConditions.map((x) => (
+              <li key={x.key}>
+                <b>{x.name}</b>
+                <button
+                  className="text-button"
+                  aria-label={`Завершить состояние: ${x.name}`}
+                  onClick={() =>
+                    change((d) => {
+                      d.combat[x.key] = false;
+                    })
+                  }
+                >
+                  Завершить
+                </button>
+              </li>
+            ))}
             {activeConditions.map((x) => (
               <li key={x.id}>
                 <b>{x.name}</b>
@@ -134,6 +163,16 @@ export function Overview(
                 {x.defense ? ` · защита ${plus(x.defense)}` : ""}
                 {x.speed < 1 ? ` · скорость ×${x.speed}` : ""}
                 {x.blocksMagic ? " · подготовка магии недоступна" : ""}
+                <button
+                  className="text-button"
+                  aria-label={`Изменить состояние: ${x.name}`}
+                  onClick={() => {
+                    setConditionId(x.id);
+                    setEditor("conditions");
+                  }}
+                >
+                  Изменить
+                </button>
                 <button
                   className="text-button"
                   aria-label={`Завершить состояние: ${x.name}`}
@@ -150,15 +189,9 @@ export function Overview(
             ))}
           </ul>
         )}
-        {state.physical !== 0 && (
-          <p className="warning">
-            Текущая поправка к физическим действиям: {plus(state.physical)}. Уже
-            учтена в Броске Атаки.
-          </p>
-        )}
       </Section>
 
-      <Armament {...props} openCombat={() => setEditor("combat")} />
+      <Armament {...props} />
 
       <Checks c={c} />
 
@@ -283,22 +316,16 @@ export function Overview(
       <MagicItems {...props} />
       <ActiveEffects {...props} />
       <details className="section details">
-        <summary>Знания, биография и заметки</summary>
+        <summary>Биография и заметки</summary>
         <p>{c.identity.background || "Предыстория пока не записана."}</p>
-        <LearnedEducation {...props} />
         <p>{c.identity.notes}</p>
         <div className="toolbar">
           <button onClick={() => setEditor("identity")}>
             Изменить Черты и биографию
           </button>
           <button onClick={() => setEditor("derived")}>
-            Расчёты и особые изменения пределов
+            Особые изменения пределов
           </button>
-          {arts(c).length > 0 && (
-            <button onClick={openMagic}>
-              Магия · {formulaText(knownSpells(c).length)}
-            </button>
-          )}
         </div>
       </details>
 
@@ -306,20 +333,20 @@ export function Overview(
         <Modal
           title={
             {
-              health: "Состояние, ранения и отдых",
               rest: "Отдых и усталость",
-              conditions: "Добавить состояние",
-              combat: "Боевые показатели и условия",
+              conditions: conditionId
+                ? "Изменить состояние"
+                : "Добавить состояние",
               identity: "Черты и общие сведения",
-              derived: "Расчёты и решения Рефери",
+              derived: "Изменения пределов по решению Рефери",
             }[editor] ?? editor
           }
           close={() => setEditor("")}
         >
-          {editor === "health" && <Health {...props} />}
           {editor === "rest" && <Health {...props} view="rest" />}
-          {editor === "conditions" && <Health {...props} view="conditions" />}
-          {editor === "combat" && <Combat {...props} />}
+          {editor === "conditions" && (
+            <Health {...props} view="conditions" conditionId={conditionId} />
+          )}
           {editor === "identity" && <Identity {...props} />}
           {editor === "derived" && <Derived {...props} />}
         </Modal>

@@ -2,27 +2,16 @@ import { dayText } from "./text";
 import { useState } from "react";
 import { catalogs, type Course } from "../data";
 import { newId } from "../model/character";
-import {
-  fmtDays,
-  intellectMultiplier,
-  permanentScores,
-  traitTrainingDays,
-} from "../engine/core";
+import { fmtDays, permanentScores, traitTrainingDays } from "../engine/core";
 import {
   addStudyBreak,
   completeStudy,
   educationResult,
   languageList,
   makeStudy,
-  planCourse,
   resolveCourse,
 } from "../engine/education";
-import {
-  courseSummary,
-  educationOffer,
-  educationTopicLabel,
-  studyTopic,
-} from "../presentation/education";
+import { courseSummary, studyTopic } from "../presentation/education";
 import { gearById } from "../data";
 import { syncArts } from "../engine/magic";
 import {
@@ -34,221 +23,23 @@ import {
   ReferenceButton,
   Section,
   Select,
-  options,
   type ScreenProps,
 } from "./shared";
 
 export function Education({ c, change, notice }: ScreenProps) {
-  const [courseId, setCourseId] = useState("ranger"),
-    [topic, setTopic] = useState(""),
-    [query, setQuery] = useState(""),
-    [category, setCategory] = useState(""),
-    [confirmed, setConfirmed] = useState(false),
-    [incomplete, setIncomplete] = useState(false),
-    [partial, setPartial] = useState(0),
-    [custom, setCustom] = useState(false);
+  const [custom, setCustom] = useState(false);
   const [customName, setCustomName] = useState(""),
     [customDays, setCustomDays] = useState(30),
     [customBody, setCustomBody] = useState(""),
     [customInt, setCustomInt] = useState(false);
   const [expanded, setExpanded] = useState<string>("");
-  const education = educationResult(c),
-    course = catalogs.courses.find((x) => x.id === courseId)!,
-    preview = makeStudy(c, courseId, topic),
-    plan = planCourse(c, preview, education.known),
-    previewOffer = educationOffer(c, course, topic);
-  const courses = catalogs.courses.filter(
-    (x) =>
-      (!category || x.category === category) &&
-      (!query || x.name.toLowerCase().includes(query.toLowerCase())),
-  );
-  const categories = [...new Set(catalogs.courses.map((x) => x.category))];
-  const add = () =>
-    change((d) => {
-      const entry = makeStudy(d, courseId, topic);
-      entry.requirementsConfirmed = confirmed;
-      if (d.mode === "creation" && incomplete) {
-        entry.completed = false;
-        entry.studiedDays = partial;
-      }
-      const offered = educationOffer(d, course, topic);
-      if (
-        offered.same ||
-        planCourse(d, entry, educationResult(d).known).duplicate
-      )
-        throw new Error(
-          "Эта программа или специализация уже выбрана. Продолжайте существующее обучение.",
-        );
-      if (
-        d.mode === "creation" &&
-        educationResult({ ...d, education: [...d.education, entry] })
-          .remaining < 0
-      )
-        throw new Error("Недостаточно времени начального образования.");
-      d.education.push(entry);
-    });
+  const education = educationResult(c);
   return (
     <>
       <Section
-        title="Образование"
+        title="Условия и прогресс обучения"
         aside={<button onClick={() => setCustom(true)}>Свой курс</button>}
       >
-        {c.mode === "creation" ? (
-          <div className="ledger">
-            <span>
-              Бюджет <b>{fmtDays(education.budget.total)}</b>
-            </span>
-            <span>
-              Занято <b>{fmtDays(education.spent)}</b>
-            </span>
-            <span className={education.remaining < 0 ? "danger" : ""}>
-              Осталось <b>{fmtDays(education.remaining)}</b>
-            </span>
-          </div>
-        ) : (
-          <p className="hint">
-            Начальное образование завершено. Новые курсы проходят в игровом
-            времени; остаток начального бюджета не используется.
-          </p>
-        )}
-        <div className="fields two">
-          <Field label="Поиск курса" value={query} onChange={setQuery} />
-          <Select
-            label="Раздел образования"
-            value={category}
-            onChange={setCategory}
-            options={[
-              { value: "", label: "Все разделы" },
-              ...options(categories),
-            ]}
-          />
-        </div>
-        <Select
-          label="Курс или профессия"
-          value={courseId}
-          onChange={(s) => {
-            setCourseId(s);
-            setTopic(
-              s === "engineer"
-                ? "Гражданская"
-                : s === "soldier-bow"
-                  ? "shortbow"
-                  : ["literacy", "sorcery", "merchant"].includes(s)
-                    ? c.identity.nativeLanguage
-                    : "",
-            );
-          }}
-          options={
-            courses.some((x) => x.id === courseId)
-              ? courses.map((x) => ({ value: x.id, label: x.name }))
-              : [
-                  { value: course.id, label: course.name },
-                  ...courses.map((x) => ({ value: x.id, label: x.name })),
-                ]
-          }
-        />
-        <div className="course-preview">
-          <div className="course-title">
-            <h3>{course.name}</h3>
-            <span>{fmtDays(plan.days)}</span>
-          </div>
-          <p>
-            Обычный срок: {fmtDays(course.days)}. {plan.reason}.{" "}
-            {course.intellectual && (
-              <>Поправка Ума ×{intellectMultiplier(permanentScores(c).mind)}.</>
-            )}
-          </p>
-          <p className="micro">
-            {course.method}. Требования: {course.requirements}
-          </p>
-          <p>{courseSummary(course)}</p>
-          <ReferenceButton
-            title={
-              course.weapon
-                ? "Владение оружием"
-                : "Формальное и неформальное обучение"
-            }
-          >
-            Правила обучения
-          </ReferenceButton>
-        </div>
-        {!["soldier-bow", "engineer"].includes(courseId) && (
-          <Field
-            label={educationTopicLabel(courseId)}
-            value={topic}
-            onChange={setTopic}
-            placeholder="Уточните значимую для курса область"
-          />
-        )}
-        {courseId === "engineer" && (
-          <Select
-            label="Инженерная область"
-            value={topic}
-            onChange={setTopic}
-            options={[
-              { value: "Гражданская", label: "Гражданская" },
-              { value: "Военная", label: "Военная" },
-            ]}
-          />
-        )}
-        {courseId === "soldier-bow" && (
-          <Select
-            label="Вид лука в военной программе"
-            value={topic}
-            onChange={setTopic}
-            options={[
-              { value: "shortbow", label: "Лук, короткий" },
-              { value: "longbow", label: "Лук, длинный" },
-              { value: "compositebow", label: "Лук, составной" },
-            ]}
-          />
-        )}
-        <Check
-          label="Наставник, практика и требования курса согласованы"
-          value={confirmed}
-          onChange={setConfirmed}
-        />
-        {c.mode === "creation" && (
-          <>
-            <Check
-              label="Незавершённое обучение"
-              value={incomplete}
-              onChange={setIncomplete}
-            />
-            {incomplete && (
-              <Num
-                label="Пройдено дней"
-                value={partial}
-                min={0}
-                max={plan.days}
-                step="any"
-                onChange={setPartial}
-              />
-            )}
-          </>
-        )}
-        <div className="toolbar">
-          <button
-            className="primary"
-            disabled={
-              !confirmed ||
-              previewOffer.same ||
-              plan.duplicate ||
-              (c.mode === "creation" &&
-                (incomplete ? partial : plan.days) > education.remaining)
-            }
-            onClick={add}
-          >
-            {c.mode === "creation"
-              ? "Добавить к начальному образованию"
-              : "Начать обучение"}
-          </button>
-          {plan.duplicate && (
-            <span className="hint">
-              Уже освоено; повторная оплата и преимущества не начисляются.
-            </span>
-          )}
-        </div>
         {c.education.length > 0 && (
           <div className="education-list">
             {education.entries.map(
@@ -301,12 +92,6 @@ export function Education({ c, change, notice }: ScreenProps) {
                       ×
                     </button>
                   </div>
-                  {previewOffer.same && (
-                    <p className="hint">
-                      Эта программа или специализация уже выбрана. Продолжайте
-                      существующее обучение.
-                    </p>
-                  )}
                   {expanded === entry.id && (
                     <div className="row-detail">
                       <p className="hint">{plan.reason}</p>

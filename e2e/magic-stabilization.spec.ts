@@ -166,8 +166,7 @@ test("VIII-R03 Луна: пробуждение в браузере и поин�
   await e
     .getByRole("button", { name: "Зафиксировать применение", exact: true })
     .click();
-  for (let i = 0; i < 3; i++)
-    await time(page, "Учесть игровой раунд", ".item-effects");
+  for (let i = 0; i < 3; i++) await time(page, "Учесть игровой раунд");
   expect((await saved(page)).magic.strain).toBe(4);
   expect((await saved(page)).magic.effects[0].active).toBe(false);
 });
@@ -242,12 +241,8 @@ test("VIII-R05 первое применение вне схватки и два
   for (let turn = 0; turn < 3; turn++) {
     if (turn) {
       await page
-        .getByRole("button", { name: "Боевые условия", exact: true })
-        .click();
-      await page
         .getByRole("button", { name: "Начать схватку", exact: true })
         .click();
-      await page.keyboard.press("Escape");
     }
     const card = page.locator(`[data-magic-item="${item.id}"]`);
     await card.getByText("Пробудить талисман", { exact: true }).click();
@@ -266,10 +261,10 @@ test("VIII-R05 первое применение вне схватки и два
         .click();
     const e = (await saved(page)).magic.effects.at(-1)!;
     expect(e.durationKind).toBe(turn ? "encounter" : "minutes");
-    if (!turn) await time(page, "Учесть игровую минуту", ".item-effects");
+    if (!turn) await time(page, "Учесть игровую минуту");
     else
       await page
-        .getByRole("button", { name: "Отметить конец схватки", exact: true })
+        .getByRole("button", { name: "Завершить схватку", exact: true })
         .first()
         .click();
     expect((await saved(page)).magic.effects.at(-1)?.active).toBe(false);
@@ -385,7 +380,7 @@ test("VIII.1 редактор Черт: шапка и семь строк не �
     await page.keyboard.press("Escape");
   }
 });
-test("оружие: метание дротика выбирается в своей строке, булава остаётся +1; подробный бой и JSON согласованы", async ({
+test("оружие: метание дротика выбирается в своей строке, булава остаётся +1; вооружение и JSON согласованы", async ({
   page,
 }) => {
   const { trained } = await import("../tests/helpers");
@@ -418,20 +413,15 @@ test("оружие: метание дротика выбирается в сво
     .selectOption("medium");
   await expect(jrow.locator(".weapon-ba")).toHaveText("0");
   await expect(mrow.locator(".weapon-ba")).toHaveText("+1");
-  await page
-    .getByRole("button", { name: "Боевые условия", exact: true })
-    .click();
-  const dialog = page.getByRole("dialog");
   await expect(
-    dialog.getByLabel(`Способ применения: ${javelin.name}`, { exact: true }),
+    page.getByLabel(`Способ применения: ${javelin.name}`, { exact: true }),
   ).toHaveValue("throw");
   await expect(
-    dialog.getByLabel(`Дистанция: ${javelin.name}`, { exact: true }),
+    page.getByLabel(`Дистанция: ${javelin.name}`, { exact: true }),
   ).toHaveValue("medium");
   await expect(
-    dialog.getByLabel("Показать подготовку к метанию", { exact: true }),
+    page.getByLabel("Показать подготовку к метанию", { exact: true }),
   ).toHaveCount(0);
-  await page.keyboard.press("Escape");
   await page.reload();
   await expect(jrow.locator(".weapon-ba")).toHaveText("0");
   expect(

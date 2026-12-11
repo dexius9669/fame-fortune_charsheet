@@ -1,4 +1,3 @@
-import { MagicItems } from "./MagicItems";
 import { ActiveEffects } from "./MagicEffects";
 import { formulaText, roundText } from "./text";
 import { useState } from "react";
@@ -28,7 +27,7 @@ import {
   Errors,
   Field,
   Num,
-  Rule,
+  ReferenceButton,
   Section,
   Select,
   type ScreenProps,
@@ -479,7 +478,7 @@ export function Magic({ c, change }: ScreenProps) {
           >
             Начать подготовку и накопить Напряжение
           </button>
-          {prepared && prepared.status !== "Завершено" && (
+          {prepared?.status === "preparing" && !prepared.reviewRequired && (
             <div className="preparation">
               <h3>
                 {spellById[prepared.formulaId]?.name ?? "Пробуждение предмета"}{" "}
@@ -521,7 +520,6 @@ export function Magic({ c, change }: ScreenProps) {
       )}
       {c.mode === "campaign" && (
         <>
-          <MagicItems c={c} change={change} notice={() => {}} />
           <ActiveEffects c={c} change={change} notice={() => {}} />
         </>
       )}
@@ -573,11 +571,9 @@ export function Magic({ c, change }: ScreenProps) {
                 <p className="micro">
                   {groupNames[s.group]} · {s.distance} · {s.duration}
                 </p>
-                <Rule
-                  title="Полное описание и варианты применения"
-                  body={s.body}
-                  line={s.line}
-                />
+                <ReferenceButton title={s.name}>
+                  Полное описание в справочнике
+                </ReferenceButton>
                 <div className="toolbar">
                   {learned ? (
                     <button

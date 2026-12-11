@@ -362,7 +362,7 @@ export function modifiers(c: Character) {
     ranged: sum(active.map((x) => x.ranged)),
     defense: sum(active.map((x) => x.defense)),
     speed: Math.min(
-      1,
+      c.combat.paralyzed ? 0 : 1,
       weakened(c) && !berserk ? 0.5 : 1,
       fatigue === -2 ? 0.25 : fatigue === -1 ? 0.5 : 1,
       ...active.map((x) => x.speed),
