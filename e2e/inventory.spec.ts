@@ -326,7 +326,7 @@ test("животное: preview всадника, лагерь, перенос �
     .getByRole("button", { name: "Оставить в лагере", exact: true })
     .click();
   await page.locator(".logistics-summary > summary").click();
-  await expect(page.locator(".logistics-summary")).toContainText("пищи");
+  await expect(page.locator(".logistics-summary")).toContainText("Припасы и путь");
   expect((await saved(page)).companions[0].presence).toBe("camp");
   await page
     .locator(".carrier-card")
