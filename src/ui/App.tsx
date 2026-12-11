@@ -94,6 +94,14 @@ export function App() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [tab, c?.id, c?.creationStage, c?.mode]);
+  useEffect(() => {
+    const open = (event: Event) => {
+      setSearch((event as CustomEvent<string>).detail);
+      setReference(true);
+    };
+    window.addEventListener("psiu:reference", open);
+    return () => window.removeEventListener("psiu:reference", open);
+  }, []);
   const [recoveryRaw, setRecoveryRaw] = useState(
     initial.error ? initial.raw : "",
   );

@@ -112,12 +112,14 @@ export function Num({
 }
 export function Select({
   label,
+  ariaLabel,
   value,
   onChange,
   options,
   disabled = false,
 }: {
   label: string;
+  ariaLabel?: string;
   value: string;
   onChange: (s: string) => void;
   options: { value: string; label: string }[];
@@ -127,7 +129,7 @@ export function Select({
     <label className="field">
       <span>{label}</span>
       <select
-        aria-label={label}
+        aria-label={ariaLabel ?? label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
@@ -183,6 +185,25 @@ export function Section({
     </section>
   );
 }
+/** Open the rules reference directly on the named article. */
+export function openReference(title: string) {
+  window.dispatchEvent(new CustomEvent("psiu:reference", { detail: title }));
+}
+
+export function ReferenceButton({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <button className="text-button" onClick={() => openReference(title)}>
+      {children}
+    </button>
+  );
+}
+
 export function Markdown({ children }: { children: string }) {
   return (
     <div className="markdown">
@@ -193,7 +214,6 @@ export function Markdown({ children }: { children: string }) {
 export function Rule({
   title,
   body,
-  line,
 }: {
   title: string;
   body: string;
@@ -203,7 +223,6 @@ export function Rule({
     <details className="rule">
       <summary>{title}</summary>
       <Markdown>{body}</Markdown>
-      {line && <p className="micro">Правила 3.3_16, строка {line}.</p>}
     </details>
   );
 }
