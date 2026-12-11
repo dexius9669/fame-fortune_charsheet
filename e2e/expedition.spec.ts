@@ -48,13 +48,12 @@ test("VII Альберт: 80 стрел и 5 бурдюков показываю
     .all())
     await expect(row).toHaveText("1");
   await expect(
-    page.locator('[data-catalog="amulet:колокольчики"] > .item-load'),
-  ).toHaveText("Нагрузка не определена");
+    page.locator(
+      '[data-catalog="amulet:колокольчики"] > .item-load .load-note',
+    ),
+  ).toHaveAttribute("title", "Нагрузка не определена");
   await expect(
-    page
-      .locator(".item-load")
-      .getByText("Нагрузка не определена", { exact: true })
-      .first(),
+    page.locator(".item-load").getByText("—", { exact: true }).first(),
   ).toBeVisible();
 });
 test("VII Альберт: один атомарный перенос, прогноз, reload и JSON", async ({
@@ -216,9 +215,7 @@ test("VII Альберт: магические предметы без колд�
       exact: true,
     }),
   ).toHaveCount(0);
-  await tc
-    .getByLabel("Цель: Турмалин", { exact: true })
-    .fill("Вокруг Альберта");
+  await tc.getByLabel("Цель", { exact: true }).fill("Вокруг Альберта");
   await tc
     .getByRole("button", { name: "Пробудить · 3 раунда", exact: true })
     .click();
@@ -226,7 +223,9 @@ test("VII Альберт: магические предметы без колд�
     await page
       .getByRole("button", { name: "Завершить раунд подготовки", exact: true })
       .click();
-  await expect(tc).toContainText("осталось 3 раунда");
+  await expect(page.locator(".item-effects")).toContainText(
+    /осталось:?\s*3 раунда/i,
+  );
   await page.reload();
   for (let i = 0; i < 3; i++) {
     const time = page

@@ -301,7 +301,9 @@ test("животное: preview всадника, лагерь, перенос �
     .getByRole("button", { name: "Оставить в лагере", exact: true })
     .click();
   await page.locator(".logistics-summary > summary").click();
-  await expect(page.locator(".logistics-summary")).toContainText("Припасы и путь");
+  await expect(page.locator(".logistics-summary")).toContainText(
+    "Припасы и путь",
+  );
   expect((await saved(page)).companions[0].presence).toBe("camp");
   await page
     .locator(".carrier-card")
@@ -516,14 +518,19 @@ test("фактически используемое оружие меняет з
   c.identity.name = "Щит и лук";
   await page.goto("./");
   await importText(page, exportCharacter(c));
+  const hold = async (name: string) => {
+    await page
+      .locator(".weapon-row")
+      .filter({ hasText: name })
+      .getByRole("button")
+      .click();
+    await page
+      .getByRole("button", { name: "Взять в руку", exact: true })
+      .click();
+  };
   const before = inventoryLoad(await saved(page)).load;
   await expect(page.locator(".defense-value")).toContainText("+1");
-  await page
-    .getByRole("button", {
-      name: "Взять в руку: Лук, составной",
-      exact: true,
-    })
-    .click();
+  await hold("Лук, составной");
   await expect(page.locator(".defense-value")).toContainText("Нет применимого");
   let current = await saved(page);
   expect(current.items.find((x) => x.catalogId === "dagger")!.primary).toBe(
@@ -531,8 +538,11 @@ test("фактически используемое оружие меняет з
   );
   expect(inventoryLoad(current).load).toBe(before);
   await page
-    .getByRole("button", { name: "Взять в руку: Кинжал", exact: true })
+    .locator(".weapon-row")
+    .filter({ hasText: "Кинжал" })
+    .getByRole("button")
     .click();
+  await page.getByRole("button", { name: "Взять в руку", exact: true }).click();
   await expect(page.locator(".defense-value")).toContainText("+1");
   current = await saved(page);
   expect(inventoryLoad(current).load).toBe(before);

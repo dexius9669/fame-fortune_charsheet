@@ -35,7 +35,14 @@ import {
   triggerWard,
   useScroll,
 } from "../engine/magic";
-import { Field, Rule, Section, Select, type ScreenProps } from "./shared";
+import {
+  Check,
+  Field,
+  Rule,
+  Section,
+  Select,
+  type ScreenProps,
+} from "./shared";
 import { roundText } from "./text";
 import { ActiveEffects } from "./MagicEffects";
 export function MagicItemCard({
@@ -77,8 +84,18 @@ export function MagicItemCard({
         {worn ? " · носится" : ""}
         {!available ? " · у другого носильщика или в хранилище" : ""}
       </p>
-      {brief && <p>{brief}</p>}
-      {passive && <p>{passive}</p>}
+      {passive ? <p>{passive}</p> : brief && <p>{brief}</p>}
+      {p.effectId === "Колокольчики" && (
+        <Check
+          label="Атакующее существо владеет магией"
+          value={!!c.combat.attackerHasMagic}
+          onChange={(v) =>
+            change((d) => {
+              d.combat.attackerHasMagic = v;
+            })
+          }
+        />
+      )}
       {canEquip(item) && (
         <button
           disabled={!available || (worn && refusesVoluntaryRemoval(c, item))}
@@ -135,16 +152,6 @@ export function MagicItemCard({
             ]}
           />
         )}
-      {p.activeMode && (
-        <p className="positive">
-          Действует:{" "}
-          {itemProperties(c, item).find((x) => x.id === p.activeMode)?.name ??
-            p.activeMode}
-          {p.remainingRounds > 0
-            ? ` · осталось ${roundText(p.remainingRounds)}`
-            : ""}
-        </p>
-      )}
       <details>
         <summary>Подробнее · полные свойства</summary>
         <Rule
@@ -156,15 +163,23 @@ export function MagicItemCard({
           <Rule title="Сохранённые свойства предмета" body={p.notes} />
         )}
         <p>{item.notes}</p>
-        {(type === "weapon" ||
+        {(p.B !== 0 ||
+          p.M !== 0 ||
           p.intelligence > 0 ||
           p.will !== 0 ||
-          p.gift) && (
+          p.gift ||
+          p.affiliation ||
+          p.ban ||
+          p.purpose) && (
           <dl className="magic-parameters">
-            <dt>Б / М</dt>
-            <dd>
-              {p.B} / {p.M}
-            </dd>
+            {(p.B !== 0 || p.M !== 0) && (
+              <>
+                <dt>Б / М</dt>
+                <dd>
+                  {p.B} / {p.M}
+                </dd>
+              </>
+            )}
             {p.gift && (
               <>
                 <dt>Дар</dt>
@@ -214,24 +229,22 @@ export function MagicItemCard({
             {p.formulaIds.map((id) => spellById[id]?.name ?? id).join(", ")}
           </p>
         )}
-        {type === "armor" && (
+        {type === "armor" && p.M !== 0 && (
           <p>
             М защиты от Чар: {p.M}. Применимость физического БЗ определяется
             доспехом.
           </p>
         )}
         {p.useKind === "potion" && (
-          <p>
-            Доз: {item.quantity}. Эффект и продолжительность — по полному
-            описанию.
-          </p>
+          <p>Эффект и продолжительность — по полному описанию.</p>
         )}
       </details>
       {c.mode === "campaign" && amuletChoices.length > 0 && (
         <details>
           <summary>Применить свойство амулета</summary>
           <Select
-            label={`Свойство амулета: ${item.name}`}
+            label="Свойство амулета"
+            ariaLabel={`Свойство амулета: ${item.name}`}
             value={
               amuletChoices.some((x) => x.id === chosen)
                 ? chosen
@@ -240,11 +253,7 @@ export function MagicItemCard({
             onChange={setChosen}
             options={amuletChoices.map((x) => ({ value: x.id, label: x.name }))}
           />
-          <Field
-            label={`Цель свойства: ${item.name}`}
-            value={target}
-            onChange={setTarget}
-          />
+          <Field label="Цель свойства" value={target} onChange={setTarget} />
           <p className="hint">
             Условия, время применения и сопротивление — в полном описании.
             Результат подтверждается отдельно с учётом решения Рефери.
@@ -273,16 +282,13 @@ export function MagicItemCard({
           <details className="magic-activation">
             <summary>Пробудить талисман</summary>
             <Select
-              label={`Свойство талисмана: ${item.name}`}
+              label="Свойство талисмана"
+              ariaLabel={`Свойство талисмана: ${item.name}`}
               value={property?.id ?? ""}
               onChange={setChosen}
               options={properties.map((x) => ({ value: x.id, label: x.name }))}
             />
-            <Field
-              label={`Цель: ${item.name}`}
-              value={target}
-              onChange={setTarget}
-            />
+            <Field label="Цель" value={target} onChange={setTarget} />
             <p className="hint">
               Три раунда сосредоточения. Воздействие возникает после подготовки;
               сопротивление и исключения разрешает Рефери. Одновременно

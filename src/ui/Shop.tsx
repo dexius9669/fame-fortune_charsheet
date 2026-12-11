@@ -27,7 +27,6 @@ import {
   Field,
   Modal,
   Num,
-  Rule,
   Section,
   Select,
   type ScreenProps,
@@ -390,11 +389,6 @@ function ShopContent({
                         {g.category === "weapon" ? "использовать" : "надеть"}
                       </button>
                     )}
-                  <Rule
-                    title="Первоисточник и полные свойства"
-                    body={gearHelp(g) || g.name}
-                    line={g.line}
-                  />
                 </div>
               )}
             </article>

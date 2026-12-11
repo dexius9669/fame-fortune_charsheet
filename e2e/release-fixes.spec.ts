@@ -110,11 +110,9 @@ test("POL-R02: обе инженерные области и реальные с
   await expect(
     page.locator('.course-catalog-row[data-course="engineer"]'),
   ).toHaveCount(0);
-  const advanced = page
-    .locator("details.section")
-    .filter({
-      has: page.locator("summary", { hasText: "Дополнительно: свои курсы" }),
-    });
+  const advanced = page.locator("details.section").filter({
+    has: page.locator("summary", { hasText: "Дополнительно: свои курсы" }),
+  });
   await advanced.locator(":scope > summary").click();
   await advanced
     .getByLabel("Курс или профессия", { exact: true })
@@ -208,6 +206,11 @@ test("POL-R03: однородные покупки расходуются одн
   const stocks = c.items.filter((x) => x.catalogId === "arrows");
   await load(page, c);
   await page
+    .locator(".weapon-row")
+    .filter({ hasText: "Лук, короткий" })
+    .getByRole("button")
+    .click();
+  await page
     .locator(".weapon-actions")
     .getByRole("button", { name: /Израсходовать:/ })
     .click();
@@ -246,6 +249,7 @@ for (const kind of ["arrows", "bolts"] as const)
     c.items.push(hidden);
     c.mode = "campaign";
     await load(page, c);
+    await page.locator(".weapon-row").first().getByRole("button").click();
     const minus = page
       .locator(".weapon-actions")
       .getByRole("button", { name: /Израсходовать:/ });
@@ -354,9 +358,7 @@ test("POL-R05: услуга покупается во время кампани�
   expect(moneyValue(state.money)).toBe(before - bought.paidBronze);
 });
 
-test("POL-R06: большой бюджет и полные сроки", async ({
-  page,
-}) => {
+test("POL-R06: большой бюджет и полные сроки", async ({ page }) => {
   const c = rich();
   c.age = 52;
   c.generation.origin = "wealthy";
@@ -374,11 +376,11 @@ test("POL-R06: большой бюджет и полные сроки", async ({
   await expect(page.locator(".selected-courses")).toContainText(
     "1 год 4 месяца 20 дней",
   );
-  await page
-    .locator(`[data-study="${unfinished.id}"] .course-more > summary`)
-    .click();
   await expect(page.locator(`[data-study="${unfinished.id}"]`)).toContainText(
-    "Пройдено: 1 год 4 месяца 20 дней. Полный срок: 2 года",
+    "Пройдено 1 год 4 месяца 20 дней из 2 года",
+  );
+  await expect(page.locator(`[data-study="${unfinished.id}"]`)).toContainText(
+    "Осталось",
   );
 });
 

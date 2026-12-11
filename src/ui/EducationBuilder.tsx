@@ -220,7 +220,11 @@ export function Education(props: ScreenProps) {
                           ? "Выберите специализацию"
                           : o.reason}
                       </small>
-                      <CourseDetails course={course} />
+                      <CourseDetails
+                        course={course}
+                        gained={o.gains}
+                        weapons={o.weaponModifiers}
+                      />
                     </div>
                     <div className="course-cost">
                       {o.plan.days < o.plan.fullDays && !o.plan.duplicate && (

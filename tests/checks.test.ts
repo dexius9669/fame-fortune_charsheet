@@ -5,7 +5,9 @@ import {
   armorSaveModifier,
   checkModifiers,
   courageModifier,
+  madnessForm,
   moraleOutcome,
+  panicOutcome,
   sanityOutcome,
 } from "../src/engine/checks";
 
@@ -71,7 +73,27 @@ describe("Проверки: исходы", () => {
   it.each([
     [8, "Рассудок сохранён"],
     [7, "Временно теряет рассудок"],
-  ])("Рассудок %s", (total, text) =>
-    expect(sanityOutcome(total)).toBe(text),
+  ])("Рассудок %s", (total, text) => expect(sanityOutcome(total)).toBe(text));
+});
+
+describe("Памятка: Паника и Безумие", () => {
+  it.each([
+    [1, "Бегство"],
+    [2, "Страх или оцепенение"],
+    [4, "Страх или оцепенение"],
+    [5, "Ярость берсерка"],
+    [6, "Проверка Рассудка"],
+  ])("Паника по к6 = %s: %s", (roll, text) =>
+    expect(panicOutcome(roll)).toBe(text),
+  );
+  it.each([
+    [6, "Нервное потрясение"],
+    [5, "Нервное потрясение"],
+    [4, "Помрачение рассудка"],
+    [3, "Мания преследования"],
+    [2, "Амнезия"],
+    [1, "Галлюцинации"],
+  ])("Безумие по к6 = %s: %s", (roll, text) =>
+    expect(madnessForm(roll)).toBe(text),
   );
 });

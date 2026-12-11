@@ -18,6 +18,7 @@ import {
   resolveCourse,
 } from "../engine/education";
 import {
+  courseSummary,
   educationOffer,
   educationTopicLabel,
   studyTopic,
@@ -30,7 +31,7 @@ import {
   Field,
   Modal,
   Num,
-  Rule,
+  ReferenceButton,
   Section,
   Select,
   options,
@@ -160,11 +161,16 @@ export function Education({ c, change, notice }: ScreenProps) {
           <p className="micro">
             {course.method}. Требования: {course.requirements}
           </p>
-          <Rule
-            title="Содержание курса и преимущества"
-            body={course.body}
-            line={course.line}
-          />
+          <p>{courseSummary(course)}</p>
+          <ReferenceButton
+            title={
+              course.weapon
+                ? "Владение оружием"
+                : "Формальное и неформальное обучение"
+            }
+          >
+            Правила обучения
+          </ReferenceButton>
         </div>
         {!["soldier-bow", "engineer"].includes(courseId) && (
           <Field
@@ -565,11 +571,18 @@ export function Education({ c, change, notice }: ScreenProps) {
                           })
                         }
                       />
-                      <Rule
-                        title="Полное описание программы"
-                        body={resolveCourse(entry).body}
-                        line={course.line}
-                      />
+                      <p className="hint">
+                        {courseSummary(resolveCourse(entry))}
+                      </p>
+                      <ReferenceButton
+                        title={
+                          resolveCourse(entry).weapon
+                            ? "Владение оружием"
+                            : "Формальное и неформальное обучение"
+                        }
+                      >
+                        Правила обучения
+                      </ReferenceButton>
                       <Errors errors={errors} />
                     </div>
                   )}

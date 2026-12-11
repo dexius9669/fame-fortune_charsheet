@@ -192,6 +192,10 @@ export function Inventory(props: ScreenProps) {
       container = containerType(item),
       equipped = canEquip(item) && item.equipped && item.location === "self",
       water = def.id === "waterskin",
+      active =
+        c.combat.activeWeaponId === undefined
+          ? item.primary
+          : c.combat.activeWeaponId === item.id,
       details = loadView(c, [item.id]);
     return (
       <article
@@ -205,10 +209,8 @@ export function Inventory(props: ScreenProps) {
           {item.magic.enchanted && <span className="badge">Зачарован</span>}
           {(() => {
             const status: string[] = [];
-            if (item.primary && item.location === "self")
-              status.push("Основное оружие");
-            else if (def.category === "weapon" && item.location === "self")
-              status.push("Запасное оружие");
+            if (def.category === "weapon" && active && item.location === "self")
+              status.push("В руке");
             if (equipped && def.category === "shield")
               status.push("Используется");
             if (water)
@@ -232,7 +234,9 @@ export function Inventory(props: ScreenProps) {
         </div>
         <div className="item-load">
           {details.unknown ? (
-            <small className="load-note">Нагрузка не определена</small>
+            <small className="load-note" title="Нагрузка не определена">
+              —
+            </small>
           ) : details.included ? (
             <small className="load-note">Вместе с ёмкостью</small>
           ) : details.shared ? (
@@ -685,21 +689,27 @@ export function Inventory(props: ScreenProps) {
         >
           <div className="inventory-item-main">
             <strong>{inventoryName(first)}</strong>
-            <small>
-              {stock
-                ? `${waterskinText(stock.quantity)}: полных ${stock.full}, частично наполненных ${stock.partial}, пустых ${stock.empty} · Запас воды: ${numberText(stock.water)} дневной нормы человека`
-                : `${groupAmmo ? (groupAmmo === "arrows" ? count(quantity, "стрела", "стрелы", "стрел") : groupAmmo === "bolts" ? count(quantity, "болт", "болта", "болтов") : `${quantity} шт.`) : groupDefinition.id === "torches" ? count(quantity, "факел", "факела", "факелов") : `${quantity} шт.`}`}
-            </small>
+            {stock && (
+              <small>
+                {waterskinText(stock.quantity)}: полных {stock.full}, частично
+                наполненных {stock.partial}, пустых {stock.empty} · Запас воды:{" "}
+                {numberText(stock.water)} дневной нормы человека
+              </small>
+            )}
           </div>
           <div className="item-qty">
             {quantity} <small>шт.</small>
           </div>
           <div className="item-load">
-            {details.unknown
-              ? "Нагрузка не определена"
-              : details.shared
-                ? `В общей группе: ${details.groupLoad}`
-                : details.load}
+            {details.unknown ? (
+              <small className="load-note" title="Нагрузка не определена">
+                —
+              </small>
+            ) : details.shared ? (
+              `В общей группе: ${details.groupLoad}`
+            ) : (
+              details.load
+            )}
           </div>
           <div className="inventory-quick-actions">
             {water && <button onClick={() => setWaterIds(ids)}>Вода</button>}

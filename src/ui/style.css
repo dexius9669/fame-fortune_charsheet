@@ -170,9 +170,15 @@ button {
   color: var(--text);
   font-size: var(--text-md);
   line-height: var(--leading-ui);
+  max-width: 100%;
   text-align: center;
+  overflow-wrap: anywhere;
   cursor: pointer;
   flex-shrink: 0;
+}
+
+.toolbar > button {
+  flex-shrink: 1;
 }
 
 button:hover:not(:disabled) {
@@ -1075,57 +1081,80 @@ dl.trait-table {
   flex-shrink: 0;
 }
 
-/* Вооружение: компактная строка, не карточка */
+/* Вооружение: компактная таблица */
 .weapon-table {
-  border-top: var(--border-w) solid var(--border);
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--text-md);
 }
 
-.weapon-head,
-.weapon-row {
-  display: grid;
-  grid-template-columns:
-    minmax(0, 1.8fr) 3.75rem 4.25rem minmax(0, 2.4fr)
-    10rem;
-  align-items: center;
-  gap: var(--s2);
-}
-
-.weapon-head {
+.weapon-table thead th {
   padding: var(--s1) 0;
   border-bottom: var(--border-w) solid var(--border);
   color: var(--text-2);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
+  font-weight: 400;
+  text-align: left;
 }
 
-.weapon-head span:nth-child(2),
-.weapon-head span:nth-child(3) {
+.weapon-table thead th:nth-child(2),
+.weapon-table thead th:nth-child(3) {
+  width: 4.25rem;
   text-align: right;
 }
 
-.weapon-row {
-  padding: var(--s1) 0;
+.weapon-table th:last-child,
+.weapon-table td:last-child {
+  padding-right: var(--s1);
+}
+
+.weapon-table tbody th,
+.weapon-table tbody td {
+  padding: var(--s2) 0;
   border-bottom: var(--border-w) solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.weapon-table tbody tr:last-child th,
+.weapon-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.weapon-table tr[data-held] {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.weapon-table tr[data-held] th {
+  padding-left: var(--s2);
 }
 
 .weapon-name {
   min-width: 0;
+  font-weight: 400;
 }
 
-.weapon-name b {
+.weapon-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.weapon-choice b {
   font-size: var(--text-lg);
-  line-height: 1.15;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
-.weapon-name .badges {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--s1);
-  margin-left: var(--s1);
-  vertical-align: middle;
-}
-
-.weapon-name small {
-  margin-top: 0;
+.weapon-held {
   color: var(--text-2);
   font-size: var(--text-sm);
   line-height: 1.3;
@@ -1143,33 +1172,23 @@ dl.trait-table {
   text-align: right;
   font-size: var(--text-base);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.weapon-props {
-  color: var(--text);
+.weapon-detail-row td {
+  padding: 0 0 var(--s3);
+}
+
+.weapon-details {
+  margin: 0;
+  padding: var(--s2) 0 0;
+  border-top: var(--border-w) dashed var(--border);
   font-size: var(--text-sm);
   line-height: var(--leading-body);
 }
 
-.weapon-props .limitation {
-  display: block;
-  margin-top: 0.15rem;
-  color: var(--negative-text);
-  font-size: var(--text-sm);
-}
-
-.weapon-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: var(--s1);
-}
-
-.weapon-actions button {
-  min-height: var(--control-h);
-  padding-inline: var(--s2);
-  font-size: var(--text-sm);
+.weapon-details p {
+  margin: 0 0 var(--s1);
 }
 
 .ammo-chip {
@@ -1184,98 +1203,41 @@ dl.trait-table {
   white-space: nowrap;
 }
 
-.ammo-chip .qty-button {
+.ammo-chip button {
   min-width: 1.5rem;
   min-height: 1.5rem;
   padding: 0;
-  border: 0;
   font-size: var(--text-sm);
   line-height: 1;
 }
 
-.weapon-details {
-  grid-column: 1 / -1;
-  margin: var(--s1) 0 0;
-  padding: var(--s2) 0 0;
-  border-top: var(--border-w) dashed var(--border);
-  font-size: var(--text-sm);
-  line-height: var(--leading-body);
-}
-
-.weapon-details p {
-  margin: 0 0 var(--s1);
-}
-
-/* Защита: БЗ — главное значение */
-.defense-main {
-  display: grid;
-  grid-template-columns: 12.5rem minmax(0, 1fr);
-  gap: var(--s4);
-  align-items: start;
-}
-
+/* Защита: базовый показатель и источники */
 .defense-value {
   margin: 0;
 }
 
-.defense-value .stat-label {
-  display: block;
-  color: var(--text-2);
-  font-size: var(--text-sm);
-}
-
 .defense-value strong {
-  display: block;
-  color: var(--text);
-  font-size: var(--text-6xl);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.05;
-}
-
-.defense-value .defense-caption {
-  display: block;
-  margin-top: var(--s1);
-  color: var(--text-2);
-  font-size: var(--text-sm);
-  line-height: 1.4;
-}
-
-.defense-value.no-right strong {
   font-size: var(--text-2xl);
-  line-height: 1.2;
-}
-
-.defense-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-sm);
-}
-
-.defense-table th,
-.defense-table td {
-  padding: 0.22rem var(--s1);
-  border-bottom: var(--border-w) solid var(--border);
-  text-align: left;
-}
-
-.defense-table thead th {
-  color: var(--text-2);
-  font-family: var(--font-body);
-  font-size: var(--text-xs);
-  font-weight: 400;
-}
-
-.defense-table td:last-child,
-.defense-table th:last-child {
-  text-align: right;
-  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
-.defense-table tr:last-child td {
-  border-bottom: 0;
+.defense-sources {
+  display: grid;
+  gap: var(--s1);
+  margin: var(--s2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.defense-sources li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+.defense-sources li > span:first-child {
+  min-width: 0;
 }
 
 /* Припасы */
@@ -2131,16 +2093,29 @@ dl.trait-table {
   font-size: var(--text-sm);
 }
 
-.course-more {
+.course-facts {
   margin-top: var(--s1);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
 }
 
-.course-more > summary {
+.course-facts p {
+  margin: 0 0 var(--s1);
+}
+
+.course-facts .text-button {
   min-height: 0;
   padding: 0;
   color: var(--info);
   font-size: var(--text-sm);
-  list-style-position: inside;
+}
+
+.course-benefit {
+  color: var(--text);
+}
+
+.course-benefit b {
+  color: var(--positive);
 }
 
 .course-cost {
@@ -2466,30 +2441,9 @@ progress {
 .selected-course small {
   display: block;
 }
-.selected-course .course-more {
-  font-size: var(--text-base);
-}
-.selected-course .course-more > summary {
-  min-height: var(--control-h);
-  padding-block: var(--s2);
-}
-.selected-course .markdown table {
-  font-size: var(--text-sm);
-}
-.selected-course .markdown {
-  overflow-wrap: anywhere;
-}
 .selected-courses {
   max-height: none;
   overflow: visible;
-}
-.acquired-training {
-  border-left: 2px solid var(--accent);
-  padding-left: var(--s2);
-}
-.course-more .markdown table {
-  display: block;
-  overflow-x: auto;
 }
 .course-cost button {
   font-size: var(--text-md);
@@ -2878,10 +2832,6 @@ dialog::backdrop {
     background: var(--surface-1);
     font-size: var(--text-sm);
   }
-
-  .defense-main {
-    grid-template-columns: 11rem minmax(0, 1fr);
-  }
 }
 
 @media (max-width: 760px) {
@@ -2950,57 +2900,21 @@ dialog::backdrop {
     border-bottom: 0;
   }
 
-  .weapon-head {
-    display: none;
+  .weapon-table {
+    font-size: var(--text-base);
   }
 
-  .weapon-row {
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-areas:
-      "name name"
-      "ba actions"
-      "props props";
-    gap: var(--s1) var(--s3);
-    padding: var(--s2) 0;
+  .weapon-table thead th:nth-child(2),
+  .weapon-table thead th:nth-child(3) {
+    width: 4.25rem;
   }
 
-  .weapon-name {
-    grid-area: name;
+  .weapon-choice b {
+    font-size: var(--text-base);
   }
 
   .weapon-ba {
-    grid-area: ba;
-    text-align: left;
-    white-space: nowrap;
-  }
-
-  .weapon-ba::after {
-    content: " · ранения " attr(data-wounds);
-    color: var(--text-2);
-    font-size: var(--text-sm);
-    font-weight: 400;
-  }
-
-  .weapon-wounds {
-    display: none;
-  }
-
-  .weapon-props {
-    grid-area: props;
-  }
-
-  .weapon-actions {
-    grid-area: actions;
-    justify-content: flex-start;
-  }
-
-  .defense-main {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--s2);
-  }
-
-  .defense-value strong {
-    font-size: var(--text-5xl);
+    font-size: var(--text-lg);
   }
 
   .inventory-head {
@@ -3470,4 +3384,112 @@ table.trait-table th:first-child {
 }
 table.trait-table thead th {
   white-space: normal;
+}
+
+/* Игровые памятки: компактные таблицы без статей правил */
+.memo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s4);
+  align-items: start;
+}
+
+.memo-grid > .memo:nth-child(1) {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.memo-grid > .memo:nth-child(2) {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.memo-grid > .memo:nth-child(3) {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.memo-grid > .memo:nth-child(4) {
+  grid-column: 1;
+  grid-row: 3;
+}
+
+.memo h3 {
+  margin: 0 0 var(--s2);
+}
+
+.memo h4 {
+  margin: var(--s3) 0 var(--s2);
+  font-size: var(--text-base);
+}
+
+.memo p {
+  margin: 0 0 var(--s2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+.memo-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.memo-table th,
+.memo-table td {
+  padding: 0.35rem var(--s1);
+  border-bottom: var(--border-w) solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.memo-table thead th {
+  color: var(--text-2);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+.memo-table tbody td:first-child {
+  width: 5.5rem;
+}
+
+.memo-table--numeric td:last-child,
+.memo-table--numeric th:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.memo-table small {
+  display: block;
+  margin-top: 0.1rem;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+}
+
+.memo-recovery {
+  margin: 0;
+}
+
+.memo-recovery dt {
+  margin-top: var(--s2);
+  font-weight: 700;
+}
+
+.memo-recovery dd {
+  margin: 0.1rem 0 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+@media (max-width: 760px) {
+  .memo-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .memo-grid > .memo:nth-child(n) {
+    grid-column: auto;
+    grid-row: auto;
+  }
 }

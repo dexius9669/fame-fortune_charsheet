@@ -34,7 +34,7 @@ test("дизайн-система: ширина, типографика, дей�
       traitName: style(".trait-cell .trait-name")?.fontSize,
       ba: style(".weapon-ba")?.fontSize,
       defense: style(".defense-value strong")?.fontSize,
-      props: style(".weapon-props")?.fontSize,
+      props: style(".defense-sources")?.fontSize,
       micro: style(".micro")?.fontSize,
       body: getComputedStyle(document.body).fontSize,
       button: style(".context-actions button")?.fontSize,
@@ -46,8 +46,8 @@ test("дизайн-система: ширина, типографика, дей�
   expect(px(sizes.traitValue!)).toBeGreaterThanOrEqual(23);
   expect(px(sizes.traitName!)).toBeGreaterThanOrEqual(15);
   expect(px(sizes.ba!)).toBeGreaterThanOrEqual(21);
-  expect(px(sizes.defense!)).toBeGreaterThanOrEqual(30);
-  expect(px(sizes.props!)).toBeGreaterThanOrEqual(15);
+  expect(px(sizes.defense!)).toBeGreaterThanOrEqual(20);
+  expect(px(sizes.props!)).toBeGreaterThanOrEqual(16);
   expect(px(sizes.micro!)).toBeGreaterThanOrEqual(14);
   expect(px(sizes.body!)).toBeGreaterThanOrEqual(17);
   expect(px(sizes.button!)).toBeGreaterThanOrEqual(16);
