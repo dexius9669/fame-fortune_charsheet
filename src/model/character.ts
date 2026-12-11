@@ -356,6 +356,8 @@ export const characterSchema = z
     combat: z
       .object({
         activeWeaponId: string.optional(),
+        attackerHasMagic: z.boolean().optional(),
+        inEncounter: z.boolean().optional(),
         closedHelmet: z.boolean(),
         knockedDown: z.boolean(),
         blind: z.boolean(),
@@ -405,21 +407,50 @@ export const characterSchema = z
             target: string,
             status: string,
             itemId: string.optional(),
+            property: string.optional(),
+            effectCreated: z.boolean().optional(),
+            applicationTarget: string.optional(),
             kind: z
               .enum(["formula", "scroll", "talisman", "renewable"])
               .default("formula"),
           })
           .nullable(),
         effects: z.array(
-          z.object({
-            id: string,
-            name: string,
-            formulaId: string,
-            baseCost: nonnegative,
-            nextDueHour: nonnegative,
-            active: z.boolean(),
-            notes: string,
-          }),
+          z
+            .object({
+              id: string,
+              name: string,
+              formulaId: string,
+              baseCost: nonnegative,
+              nextDueHour: nonnegative,
+              active: z.boolean(),
+              notes: string,
+              durationKind: z
+                .enum([
+                  "rounds",
+                  "minutes",
+                  "hours",
+                  "days",
+                  "encounter",
+                  "concentration",
+                  "condition",
+                  "permanent",
+                  "instant",
+                ])
+                .optional(),
+              remaining: nonnegative.optional(),
+              target: string.optional(),
+              sourceItemId: string.optional(),
+              property: string.optional(),
+              status: z
+                .enum(["pending", "active", "ended", "resisted"])
+                .optional(),
+              result: string.optional(),
+              contact: z.boolean().optional(),
+              maintenancePerRound: nonnegative.optional(),
+              canEnd: z.boolean().optional(),
+            })
+            .passthrough(),
         ),
         methods: z.array(recordSchema),
         enchantments: z.array(

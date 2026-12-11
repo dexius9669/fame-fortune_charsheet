@@ -276,6 +276,7 @@ describe("Применимость защиты и различие Б / М / Б
     for (let i = 0; i < 2; i++) {
       const item = makeItem("dagger");
       item.name = "Пепел";
+      item.magic.effectId = "Пепел";
       item.magic.enchanted = true;
       item.equipped = true;
       c.items.push(item);

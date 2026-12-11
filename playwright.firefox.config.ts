@@ -9,6 +9,8 @@ export default defineConfig({
     "polish-visual.spec.ts",
     "release-fixes.spec.ts",
     "release-visual.spec.ts",
+    "expedition.spec.ts",
+    "expedition-visual.spec.ts",
   ],
   projects: [
     {

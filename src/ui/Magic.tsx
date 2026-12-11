@@ -1,34 +1,29 @@
+import { MagicItems } from "./MagicItems";
+import { ActiveEffects } from "./MagicEffects";
 import { hourText } from "./text";
 import { formulaText, roundText } from "./text";
 import { useState } from "react";
 import { catalogs, groupNames, spellById } from "../data";
 import { makeRecord, newId, recordRuling } from "../model/character";
 import { fmtDays } from "../engine/core";
-import { activeItems, owned } from "../engine/equipment";
+import { activeItems } from "../engine/equipment";
 import { educationResult, makeStudy } from "../engine/education";
 import {
-  activateTalisman,
-  activateRenewable,
   advancePreparation,
   arts,
   assistanceAvailable,
   enchantmentUsage,
   formulaLearningErrors,
   interruptCast,
-  itemPool,
   knownSpells,
   payMaintenance,
   addStrainIncrease,
-  rechargeWard,
   startCast,
   spellSaveModifier,
   starterFormulas,
   strainLimit,
   syncArts,
-  tickMagicRound,
   traditionMultiplier,
-  triggerWard,
-  useScroll,
 } from "../engine/magic";
 import {
   Check,
@@ -41,16 +36,6 @@ import {
   type ScreenProps,
 } from "./shared";
 import { count } from "./text";
-const talismanMode = (name: string) =>
-  (
-    ({
-      Бык: "strength",
-      Изумруд: "mind",
-      Жёлтый: "yellow",
-      Луна: "discount",
-    }) as Record<string, string>
-  )[name] ?? "Действие талисмана";
-
 export function Magic({ c, change }: ScreenProps) {
   const [query, setQuery] = useState(""),
     [group, setGroup] = useState("common"),
@@ -637,35 +622,37 @@ export function Magic({ c, change }: ScreenProps) {
                 Записать поддержание выбранной формулы
               </button>
             </div>
-            {c.magic.effects.map((x) => (
-              <div key={x.id} className="row-main">
-                <span>
-                  {x.name} · {x.baseCost} ×{" "}
-                  {traditionMultiplier(
-                    c,
-                    spellById[x.formulaId]?.group ?? "common",
-                  ) ?? "недоступно"}{" "}
-                  / сутки; время следующей оплаты: {hourText(x.nextDueHour)}
-                </span>
-                <button
-                  disabled={!x.active || c.magic.timeHours < x.nextDueHour}
-                  onClick={() =>
-                    change((d) => payMaintenance(d, x.id, support))
-                  }
-                >
-                  Оплатить поддержание
-                </button>
-                <Check
-                  label="Поддерживается"
-                  value={x.active}
-                  onChange={(v) =>
-                    change((d) => {
-                      d.magic.effects.find((y) => y.id === x.id)!.active = v;
-                    })
-                  }
-                />
-              </div>
-            ))}
+            {c.magic.effects
+              .filter((x) => !x.durationKind)
+              .map((x) => (
+                <div key={x.id} className="row-main">
+                  <span>
+                    {x.name} · {x.baseCost} ×{" "}
+                    {traditionMultiplier(
+                      c,
+                      spellById[x.formulaId]?.group ?? "common",
+                    ) ?? "недоступно"}{" "}
+                    / сутки; время следующей оплаты: {hourText(x.nextDueHour)}
+                  </span>
+                  <button
+                    disabled={!x.active || c.magic.timeHours < x.nextDueHour}
+                    onClick={() =>
+                      change((d) => payMaintenance(d, x.id, support))
+                    }
+                  >
+                    Оплатить поддержание
+                  </button>
+                  <Check
+                    label="Поддерживается"
+                    value={x.active}
+                    onChange={(v) =>
+                      change((d) => {
+                        d.magic.effects.find((y) => y.id === x.id)!.active = v;
+                      })
+                    }
+                  />
+                </div>
+              ))}
             <p className="hint">
               При совпадении сроков сначала отдых, затем поддержание, затем
               новые добровольные расходы. Неоплаченное воздействие прекращают
@@ -825,145 +812,10 @@ export function Magic({ c, change }: ScreenProps) {
         </>
       )}
       {c.mode === "campaign" && (
-        <Section title="Применение магических предметов">
-          <button onClick={() => change((d) => tickMagicRound(d))}>
-            Учесть раунд действующих предметов
-          </button>
-          {owned(c)
-            .filter((x) => x.magic.enchanted)
-            .map((item) => (
-              <details key={item.id}>
-                <summary>
-                  {item.name} ·{" "}
-                  {item.magic.activeMode ? "действует" : "готов к применению"}
-                  {item.magic.remainingRounds
-                    ? ` · ${roundText(item.magic.remainingRounds)}`
-                    : ""}
-                </summary>
-                <p>
-                  Отдельный запас: {item.magic.poolUsed} / {itemPool(c, item)}.
-                  Применений: {item.magic.usesLeft} / {item.magic.usesMax}.
-                </p>
-                <Rule
-                  title="Действие предмета и ограничения"
-                  body={item.magic.notes}
-                />
-                {item.magic.useKind === "talisman" && (
-                  <div className="toolbar">
-                    <button
-                      onClick={() =>
-                        change((d) =>
-                          activateTalisman(
-                            d,
-                            item.id,
-                            (item.magic.effectId || item.name) === "Жёлтый" &&
-                              !hasSorcery
-                              ? "Ненависть"
-                              : talismanMode(item.magic.effectId || item.name),
-                          ),
-                        )
-                      }
-                    >
-                      Пробудить · 3 раунда
-                    </button>
-                    <button
-                      disabled={!hasSorcery}
-                      onClick={() =>
-                        change((d) =>
-                          activateTalisman(
-                            d,
-                            item.id,
-                            talismanMode(item.magic.effectId || item.name),
-                            true,
-                          ),
-                        )
-                      }
-                    >
-                      Пробудить · 1 раунд и 2 Напряжения
-                    </button>
-                    <button
-                      onClick={() =>
-                        change((d) => {
-                          d.items.find(
-                            (x) => x.id === item.id,
-                          )!.magic.activeMode = "";
-                        })
-                      }
-                    >
-                      Прекратить воздействие
-                    </button>
-                  </div>
-                )}
-                {item.magic.useKind === "scroll" &&
-                  item.magic.formulaIds.map((id) => (
-                    <button
-                      key={id}
-                      onClick={() =>
-                        change((d) =>
-                          useScroll(
-                            d,
-                            item.id,
-                            id,
-                            item.magic.formulaModes[id] ??
-                              spellById[id].modes[0].cost,
-                          ),
-                        )
-                      }
-                    >
-                      Прочесть свиток: {spellById[id]?.name}
-                    </button>
-                  ))}
-                {item.magic.useKind === "renewable" &&
-                  item.magic.formulaIds.map((id) => (
-                    <button
-                      key={id}
-                      onClick={() =>
-                        change((d) =>
-                          activateRenewable(
-                            d,
-                            item.id,
-                            id,
-                            item.magic.formulaModes[id] ??
-                              spellById[id].modes[0].cost,
-                          ),
-                        )
-                      }
-                    >
-                      Активировать: {spellById[id]?.name} · 1 действие
-                    </button>
-                  ))}
-                {item.magic.useKind === "ward" && (
-                  <div className="toolbar">
-                    <button
-                      disabled={item.magic.usesLeft < 1}
-                      onClick={() => change((d) => triggerWard(d, item.id))}
-                    >
-                      Учесть срабатывание охранного узора
-                    </button>
-                    <button
-                      disabled={item.magic.usesLeft > 0}
-                      onClick={() => change((d) => rechargeWard(d, item.id))}
-                    >
-                      Возобновить узор · 1 Напряжение и 1 действие
-                    </button>
-                  </div>
-                )}
-                {item.magic.useKind === "potion" && (
-                  <button
-                    onClick={() =>
-                      change((d) => {
-                        const x = d.items.find((x) => x.id === item.id)!;
-                        x.quantity--;
-                        if (x.quantity <= 0) x.status = "used";
-                      })
-                    }
-                  >
-                    Выпить одну дозу · без собственного Напряжения
-                  </button>
-                )}
-              </details>
-            ))}
-        </Section>
+        <>
+          <MagicItems c={c} change={change} notice={() => {}} />
+          <ActiveEffects c={c} change={change} notice={() => {}} />
+        </>
       )}
       {c.mode === "creation" && education.remaining < 0 && (
         <Errors

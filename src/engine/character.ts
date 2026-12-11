@@ -17,8 +17,6 @@ export function creationErrors(c: Character) {
   if (!c.identity.name.trim()) errors.push("Укажите имя персонажа.");
   if (!c.generation.manual && Object.keys(c.generation.traitRolls).length !== 7)
     errors.push("Определите все семь Черт.");
-  if (c.generation.manual && !c.generation.manualReason.trim())
-    errors.push("Укажите основание ручного ввода по решению Рефери.");
   if (
     !c.generation.manual &&
     (!c.generation.ageRoll || !c.generation.originRoll)
@@ -42,7 +40,7 @@ export function creationErrors(c: Character) {
     )
   )
     errors.push("Возрастные потери не могут уменьшить Черту ниже 2.");
-  if (!ageRow(c.age) && !c.generation.manualReason.trim())
+  if (!ageRow(c.age) && !c.generation.manual)
     errors.push("Возраст вне таблицы требует решения Рефери.");
   const education = educationResult(c);
   if (education.remaining < 0)

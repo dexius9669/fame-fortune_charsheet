@@ -1,3 +1,4 @@
+import { reconcileMagicItems } from "../engine/magic";
 import { useRef, useState, type MouseEvent } from "react";
 import { catalogs } from "../data";
 import {
@@ -112,6 +113,7 @@ export function App() {
     try {
       const draft = structuredClone(c);
       fn(draft);
+      reconcileMagicItems(draft);
       if (draft.mode === "campaign" && healthStatus(draft) === "Погиб")
         draft.vitals.dead = true;
       draft.updatedAt = new Date().toISOString();

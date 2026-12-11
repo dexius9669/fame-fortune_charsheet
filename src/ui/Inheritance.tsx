@@ -1,10 +1,12 @@
+import { ageText } from "./text";
+import { MagicItemCard } from "./MagicItems";
 import { inheritanceMoney, rollInheritance } from "../engine/inheritance";
 import { formatMoney } from "../engine/core";
-import { equip } from "../engine/equipment";
-import { Check, Field, Section, type ScreenProps } from "./shared";
+import { Field, Section, type ScreenProps } from "./shared";
 import { MagicItemEditor } from "./Inventory";
 
-export function Inheritance({ c, change }: ScreenProps) {
+export function Inheritance(props: ScreenProps) {
+  const { c, change } = props;
   const inheritance = c.generation.inheritance,
     items = c.items.filter((x) =>
       inheritance.itemIds.length
@@ -45,12 +47,15 @@ export function Inheritance({ c, change }: ScreenProps) {
                 ? "Требуется решение Рефери"
                 : "Наследства нет"}
           </h3>
-          <p>
-            Возраст при проверке: {inheritance.age}; категория:{" "}
-            {inheritance.category ?? "—"}.
-          </p>
           <details>
-            <summary>Все броски наследства</summary>
+            <summary>
+              История наследства · броски и разрешение результатов
+            </summary>
+            <p>
+              Возраст при проверке: {ageText(inheritance.age)}. Категория
+              таблицы: {inheritance.category ?? "—"}.
+            </p>
+            {inheritance.resolution && <p>{inheritance.resolution}</p>}
             <table>
               <thead>
                 <tr>
@@ -73,9 +78,6 @@ export function Inheritance({ c, change }: ScreenProps) {
       {inheritance.received && (
         <>
           <ul>
-            {items.map((x) => (
-              <li key={x.id}>{x.name}</li>
-            ))}
             {inheritanceMoney(c) > 0 && (
               <li>{formatMoney(inheritanceMoney(c))}</li>
             )}
@@ -129,29 +131,19 @@ export function Inheritance({ c, change }: ScreenProps) {
         </div>
       )}
       {items.map((item) => (
-        <div key={item.id} className="inheritance-item">
-          <h3>{item.name}</h3>
-          <Check
-            label="Носить унаследованный предмет"
-            value={item.equipped}
-            onChange={(v) =>
-              change((d) => {
-                equip(d, item.id, v);
-              })
-            }
-          />
-          <details>
-            <summary>Подробнее: свойства и профиль предмета</summary>
+        <MagicItemCard
+          key={item.id}
+          {...props}
+          item={item}
+          edit={
             <MagicItemEditor
               item={item}
               edit={(fn) =>
-                change((d) => {
-                  fn(d.items.find((x) => x.id === item.id)!);
-                })
+                change((d) => fn(d.items.find((x) => x.id === item.id)!))
               }
             />
-          </details>
-        </div>
+          }
+        />
       ))}
     </Section>
   );

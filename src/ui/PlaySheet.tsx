@@ -1,3 +1,5 @@
+import { MagicItems } from "./MagicItems";
+import { ActiveEffects } from "./MagicEffects";
 import { formulaText, numberText } from "./text";
 import { useState } from "react";
 import { traits, traitNames } from "../model/character";
@@ -27,7 +29,7 @@ import {
 import { arts, knownSpells } from "../engine/magic";
 import { Identity } from "./Identity";
 import { Combat, Derived, Health } from "./Sheet";
-import { Errors, Modal, Section, type ScreenProps } from "./shared";
+import { Check, Errors, Modal, Section, type ScreenProps } from "./shared";
 import { LogisticsSummary } from "./Inventory";
 import { characterWarnings } from "../engine/character";
 import {
@@ -368,6 +370,23 @@ export function Overview(
       </Section>
 
       <Section title="Защита">
+        {c.items.some(
+          (x) =>
+            x.magic.effectId === "Колокольчики" &&
+            x.equipped &&
+            x.location === "self" &&
+            x.status === "owned",
+        ) && (
+          <Check
+            label="Атакующее существо владеет магией"
+            value={!!c.combat.attackerHasMagic}
+            onChange={(v) =>
+              change((d) => {
+                d.combat.attackerHasMagic = v;
+              })
+            }
+          />
+        )}
         <div className="defense-main">
           <div
             className={`defense-value ${mainProtection.right ? "" : "no-right"}`}
@@ -405,8 +424,7 @@ export function Overview(
           <summary>Условия и расчёт защиты</summary>
           <p>{mainProtection.detail}</p>
           <p>
-            Наибольшая применимая магическая прибавка к спасброску:{" "}
-            {plus(mainProtection.magicSave)}.
+            Прибавка к спасброскам против Чар: {plus(mainProtection.magicSave)}.
           </p>
           <p className="micro">
             БЗ не является постоянным Классом Брони: он зависит от оружия в
@@ -547,6 +565,8 @@ export function Overview(
       <LogisticsSummary c={c} />
       <Errors errors={characterWarnings(c)} title="Условия снаряжения" />
 
+      <MagicItems {...props} />
+      <ActiveEffects {...props} />
       <details className="section details">
         <summary>Знания, биография и заметки</summary>
         <p>{c.identity.background || "Предыстория пока не записана."}</p>

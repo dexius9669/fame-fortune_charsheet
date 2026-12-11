@@ -727,6 +727,23 @@ export function Combat({ c, change }: ScreenProps) {
         </details>
       </Section>
       <Section title="Защита">
+        {c.items.some(
+          (x) =>
+            x.magic.effectId === "Колокольчики" &&
+            x.equipped &&
+            x.location === "self" &&
+            x.status === "owned",
+        ) && (
+          <Check
+            label="Атакующее существо владеет магией"
+            value={!!c.combat.attackerHasMagic}
+            onChange={(v) =>
+              change((d) => {
+                d.combat.attackerHasMagic = v;
+              })
+            }
+          />
+        )}
         <div className="fields two">
           <Select
             label="Контекст входящей атаки"
@@ -754,9 +771,8 @@ export function Combat({ c, change }: ScreenProps) {
         </div>
         <p>{protection.detail}</p>
         <p>
-          Наибольшая применимая магическая прибавка к спасброску:{" "}
-          {plus(protection.magicSave)}. Поправка Здоровья против обычных ядов и
-          болезней:{" "}
+          Прибавка к спасброскам против Чар: {plus(protection.magicSave)}.
+          Поправка Здоровья против обычных ядов и болезней:{" "}
           {healthModifier(scores(c).health) === null
             ? "определяет Рефери"
             : plus(healthModifier(scores(c).health)!)}

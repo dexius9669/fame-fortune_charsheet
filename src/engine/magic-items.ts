@@ -1,0 +1,335 @@
+import { catalogs } from "../data";
+import type { Character, Item } from "../model/character";
+export type DurationKind =
+  | "rounds"
+  | "minutes"
+  | "hours"
+  | "days"
+  | "encounter"
+  | "concentration"
+  | "condition"
+  | "permanent"
+  | "instant";
+export interface ItemProperty {
+  id: string;
+  name: string;
+  duration: DurationKind;
+  amount?: number;
+  casterOnly?: boolean;
+  resolution?: boolean;
+  maintain?: number;
+  contact?: boolean;
+  description?: string;
+  formulaName?: string;
+}
+const property = (
+  id: string,
+  name: string,
+  duration: DurationKind = "encounter",
+  extra: Partial<ItemProperty> = {},
+): ItemProperty => ({ id, name, duration, ...extra });
+/** Executable modes. Every condition and exception remains available in the source body. */
+export const talismanProperties: Record<string, ItemProperty[]> = {
+  Жемчужина: [
+    property("trance", "Транс", "rounds", { amount: 10, resolution: true }),
+    property("reserve", "Запас для одной известной формулы", "condition", {
+      casterOnly: true,
+    }),
+  ],
+  Ящерица: [
+    property("heat", "Нестерпимый жар", "instant", { resolution: true }),
+  ],
+  Красный: [
+    property("force", "Конус сокрушительной силы", "instant", {
+      casterOnly: true,
+      resolution: true,
+    }),
+  ],
+  Зелёный: [
+    property("peace", "Область покоя", "rounds", {
+      amount: 12,
+      casterOnly: true,
+      resolution: true,
+    }),
+  ],
+  Петух: [
+    property("dispel", "Рассеивание постоянных Чар Тьмы", "instant", {
+      resolution: true,
+    }),
+    property("basilisk", "Воздействие на василиска", "instant", {
+      resolution: true,
+    }),
+  ],
+  Железо: [
+    property("iron", "Воздействие на уязвимых к железу", "instant", {
+      resolution: true,
+    }),
+  ],
+  Луна: [
+    property("water", "Подчинение водных существ", "concentration", {
+      resolution: true,
+      maintain: 2,
+    }),
+    property(
+      "discount",
+      "Уменьшение стоимости одной известной формулы",
+      "condition",
+    ),
+  ],
+  Кристалл: [
+    property("future", "Знание будущего", "hours", {
+      amount: 24,
+      resolution: true,
+      formulaName: "Знание будущего",
+    }),
+  ],
+  Алмаз: [
+    property("poison", "Яд", "condition", {
+      resolution: true,
+      formulaName: "Яд",
+    }),
+    property("protection", "Защитное воздействие"),
+  ],
+  Аметист: [
+    property("reaction", "Реакция собеседника и Красноречие", "encounter", {
+      resolution: true,
+    }),
+  ],
+  Синий: [
+    property("madness", "Безумие", "permanent", {
+      resolution: true,
+      formulaName: "Безумие",
+    }),
+  ],
+  Жёлтый: [
+    property("yellow", "Усиление Заклинателя", "encounter", {
+      casterOnly: true,
+    }),
+    property("hatred", "Ненависть", "condition", {
+      resolution: true,
+      formulaName: "Ненависть",
+    }),
+  ],
+  Кабан: [
+    property("death", "Смертельное воздействие", "instant", {
+      resolution: true,
+    }),
+    property("destruction", "Разрушение", "instant", {
+      resolution: true,
+      formulaName: "Разрушение",
+    }),
+  ],
+  Бык: [property("strength", "Удвоение Силы", "rounds", { amount: 3 })],
+  Свинец: [
+    property("death", "Смертельное воздействие", "instant", {
+      resolution: true,
+    }),
+  ],
+  Изумруд: [
+    property("languages", "Языки", "minutes", { amount: 2 }),
+    property("profit", "Прибыль", "instant", { resolution: true }),
+    property("mind", "Разум", "rounds", { amount: 3 }),
+  ],
+  Турмалин: [property("darkness", "Поглощение света", "rounds", { amount: 3 })],
+  Змеевик: [
+    property("rot", "Гниение", "condition", {
+      resolution: true,
+      contact: false,
+    }),
+  ],
+};
+export function hasSorcery(c: Character) {
+  return (
+    c.magic.arts.some((x) => x.id === "sorcery") ||
+    (c.mode === "creation" &&
+      c.education.some((x) => x.courseId === "sorcery" && x.completed))
+  );
+}
+export function magicDefinition(item: Item) {
+  // A name alone never converts a custom object to a standard one.
+  const id = item.magic.effectId;
+  return id ? catalogs.magicItems.find((x) => x.name === id) : undefined;
+}
+export function itemProperties(c: Character, item: Item) {
+  const name = item.magic.effectId,
+    definition = magicDefinition(item);
+  let choices = talismanProperties[name] ?? [];
+  if (!definition && item.magic.useKind === "talisman")
+    choices = [
+      property("custom", "Свойство по решению Рефери", "condition", {
+        resolution: true,
+      }),
+    ];
+  return choices
+    .filter((x) => !x.casterOnly || hasSorcery(c))
+    .map((x) => {
+      if (
+        name === "Луна" &&
+        x.id === "water" &&
+        !hasSorcery(c) &&
+        !c.magic.arts.length
+      )
+        return { ...x, duration: "rounds" as const, amount: 1, maintain: 0 };
+      if (x.duration === "encounter" && c.combat.inEncounter === false)
+        return { ...x, duration: "minutes" as const, amount: 1 };
+      return x;
+    });
+}
+export function passiveDescription(c: Character, item: Item) {
+  const id = item.magic.effectId;
+  if (id === "Красный" && !hasSorcery(c))
+    return "Постоянно усиливает сильные чувства существ в радиусе 12 м. Изменения чувств сохраняются; каждое чувство усиливается однократно.";
+  if (id === "Зелёный" && !hasSorcery(c))
+    return "Постоянное мирное созерцание. Носитель не может добровольно снять талисман.";
+  if (id === "Змеевик")
+    return "Постоянно защищает носителя от духов, вызванных посредством Некромантии.";
+  return "";
+}
+export type SaveContext =
+  | "general"
+  | "magic"
+  | "dark-disaster"
+  | "lightning"
+  | "weather"
+  | "poison"
+  | "curse"
+  | "soul"
+  | "fear"
+  | "madness"
+  | "illusion";
+export function savingBonus(c: Character, context: SaveContext = "general") {
+  const active = c.items.filter(
+    (x) =>
+      x.status === "owned" &&
+      x.quantity > 0 &&
+      x.location === "self" &&
+      x.equipped,
+  );
+  const bonuses = active.map((x) => {
+    const id = x.magic.effectId,
+      save = x.magic.save;
+    if (["Колокольчики", "Жабий камень", "Воздух"].includes(id))
+      return context === "magic" ? save : 0;
+    if (id === "Распятие")
+      return ["magic", "dark-disaster"].includes(context)
+        ? Math.max(1, save)
+        : 0;
+    if (id === "Жёлудь")
+      return context === "lightning" ? Math.max(3, save) : save;
+    if (id === "Агат" && ["weather", "lightning"].includes(context))
+      return Math.max(2, save);
+    if (
+      id === "Бык" &&
+      x.magic.activeMode &&
+      ["weather", "lightning"].includes(context)
+    )
+      return Math.max(1, save);
+    if (x.magic.gift === "Меч заклинаний")
+      return context === "magic" && !hasSorcery(c) ? 1 : 0;
+    return Math.max(save, context === "magic" ? x.magic.M : 0);
+  });
+  const immune = active.some(
+    (x) =>
+      (x.magic.effectId === "Агат" && context === "poison") ||
+      (x.magic.effectId === "Жабий камень" && context === "curse") ||
+      (x.magic.effectId === "Воздух" && context === "soul") ||
+      (x.magic.effectId === "Топаз" && context === "fear") ||
+      (x.magic.effectId === "Алмаз" &&
+        x.magic.activeMode === "protection" &&
+        ["madness", "illusion"].includes(context)),
+  );
+  return { bonus: Math.max(0, ...bonuses), immune };
+}
+
+/** Losing contact clears the temporary projection; irreversible results stay in the ledger. */
+export function releaseMagicContact(c: Character, id: string) {
+  const item = c.items.find((x) => x.id === id);
+  if (item) {
+    item.magic.activeMode = "";
+    item.magic.remainingRounds = 0;
+  }
+  for (const effect of c.magic.effects)
+    if (
+      effect.sourceItemId === id &&
+      effect.contact !== false &&
+      (effect.active || effect.status === "pending")
+    ) {
+      effect.active = false;
+      effect.status = "ended";
+      effect.result = "Утрачен контакт с предметом";
+    }
+  if (
+    c.magic.preparation?.itemId === id &&
+    c.magic.preparation.status === "preparing"
+  )
+    c.magic.preparation.status = "Прервано: утрачен контакт с предметом";
+}
+
+export const amuletProperties: Record<string, ItemProperty[]> = {
+  Мандрагора: [
+    property("light", "Свет", "minutes", { amount: 12, formulaName: "Свет" }),
+    property("unlock", "Отпирание темницы и замка", "instant", {
+      resolution: true,
+      contact: false,
+      formulaName: "Отпирание темницы и замка",
+    }),
+  ],
+  Кошка: [
+    property("weather", "Предсказание местной погоды", "instant", {
+      resolution: true,
+    }),
+  ],
+  Ворон: [
+    property("direction", "Направление к искомому предмету", "condition", {
+      resolution: true,
+    }),
+  ],
+  Чеснок: [
+    property("dispel", "Рассеивание враждебных Чар", "instant", {
+      resolution: true,
+    }),
+  ],
+  Агат: [
+    property("antidote", "Обряд обезвреживания яда · 2 минуты", "instant", {
+      casterOnly: true,
+      resolution: true,
+      contact: false,
+    }),
+  ],
+  Воздух: [
+    property("flight", "Перелёт · раз в семь дней", "condition", {
+      casterOnly: true,
+      resolution: true,
+    }),
+  ],
+  Топаз: [
+    property("animal", "Повелевать одним животным", "condition", {
+      casterOnly: true,
+      resolution: true,
+    }),
+    property("sanity", "Обряд исцеления Безумия · 2 минуты", "instant", {
+      resolution: true,
+      contact: false,
+    }),
+  ],
+};
+export function amuletActions(c: Character, item: Item) {
+  return (amuletProperties[item.magic.effectId] ?? []).filter(
+    (x) => !x.casterOnly || hasSorcery(c),
+  );
+}
+export function linkedItemDescription(item: Item, mode?: ItemProperty) {
+  const full = magicDefinition(item)?.body || item.magic.notes;
+  const formula = mode?.formulaName
+    ? catalogs.spells.find((x) => x.name === mode.formulaName)
+    : undefined;
+  return (
+    full +
+    (formula
+      ? "\n\n" +
+        formula.name +
+        " (условия предмета имеют приоритет)\n\n" +
+        formula.body
+      : "")
+  );
+}
