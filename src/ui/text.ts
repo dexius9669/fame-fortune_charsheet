@@ -1,2 +1,2 @@
-// Compatibility entry point for existing screen and print components.
+// Compatibility entry point for existing screen components.
 export * from "../presentation/text";

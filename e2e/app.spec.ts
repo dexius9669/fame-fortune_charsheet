@@ -354,9 +354,8 @@ test("JSON, конфликт идентификаторов, поврежден�
   expect(saved).toBe(3);
 });
 
-test("большой лист, длинные русские строки, печать и PDF", async ({
+test("большой лист и длинные русские строки", async ({
   page,
-  browserName,
 }, testInfo) => {
   await page.goto("./");
   const c = magician();
@@ -387,19 +386,4 @@ test("большой лист, длинные русские строки, пе�
     path: testInfo.outputPath("large-dark.png"),
     fullPage: true,
   });
-  await openActions(page);
-  await page
-    .getByRole("button", { name: "Печать: полный лист", exact: true })
-    .click();
-  await page.emulateMedia({ media: "print" });
-  await page.waitForTimeout(300);
-  await expect(page.locator(".print-sheet")).toBeVisible();
-  await expect(page.locator(".app-shell")).toBeHidden();
-  await expect(page.locator(".print-sheet")).toContainText("Альрик");
-  if (browserName === "chromium" && testInfo.project.name === "desktop")
-    await page.pdf({
-      path: testInfo.outputPath("full-character.pdf"),
-      format: "A4",
-      printBackground: false,
-    });
 });

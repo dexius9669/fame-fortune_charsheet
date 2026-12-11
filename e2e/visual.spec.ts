@@ -288,7 +288,7 @@ test("visual evidence", async ({ page }, testInfo) => {
   await writeFile(`${evidence}/metrics.json`, JSON.stringify(metrics, null, 2));
 });
 
-test("reference modal and print", async ({ page }, testInfo) => {
+test("reference modal", async ({ page }, testInfo) => {
   test.skip(
     !process.env.VISUAL_EVIDENCE,
     "Visual evidence runs on request only",
@@ -311,17 +311,4 @@ test("reference modal and print", async ({ page }, testInfo) => {
     path: `${evidence}/manage-1920-dark.png`,
   });
   await page.getByLabel("Закрыть диалог").click();
-  await page.evaluate(() => {
-    window.print = () => {};
-  });
-  await page.locator(".character-menu > summary").click();
-  await page
-    .getByRole("button", { name: "Печать: полный лист", exact: true })
-    .click();
-  await page.emulateMedia({ media: "print" });
-  await page.pdf({
-    path: `${evidence}/print-sheet.pdf`,
-    format: "A4",
-    printBackground: false,
-  });
 });

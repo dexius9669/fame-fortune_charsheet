@@ -100,9 +100,9 @@ test("Ержан: оригинальный импорт 40 стрел, пере�
   expect(errors).toEqual([]);
 });
 
-test("Ержан: отдельная копия 60 → 53, пополнение, reload, экспорт, импорт и печать", async ({
+test("Ержан: отдельная копия 60 → 53, пополнение, reload, экспорт и импорт", async ({
   page,
-}, info) => {
+}) => {
   await page.goto("./");
   const text = await readFile(fixture, "utf8");
   await importText(page, text);
@@ -162,31 +162,6 @@ test("Ержан: отдельная копия 60 → 53, пополнение,
     (x: Character) => x.identity.name === "Ержан",
   );
   expect(total(original)).toBe(40);
-  await page.evaluate(() => {
-    window.print = () => {};
-  });
-  await openActions(page);
-  await page
-    .getByRole("button", { name: "Печать: полный лист", exact: true })
-    .click();
-  await page.emulateMedia({ media: "print" });
-  await expect(page.locator(".print-sheet")).toContainText("20/20");
-  await expect(page.locator(".print-sheet")).toContainText("6/18");
-  await expect(page.locator(".print-sheet")).toContainText("Спальный мешок");
-  const pdf = info.outputPath("erzhan-inventory.pdf");
-  await page.pdf({ path: pdf, format: "A4", printBackground: true });
-  await info.attach("Печатный лист Ержана", {
-    path: pdf,
-    contentType: "application/pdf",
-  });
-  if (info.project.name === "desktop") {
-    await mkdir(info.outputPath("inventory"), { recursive: true });
-    await page.pdf({
-      path: info.outputPath("erzhan-after.pdf"),
-      format: "A4",
-      printBackground: true,
-    });
-  }
 });
 
 test("начальная закупка: одежда, запас, пустая вода, два мула, preview и ручное снятие", async ({
