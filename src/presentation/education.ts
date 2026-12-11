@@ -198,9 +198,20 @@ export function weaponName(id: string) {
 export function studyTopic(entry: Character["education"][number]) {
   if (entry.courseId === "soldier-bow")
     return weaponName(entry.topic || "shortbow");
-  if (entry.courseId === "engineer")
-    return entry.topic ? entry.topic + " специализация" : "";
+  if (entry.courseId === "engineer") return entry.topic;
   return needsTopic(entry.courseId) || entry.custom ? entry.topic : "";
+}
+/** The topic an education program asks for, named by the rules of that program. */
+export function educationTopicLabel(id: string) {
+  if (["literacy", "merchant", "sorcery"].includes(id))
+    return "Язык грамотности";
+  if (id === "engineer") return "Инженерная область";
+  if (id === "soldier-bow") return "Вид лука";
+  if (id === "language") return "Изучаемый язык";
+  if (id === "riding") return "Вид животного";
+  if (id === "lore") return "Область знаний";
+  if (id === "sailor") return "Язык морского общения";
+  return "Область подготовки";
 }
 export function trainingName(id: string): string {
   if (id.startsWith("weapon:")) return weaponName(id.slice(7));

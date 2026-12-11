@@ -10,6 +10,7 @@ import {
   educationOffer,
   educationAvailability,
   courseTopics,
+  educationTopicLabel,
   includedTraining,
   needsTopic,
   weaponName,
@@ -375,13 +376,7 @@ export function Education(props: ScreenProps) {
           <p>{courseSummary(configure)}</p>
           {courseTopics(c, configure.id) ? (
             <Select
-              label={
-                configure.id === "literacy"
-                  ? "Язык грамотности"
-                  : configure.id === "engineer"
-                    ? "Инженерная область"
-                    : "Вид лука"
-              }
+              label={educationTopicLabel(configure.id)}
               value={topic}
               onChange={setTopic}
               options={availability
@@ -393,17 +388,7 @@ export function Education(props: ScreenProps) {
             />
           ) : (
             <Field
-              label={
-                configure.id === "language"
-                  ? "Изучаемый язык"
-                  : configure.id === "riding"
-                    ? "Вид животного"
-                    : configure.id === "lore"
-                      ? "Область знаний"
-                      : configure.id === "sailor"
-                        ? "Язык морского общения"
-                        : "Область подготовки"
-              }
+              label={educationTopicLabel(configure.id)}
               value={topic}
               onChange={setTopic}
             />
