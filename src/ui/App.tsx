@@ -93,7 +93,7 @@ export function App() {
   // A new screen starts at its own beginning: never inherit the previous scroll.
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [tab, c?.id, c?.creationStage]);
+  }, [tab, c?.id, c?.creationStage, c?.mode]);
   const [recoveryRaw, setRecoveryRaw] = useState(
     initial.error ? initial.raw : "",
   );
@@ -328,9 +328,7 @@ export function App() {
               </p>
               <p>
                 <b>Всегда под рукой</b>
-                <span>
-                  Сохранение в этом браузере и резервная копия JSON.
-                </span>
+                <span>Сохранение в этом браузере и резервная копия JSON.</span>
               </p>
             </div>
           </main>

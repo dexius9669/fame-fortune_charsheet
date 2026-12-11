@@ -11,9 +11,7 @@ import {
 import {
   amuletActions,
   itemProperties,
-  passiveDescription,
   savingBonus,
-  type SaveContext,
 } from "../src/engine/magic-items";
 import { effectiveScores } from "../src/engine/core";
 import { equip } from "../src/engine/equipment";
@@ -51,44 +49,8 @@ function caster(name: string) {
 const complete = (c: Character) => {
   for (let i = 0; i < 4; i++) advancePreparation(c);
 };
-const amulets = catalogs.magicItems.filter((x) => x.category === "amulet");
-
-describe("каждый амулет имеет проверяемую механическую поверхность", () => {
-  const manualOnly = new Set(["Соль", "Красный коралл", "Бурый коралл"]);
-  it.each(amulets.map((x) => x.name))("%s", (name) => {
-    const { c, item } = bearer(name),
-      actions = amuletActions(c, item),
-      save = Math.max(
-        ...(
-          [
-            "general",
-            "magic",
-            "dark-disaster",
-            "lightning",
-            "weather",
-            "poison",
-            "curse",
-            "soul",
-            "fear",
-          ] as SaveContext[]
-        ).map((context) => savingBonus(c, context).bonus),
-      ),
-      score = ["Пепел", "Ворон", "Кровь"].includes(name),
-      pool = ["Волосы", "Лотос"].includes(name);
-    expect(
-      actions.length > 0 ||
-        save > 0 ||
-        score ||
-        pool ||
-        !!passiveDescription(c, item) ||
-        manualOnly.has(name),
-    ).toBe(true);
-    if (manualOnly.has(name)) {
-      expect(actions).toHaveLength(0);
-      expect(item.magic.notes).toContain(catalogs.magicItems.find((x) => x.name === name)!.body);
-    }
-  });
-});
+// Full independent expectations, including negative contexts and expiry, live in
+// wards-normative.test.ts + fixtures/ward-oracle.ts. No name-based truthy fallback.
 
 describe("амулеты, меняющие Черты", () => {
   const base = () => {
@@ -134,7 +96,10 @@ describe("амулеты с отдельным запасом Напряжени
 describe("свойства амулетов по носителю", () => {
   it("Мандрагора даёт Свет и Отпирание без колдовства", () => {
     const { c, item } = bearer("Мандрагора");
-    expect(amuletActions(c, item).map((x) => x.id)).toEqual(["light", "unlock"]);
+    expect(amuletActions(c, item).map((x) => x.id)).toEqual([
+      "light",
+      "unlock",
+    ]);
   });
   it("Кошка, Ворон и Чеснок доступны обычному носителю", () => {
     for (const [name, ids] of [
@@ -230,7 +195,9 @@ describe("специальные талисманы", () => {
     expect(effect.status).toBe("pending");
   });
   it("все 18 талисманов имеют непустые уникальные свойства", () => {
-    const talismans = catalogs.magicItems.filter((x) => x.category === "talisman");
+    const talismans = catalogs.magicItems.filter(
+      (x) => x.category === "talisman",
+    );
     expect(talismans).toHaveLength(18);
     for (const definition of talismans) {
       const properties = itemProperties(magician(), trinket(definition.name));

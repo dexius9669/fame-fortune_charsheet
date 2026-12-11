@@ -20,6 +20,8 @@ export interface ItemProperty {
   maintain?: number;
   contact?: boolean;
   description?: string;
+  generalDuration?: boolean;
+  requiresContext?: boolean;
   formulaName?: string;
 }
 const property = (
@@ -104,6 +106,7 @@ export const talismanProperties: Record<string, ItemProperty[]> = {
   Жёлтый: [
     property("yellow", "Усиление Заклинателя", "encounter", {
       casterOnly: true,
+      generalDuration: false,
     }),
     property("hatred", "Ненависть", "condition", {
       resolution: true,
@@ -150,15 +153,15 @@ export function refusesVoluntaryRemoval(c: Character, item: Item) {
   return (
     item.magic.effectId === "Зелёный" &&
     item.magic.useKind === "talisman" &&
+    item.status === "owned" &&
+    item.quantity > 0 &&
+    item.location === "self" &&
+    item.equipped &&
     !hasSorcery(c)
   );
 }
 /** Forced removal is a Referee decision, recorded with its reason. */
-export function releaseGreenTalisman(
-  c: Character,
-  id: string,
-  reason: string,
-) {
+export function releaseGreenTalisman(c: Character, id: string, reason: string) {
   const item = c.items.find((x) => x.id === id);
   if (!item || !refusesVoluntaryRemoval(c, item))
     throw new Error("Талисман не удерживает носителя.");
@@ -189,12 +192,25 @@ export function itemProperties(c: Character, item: Item) {
       if (
         name === "Луна" &&
         x.id === "water" &&
-        !hasSorcery(c) &&
-        !c.magic.arts.length
+        Math.max(0, ...c.magic.arts.map((a) => a.initialLimit)) +
+          c.magic.adjustment +
+          c.magic.increases
+            .filter((a) => a.effective)
+            .reduce((n, a) => n + a.amount, 0) <=
+          0
       )
         return { ...x, duration: "rounds" as const, amount: 1, maintain: 0 };
-      if (x.duration === "encounter" && c.combat.inEncounter === false)
-        return { ...x, duration: "minutes" as const, amount: 1 };
+      if (
+        x.duration === "encounter" &&
+        x.generalDuration !== false &&
+        c.combat.inEncounter !== true
+      )
+        return {
+          ...x,
+          duration: "minutes" as const,
+          amount: 1,
+          requiresContext: c.combat.inEncounter === undefined,
+        };
       return x;
     });
 }
@@ -241,6 +257,7 @@ export function savingBonus(c: Character, context: SaveContext = "general") {
       return context === "lightning" ? Math.max(3, save) : save;
     if (id === "Агат" && ["weather", "lightning"].includes(context))
       return Math.max(2, save);
+    if (id === "Бык" && !x.magic.activeMode) return 0;
     if (
       id === "Бык" &&
       x.magic.activeMode &&

@@ -9,6 +9,7 @@ import {
 import { fatigueState, modifiers, woundLimit } from "../src/engine/core";
 import {
   activateRenewable,
+  resolveMagicEffect,
   activateTalisman,
   advancePreparation,
   rechargeWard,
@@ -168,6 +169,7 @@ describe("Регрессии комплексной проверки", () => {
     activateRenewable(c, item.id, f.id, 1);
     advancePreparation(c);
     expect(c.magic.strain).toBe(0);
+    resolveMagicEffect(c, c.magic.effects[0].id, true);
     expect(() => activateRenewable(c, item.id, f.id, 1)).toThrow("24");
     c.magic.timeHours = 24;
     expect(() => activateRenewable(c, item.id, f.id, 1)).not.toThrow();

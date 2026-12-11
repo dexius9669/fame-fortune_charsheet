@@ -81,9 +81,7 @@ export function MagicItemCard({
       {passive && <p>{passive}</p>}
       {canEquip(item) && (
         <button
-          disabled={
-            !available || (worn && refusesVoluntaryRemoval(c, item))
-          }
+          disabled={!available || (worn && refusesVoluntaryRemoval(c, item))}
           onClick={() =>
             change((d) => {
               equip(d, item.id, !worn);
@@ -111,15 +109,32 @@ export function MagicItemCard({
           <button
             disabled={!releaseReason.trim()}
             onClick={() =>
-              change((d) =>
-                releaseGreenTalisman(d, item.id, releaseReason),
-              )
+              change((d) => releaseGreenTalisman(d, item.id, releaseReason))
             }
           >
             Снять по решению Рефери
           </button>
         </details>
       )}
+      {p.useKind === "talisman" &&
+        available &&
+        properties.some((x) => x.requiresContext) && (
+          <Select
+            label="Контекст применения талисмана"
+            value=""
+            onChange={(value) => {
+              if (value)
+                change((d) => {
+                  d.combat.inEncounter = value === "encounter";
+                });
+            }}
+            options={[
+              { value: "", label: "Укажите контекст применения" },
+              { value: "outside", label: "Вне схватки" },
+              { value: "encounter", label: "Схватка идёт" },
+            ]}
+          />
+        )}
       {p.activeMode && (
         <p className="positive">
           Действует:{" "}

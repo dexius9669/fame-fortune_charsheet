@@ -10,6 +10,7 @@ import {
   arts,
   strainLimit,
   ensurePreparationEffect,
+  reviewLegacyPreparation,
   resolveMagicEffect,
   reconcileMagicItems,
   endEncounter,
@@ -202,7 +203,14 @@ it("магусс: завершённое Зрение Мага требует п
     readFileSync(new URL("./fixtures/maguss-v3.json", import.meta.url), "utf8"),
   ).characters[0];
   expect(c.magic.effects).toHaveLength(0);
-  const id = ensurePreparationEffect(c)!;
+  expect(ensurePreparationEffect(c)).toBeUndefined();
+  reviewLegacyPreparation(
+    c,
+    "Рефери подтверждает обычное Зрение Мага; осталось 25 минут",
+    25,
+    "minutes",
+  );
+  const id = c.magic.effects[0].id;
   expect(id).toBeTruthy();
   ensurePreparationEffect(c);
   expect(c.magic.effects).toHaveLength(1);

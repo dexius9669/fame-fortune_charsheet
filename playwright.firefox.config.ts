@@ -10,6 +10,8 @@ export default defineConfig({
     "release-fixes.spec.ts",
     "release-visual.spec.ts",
     "expedition.spec.ts",
+    "magic-stabilization.spec.ts",
+    "stabilization.spec.ts",
     "expedition-visual.spec.ts",
   ],
   projects: [

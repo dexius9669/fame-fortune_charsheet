@@ -1,0 +1,176 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> fame-fortune-charsheet@2.2.0 test
+> vitest run tests/viii-1-baseline.test.ts
+
+
+ RUN  v4.0.8 /workspace/scratch/958a442af42c/fame-fortune_charsheet
+
+ ❯ tests/viii-1-baseline.test.ts (9 tests | 8 failed) 29ms
+   × VIII-R01: Подчинение разума стоит 8 при сотворении и 1 за суточное поддержание 10ms
+   × VIII-R02: без оплаты цель не остаётся под действующей властью через 72 часа 1ms
+   × VIII-R03: три раунда Луны расходуют доступные 4 Напряжения перед прекращением 4ms
+   × VIII-R04: ненадетый Зелёный талисман переносится 3ms
+   × VIII-R04: после принудительного снятия перенос разрешён 2ms
+   × VIII-R05: новое применение при неизвестном контексте не становится бессрочной схваткой 2ms
+   × VIII-R05: новый Персонаж начинает вне схватки 1ms
+   × VIII-R06: отмена телеги освобождает мула и согласует назначение 4ms
+   ✓ VIII-R08: Турмалин истекает точно на третьем раунде 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/viii-1-baseline.test.ts > VIII-R01: Подчинение разума стоит 8 при сотворении и 1 за суточное поддержание
+AssertionError: expected 16 to be 9 // Object.is equality
+
+- Expected
++ Received
+
+- 9
++ 16
+
+ ❯ tests/viii-1-baseline.test.ts:29:26
+     27|   const c = caster(), e = cast(c,"Подчинение разума");
+     28|   advanceTime(c,24); payMaintenance(c,e.id);
+     29|   expect(c.magic.strain).toBe(9);
+       |                          ^
+     30| });
+     31| it("VIII-R02: без оплаты цель не остаётся под действующей властью чере…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯
+
+ FAIL  tests/viii-1-baseline.test.ts > VIII-R02: без оплаты цель не остаётся под действующей властью через 72 часа
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/viii-1-baseline.test.ts:33:39
+     31| it("VIII-R02: без оплаты цель не остаётся под действующей властью чере…
+     32|   const c = caster(), e = cast(c,"Подчинение разума");
+     33|   advanceTime(c,72); expect(e.active).toBe(false);
+       |                                       ^
+     34| });
+     35| it("VIII-R03: три раунда Луны расходуют доступные 4 Напряжения перед п…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯
+
+ FAIL  tests/viii-1-baseline.test.ts > VIII-R03: три раунда Луны расходуют доступные 4 Напряжения перед прекращением
+AssertionError: expected +0 to be 4 // Object.is equality
+
+- Expected
++ Received
+
+- 4
++ 0
+
+ ❯ tests/viii-1-baseline.test.ts:39:48
+     37|   activateTalisman(c,item.id,"water"); finish(c);
+     38|   resolveMagicEffect(c,c.magic.effects.at(-1)!.id,true);
+     39|   advanceTime(c,3/600); expect(c.magic.strain).toBe(4);
+       |                                                ^
+     40|   expect(c.magic.effects.at(-1)!.active).toBe(false);
+     41| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/8]⎯
+
+ FAIL  tests/viii-1-baseline.test.ts > VIII-R04: ненадетый Зелёный талисман переносится
+AssertionError: expected [Function] to not throw an error but 'Error: Зелёный талисман удерживает но…' was thrown
+
+- Expected: 
+undefined
+
++ Received: 
+"Error: Зелёный талисман удерживает носителя без колдовства: добровольно снять его нельзя. Принудительное снятие фиксируется решением Рефери в карточке предмета."
+
+ ❯ tests/viii-1-baseline.test.ts:44:57
+     42| it("VIII-R04: ненадетый Зелёный талисман переносится", () => {
+     43|   const c = person(), item = charm("Зелёный"); item.equipped = false; …
+     44|   expect(() => transferItem(c,item.id,1,"stashed")).not.toThrow();
+       |                                                         ^
+     45| });
+     46| it("VIII-R04: после принудительного снятия перенос разрешён", () => {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  tests/viii-1-baseline.test.ts > VIII-R04: после принудительного снятия перенос разрешён
+AssertionError: expected [Function] to not throw an error but 'Error: Зелёный талисман удерживает но…' was thrown
+
+- Expected: 
+undefined
+
++ Received: 
+"Error: Зелёный талисман удерживает носителя без колдовства: добровольно снять его нельзя. Принудительное снятие фиксируется решением Рефери в карточке предмета."
+
+ ❯ tests/viii-1-baseline.test.ts:49:57
+     47|   const c = person(), item = charm("Зелёный"); c.items.push(item); equ…
+     48|   releaseGreenTalisman(c,item.id,"Снят спутником по решению Рефери");
+     49|   expect(() => transferItem(c,item.id,1,"stashed")).not.toThrow();
+       |                                                         ^
+     50| });
+     51| it("VIII-R05: новое применение при неизвестном контексте не становится…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+ FAIL  tests/viii-1-baseline.test.ts > VIII-R05: новое применение при неизвестном контексте не становится бессрочной схваткой
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/viii-1-baseline.test.ts:54:63
+     52|   const c = caster(), item = charm("Алмаз"); delete c.combat.inEncount…
+     53|   activateTalisman(c,item.id,"protection"); finish(c);
+     54|   advanceTime(c,1/60); expect(c.magic.effects.at(-1)!.active).toBe(fal…
+       |                                                               ^
+     55| });
+     56| it("VIII-R05: новый Персонаж начинает вне схватки", () => expect(creat…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/8]⎯
+
+ FAIL  tests/viii-1-baseline.test.ts > VIII-R05: новый Персонаж начинает вне схватки
+AssertionError: expected undefined to be false // Object.is equality
+
+- Expected: 
+false
+
++ Received: 
+undefined
+
+ ❯ tests/viii-1-baseline.test.ts:56:104
+     54|   advanceTime(c,1/60); expect(c.magic.effects.at(-1)!.active).toBe(fal…
+     55| });
+     56| it("VIII-R05: новый Персонаж начинает вне схватки", () => expect(creat…
+       |                                                                                                        ^
+     57| it("VIII-R06: отмена телеги освобождает мула и согласует назначение", …
+     58|   const c = person(); c.money.gold=100;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/8]⎯
+
+ FAIL  tests/viii-1-baseline.test.ts > VIII-R06: отмена телеги освобождает мула и согласует назначение
+AssertionError: expected 'draft' to be 'pack' // Object.is equality
+
+Expected: "pack"
+Received: "draft"
+
+ ❯ tests/viii-1-baseline.test.ts:62:59
+     60|   const mule=c.companions.find(x=>x.kind==="animal")!, cart=c.companio…
+     61|   assignHarness(c,cart.id,[mule.id]); returnPurchase(c,c.items.find(x=…
+     62|   expect(mule.draftFor).toBe(""); expect(mule.assignment).toBe("pack");
+       |                                                           ^
+     63| });
+     64| it("VIII-R08: Турмалин истекает точно на третьем раунде", () => {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/8]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  8 failed | 1 passed (9)
+   Start at  16:07:35
+   Duration  666ms (transform 325ms, setup 0ms, collect 429ms, tests 29ms, environment 0ms, prepare 5ms)
+

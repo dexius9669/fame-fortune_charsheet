@@ -1,3 +1,4 @@
+import { releaseTransport } from "./harness";
 import {
   savingBonus,
   releaseMagicContact,
@@ -6,6 +7,7 @@ import {
 import { gearById, type Gear } from "../data";
 import {
   magicProperties,
+  recordRuling,
   newId,
   type Character,
   type Item,
@@ -13,6 +15,7 @@ import {
 } from "../model/character";
 import {
   coinCount,
+  plus,
   creditMoney,
   effectiveScores,
   modifiers,
@@ -119,6 +122,8 @@ export function splitItem(c: Character, id: string, quantity: number) {
     throw new Error("Укажите количество меньше имеющегося запаса.");
   if (containerType(item) && containerCount(c, id))
     throw new Error("Сначала освободите ёмкости перед разделением.");
+  if (refusesVoluntaryRemoval(c, item))
+    throw new Error("Зелёный талисман нельзя разделить или снять добровольно.");
   const part = structuredClone(item);
   part.id = newId();
   item.purchaseId = part.purchaseId = purchaseKey(item);
@@ -453,7 +458,8 @@ export function returnPurchase(c: Character, id: string) {
   c.items = c.items.filter((x) => !removed.has(x.id));
   c.companions = c.companions.filter((x) => !carrierIds.has(x.id));
   for (const x of c.companions)
-    if (x.draftFor && carrierIds.has(x.draftFor)) x.draftFor = "";
+    if (x.draftFor && carrierIds.has(x.draftFor))
+      releaseTransport(c, x.draftFor);
   if (removed.has(c.combat.activeWeaponId ?? "")) c.combat.activeWeaponId = "";
   if (receipt.some((x) => itemDefinition(x).category === "armor" && x.equipped))
     c.combat.closedHelmet = activeItems(c).some(
@@ -469,6 +475,8 @@ export function purchaseReturnReason(c: Character, id: string): string {
   const item = c.items.find((x) => x.id === id);
   if (!item) return "Покупка уже отменена.";
   const receipt = c.items.filter((x) => purchaseKey(x) === purchaseKey(item));
+  if (receipt.some((x) => refusesVoluntaryRemoval(c, x)))
+    return "Зелёный талисман нельзя снять добровольно.";
   const packs = sum(receipt.map((x) => x.purchasePacks));
   if (packs <= 0) return "Эта вещь получена вне начальной закупки.";
   const expected = packs * itemDefinition(item).packSize;
@@ -540,7 +548,8 @@ export function undoPurchasePack(c: Character, id: string) {
       const returned = ids.slice(-quantity);
       c.companions = c.companions.filter((x) => !returned.includes(x.id));
       for (const carrier of c.companions)
-        if (returned.includes(carrier.draftFor ?? "")) carrier.draftFor = "";
+        if (returned.includes(carrier.draftFor ?? ""))
+          releaseTransport(c, carrier.draftFor!);
       part.carrierIds = ids.filter((x) => !returned.includes(x));
     }
     part.quantity -= quantity;
@@ -643,19 +652,12 @@ export function removeCarrier(
     });
   }
   c.companions = c.companions.filter((x) => x.id !== id);
-  for (const other of c.companions)
-    if (other.draftFor === id) {
-      other.draftFor = "";
-      other.assignment = "pack";
-    }
+  releaseTransport(c, id);
 }
 export function sellItem(c: Character, id: string, price: number) {
   const item = c.items.find((x) => x.id === id);
   if (!item || item.status !== "owned") return;
-  if (
-    item.location === "self" &&
-    refusesVoluntaryRemoval(c, item)
-  )
+  if (item.location === "self" && refusesVoluntaryRemoval(c, item))
     throw new Error(
       "Зелёный талисман удерживает носителя без колдовства: добровольно продать или передать его нельзя.",
     );
@@ -917,6 +919,17 @@ export function movement(c: Character) {
     tooHeavyArmor,
   };
 }
+export function sailSpeedMultiplier(c: Character, id: string) {
+  return c.magic.effects.some(
+    (e) =>
+      e.active &&
+      e.application === "sails" &&
+      e.carrierId === id &&
+      !e.reviewRequired?.length,
+  )
+    ? 2
+    : 1;
+}
 export function carrierLoads(c: Character) {
   const loads = c.companions.map((carrier) => {
     const cargo = inventoryLoad(c, carrier.id);
@@ -948,7 +961,9 @@ export function carrierLoads(c: Character) {
     const kind = definition ? itemDefinition(definition).id : "";
     if (kind === "boat") {
       transport.actualSpeed = transport.present
-        ? (transport.upstream ? 2 : transport.speed) * transport.factor
+        ? (transport.upstream ? 2 : transport.speed) *
+          transport.factor *
+          sailSpeedMultiplier(c, transport.id)
         : 0;
       continue;
     }
@@ -1028,6 +1043,23 @@ export function defense(
       shield.catalogId === "buckler" &&
       ["ranged", "piercing-close"].includes(context)
     );
+  const shieldReason = !shield
+    ? "Щит не подготовлен"
+    : twoHands
+      ? "Выбранное оружие требует двух рук"
+      : c.combat.paralyzed
+        ? "Паралич не позволяет использовать щит"
+        : (itemDefinition(shield).grade ?? 0) > str
+          ? "Недостаточная Сила для этого щита"
+          : !shieldApplies
+            ? "Щит не защищает от этого вида атаки"
+            : "";
+  const equipmentState = {
+    armorId: armor?.id,
+    shieldId: shield?.id,
+    shieldApplies,
+    shieldReason,
+  };
   const physicalActive = active.filter(
     (x) =>
       (x !== shield || shieldApplies) &&
@@ -1049,6 +1081,21 @@ export function defense(
       (x): x is Item => !!x && x.magic.enchanted,
     );
     return {
+      ...equipmentState,
+      components:
+        magicDefense > 0
+          ? magicalArmor
+              .filter(
+                (x) =>
+                  x.magic.M ===
+                  Math.max(0, ...magicalArmor.map((x) => x.magic.M)),
+              )
+              .map((x) => ({
+                name: x.name + " (М)",
+                modifier: x.magic.M,
+                id: x.id,
+              }))
+          : [],
       right: magicalArmor.length > 0,
       modifier: Math.max(0, ...magicalArmor.map((x) => x.magic.M)),
       magicSave,
@@ -1063,7 +1110,42 @@ export function defense(
   const shieldBonus = shieldApplies
     ? (itemDefinition(shield!).defense ?? 0)
     : 0;
+  const components: { name: string; modifier: number; id?: string }[] = [];
+  if (armorApplies && armor)
+    components.push({ name: armor.name, modifier: armorDef, id: armor.id });
+  if (armorApplies && helmet)
+    components.push({ name: "Без закрытого шлема", modifier: helmet });
+  if (shieldBonus && shield)
+    components.push({
+      name: shield.name,
+      modifier: shieldBonus,
+      id: shield.id,
+    });
+  if (magicDefense) {
+    const source = physicalActive.find(
+      (x) =>
+        Math.max(
+          x.magic.defense,
+          attackerHasMagic && x.magic.effectId === "Колокольчики" ? 2 : 0,
+        ) === magicDefense,
+    );
+    components.push({
+      name: source?.name ?? "Магическая защита",
+      modifier: magicDefense,
+      id: source?.id,
+    });
+  }
+  if (heavy)
+    components.push({ name: "Тяжёлое оружие противника", modifier: heavy });
+  if (axe) components.push({ name: "Двуручный топор в руках", modifier: axe });
+  if (modifiers(c).defense)
+    components.push({
+      name: "Состояние персонажа",
+      modifier: modifiers(c).defense,
+    });
   return {
+    ...equipmentState,
+    components,
     right: armorApplies || shieldApplies || magicalRight,
     modifier:
       armorBonus +
@@ -1073,7 +1155,12 @@ export function defense(
       axe +
       modifiers(c).defense,
     magicSave,
-    detail: `Доспех ${armorBonus}, щит ${shieldBonus}, магия ${magicDefense}, оружие противника ${heavy}, свой топор ${axe}. Ослабление и Усталость не уменьшают БЗ.`,
+    detail:
+      (components.length
+        ? components.map((x) => `${x.name}: ${plus(x.modifier)}`).join("; ") +
+          "."
+        : "Нет применимых прибавок к защите.") +
+      " Ослабление и Усталость не уменьшают БЗ.",
   };
 }
 export function lifeSavior(c: Character) {
@@ -1452,7 +1539,8 @@ export function partyMovement(c: Character) {
     if (carrier.kind === "transport") {
       const item = c.items.find((x) => x.carrierIds?.includes(carrier.id));
       if (itemDefinitionSafe(item)?.id === "boat") {
-        if (carrier.upstream) speed = 2 * carrier.factor;
+        if (carrier.upstream)
+          speed = 2 * carrier.factor * sailSpeedMultiplier(c, carrier.id);
         restrictions.push("Лодке нужен водный маршрут.");
       } else {
         const draft = loads.filter((x) => x.draftFor === carrier.id);
@@ -1644,4 +1732,72 @@ export function logisticsRecommendations(c: Character): Recommendation[] {
         `${a.name}: ${a.unsafe ? "превышена безопасная вместимость транспорта" : a.encumbranceName}.`,
       );
   return out;
+}
+
+/** Validates any voluntary editor change, including removal and property changes. */
+export function validateInventoryTransition(
+  before: Character,
+  after: Character,
+) {
+  for (const item of before.items) {
+    if (!refusesVoluntaryRemoval(before, item)) continue;
+    const next = after.items.find((x) => x.id === item.id);
+    if (
+      !next ||
+      next.quantity !== item.quantity ||
+      next.status !== item.status ||
+      next.location !== item.location ||
+      !next.equipped ||
+      next.containerId !== item.containerId ||
+      JSON.stringify(next.sharedWith) !== JSON.stringify(item.sharedWith) ||
+      next.magic.effectId !== item.magic.effectId ||
+      next.magic.useKind !== item.magic.useKind ||
+      next.magic.enchanted !== item.magic.enchanted
+    )
+      throw new Error(
+        "Зелёный талисман нельзя снять добровольно. Зафиксируйте принудительное снятие или утрату по решению Рефери.",
+      );
+  }
+}
+export function editInventoryItem(
+  c: Character,
+  id: string,
+  edit: (item: Item) => void,
+) {
+  const draft = structuredClone(c),
+    item = draft.items.find((x) => x.id === id);
+  if (!item) throw new Error("Предмет отсутствует.");
+  edit(item);
+  validateInventoryTransition(c, draft);
+  if (!item.equipped || item.status !== "owned" || item.quantity <= 0)
+    releaseMagicContact(draft, id);
+  Object.assign(c, draft);
+}
+export function setItemStatus(
+  c: Character,
+  id: string,
+  status: Item["status"],
+  reason = "",
+) {
+  const item = c.items.find((x) => x.id === id);
+  if (!item) return;
+  if (refusesVoluntaryRemoval(c, item)) {
+    if (!reason.trim())
+      throw new Error(
+        "Укажите решение Рефери о принудительной утрате или уничтожении Зелёного талисмана.",
+      );
+    recordRuling(c, "Зелёный талисман: фактическая утрата", reason);
+  }
+  if (isCarrierItem(item)) {
+    if (!reason.trim())
+      throw new Error(
+        "Распределите груз транспорта через удаление носильщика и укажите решение Рефери.",
+      );
+    throw new Error("Сначала удалите носильщика с распределением его груза.");
+  }
+  releaseMagicContact(c, id);
+  for (const content of containerContents(c, id)) content.containerId = "";
+  item.status = status;
+  item.equipped = false;
+  item.primary = false;
 }

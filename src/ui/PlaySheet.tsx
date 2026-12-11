@@ -4,7 +4,13 @@ import { formulaText, numberText } from "./text";
 import { useState } from "react";
 import { traits, traitNames } from "../model/character";
 import { fatigueState, modifiers, plus, weakened } from "../engine/core";
-import { attackProfile, type RangeZone } from "../engine/combat";
+import {
+  attackProfile,
+  weaponUse,
+  setWeaponMode,
+  setWeaponRange,
+  type RangeZone,
+} from "../engine/combat";
 import {
   addWounds,
   ammunitionType,
@@ -14,6 +20,7 @@ import {
   containerType,
   consumeSupply,
   defense,
+  equip,
   fillContainer,
   healWounds,
   healthStatus,
@@ -96,12 +103,14 @@ export function Overview(
   const { c, change, openMagic, openInventory } = props;
   const [editor, setEditor] = useState(""),
     [expandedWeapon, setExpandedWeapon] = useState(""),
-    [ranges, setRanges] = useState<Record<string, RangeZone>>({}),
     [receivedAmmo, setReceivedAmmo] = useState(""),
     [spentAmmo, setSpentAmmo] = useState("");
   const values = scores(c);
   const weapons = owned(c).filter(
     (x) => itemDefinition(x).category === "weapon" && x.location === "self",
+  );
+  const shields = owned(c).filter(
+    (x) => x.location === "self" && itemDefinition(x).category === "shield",
   );
   const stock = c.items.filter(
     (x) =>
@@ -147,7 +156,10 @@ export function Overview(
       <Section
         title="Состояние"
         aside={
-          <button className="text-button" onClick={() => setEditor("health")}>
+          <button
+            className="text-button"
+            onClick={() => setEditor("conditions")}
+          >
             Добавить состояние
           </button>
         }
@@ -176,9 +188,7 @@ export function Overview(
             >
               Лечение −1
             </button>
-            <button onClick={() => setEditor("health")}>
-              Отдых и усталость
-            </button>
+            <button onClick={() => setEditor("rest")}>Отдых и усталость</button>
           </div>
         </div>
         {activeConditions.length > 0 && (
@@ -227,7 +237,7 @@ export function Overview(
         <p className="hint">
           БА: 2к6 + поправка, успех на 8+. Свойства учитывают подготовку и Силу.
         </p>
-        {weapons.length > 0 ? (
+        {weapons.length > 0 || shields.length > 0 ? (
           <div className="weapon-table" role="table" aria-label="Вооружение">
             <div className="weapon-head" role="row">
               <span role="columnheader">Оружие</span>
@@ -238,8 +248,9 @@ export function Overview(
             </div>
             {weapons.map((x) => {
               const def = itemDefinition(x),
-                range = ranges[x.id] ?? "close",
-                p = attackProfile(c, x, false, range),
+                use = weaponUse(c, x),
+                range = use.range,
+                p = use.profile,
                 active =
                   c.combat.activeWeaponId === undefined
                     ? x.primary
@@ -292,16 +303,38 @@ export function Overview(
                     )}
                   </div>
                   <div className="weapon-actions" role="cell">
-                    {def.ranged && (
+                    {use.throwable && (
+                      <select
+                        className="range-select"
+                        aria-label={`Способ применения: ${x.name}`}
+                        value={use.mode}
+                        onChange={(event) =>
+                          change((d) =>
+                            setWeaponMode(
+                              d,
+                              x.id,
+                              event.target.value as "melee" | "throw",
+                            ),
+                          )
+                        }
+                      >
+                        <option value="melee">Ближний бой</option>
+                        <option value="throw">Метание</option>
+                      </select>
+                    )}
+                    {use.ranged && (
                       <select
                         className="range-select"
                         aria-label={`Дистанция: ${x.name}`}
                         value={range}
                         onChange={(e) =>
-                          setRanges({
-                            ...ranges,
-                            [x.id]: e.target.value as RangeZone,
-                          })
+                          change((d) =>
+                            setWeaponRange(
+                              d,
+                              x.id,
+                              e.target.value as RangeZone,
+                            ),
+                          )
                         }
                       >
                         <option value="close">Ближняя</option>
@@ -378,6 +411,60 @@ export function Overview(
                 </div>
               );
             })}
+            {shields.map((item) => {
+              const inUse =
+                mainProtection.shieldId === item.id &&
+                mainProtection.shieldApplies;
+              return (
+                <div
+                  className="weapon-row shield-row"
+                  role="row"
+                  data-shield={item.id}
+                  key={item.id}
+                >
+                  <div className="weapon-name" role="cell">
+                    <b>{item.name}</b>
+                    <small>
+                      {inUse
+                        ? "В руке"
+                        : item.equipped
+                          ? "Подготовлен"
+                          : "При себе"}
+                    </small>
+                  </div>
+                  <div
+                    className="weapon-ba"
+                    role="cell"
+                    aria-label="Щит: не является атакой"
+                  >
+                    —
+                  </div>
+                  <div className="weapon-wounds" role="cell">
+                    —
+                  </div>
+                  <div className="weapon-props" role="cell">
+                    Щит · {plus(itemDefinition(item).defense ?? 0)} к БЗ.
+                    {item.equipped && !inUse && (
+                      <span className="limitation">
+                        Сейчас не применяется:{" "}
+                        {mainProtection.shieldReason ||
+                          "используется другой щит"}
+                        .
+                      </span>
+                    )}
+                  </div>
+                  <div className="weapon-actions" role="cell">
+                    <button
+                      onClick={() =>
+                        change((d) => equip(d, item.id, !item.equipped))
+                      }
+                    >
+                      {item.equipped ? "Убрать щит" : "Подготовить щит"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         ) : (
           <p className="empty">
@@ -390,6 +477,17 @@ export function Overview(
       </Section>
 
       <Section title="Защита">
+        <p className="defense-sources">
+          {mainProtection.components.length
+            ? mainProtection.components
+                .map((x) => `${x.name} ${plus(x.modifier)}`)
+                .join(" · ")
+            : "Нет применимых прибавок к защите"}
+          {mainProtection.right
+            ? ` · Итого БЗ ${plus(mainProtection.modifier)}`
+            : " · Нет права на БЗ"}
+          .
+        </p>
         {c.items.some(
           (x) =>
             x.magic.effectId === "Колокольчики" &&
@@ -443,9 +541,12 @@ export function Overview(
         <details>
           <summary>Условия и расчёт защиты</summary>
           <p>{mainProtection.detail}</p>
-          <p>
-            Прибавка к спасброскам против Чар: {plus(mainProtection.magicSave)}.
-          </p>
+          {mainProtection.magicSave > 0 && (
+            <p>
+              Прибавка к спасброскам против Чар:{" "}
+              {plus(mainProtection.magicSave)}.
+            </p>
+          )}
           <p className="micro">
             БЗ не является постоянным Классом Брони: он зависит от оружия в
             руке, щита, доспеха, хвата и обстоятельств. Итоговое право на защиту
@@ -614,6 +715,8 @@ export function Overview(
           title={
             {
               health: "Состояние, ранения и отдых",
+              rest: "Отдых и усталость",
+              conditions: "Добавить состояние",
               combat: "Боевые показатели и условия",
               identity: "Черты и общие сведения",
               derived: "Расчёты и решения Рефери",
@@ -622,6 +725,8 @@ export function Overview(
           close={() => setEditor("")}
         >
           {editor === "health" && <Health {...props} />}
+          {editor === "rest" && <Health {...props} view="rest" />}
+          {editor === "conditions" && <Health {...props} view="conditions" />}
           {editor === "combat" && <Combat {...props} />}
           {editor === "identity" && <Identity {...props} />}
           {editor === "derived" && <Derived {...props} />}

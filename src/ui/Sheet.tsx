@@ -25,7 +25,12 @@ import {
   scores,
   type DefenseContext,
 } from "../engine/equipment";
-import { attackProfile, type RangeZone } from "../engine/combat";
+import {
+  weaponUse,
+  setWeaponMode,
+  setWeaponRange,
+  type RangeZone,
+} from "../engine/combat";
 import { educationResult } from "../engine/education";
 import { weaponName } from "../presentation/education";
 import {
@@ -247,7 +252,12 @@ const conditionTemplates: Record<
   flight: { name: "Паника: бегство", kind: "flight", blocksMagic: false },
   sanity: { name: "Нарушение Рассудка", kind: "sanity", blocksMagic: false },
 };
-export function Health({ c, change, notice }: ScreenProps) {
+export function Health({
+  c,
+  change,
+  notice,
+  view = "all",
+}: ScreenProps & { view?: "all" | "rest" | "conditions" }) {
   const [hours, setHours] = useState(8),
     [safe, setSafe] = useState(false),
     [healer, setHealer] = useState(false),
@@ -259,404 +269,424 @@ export function Health({ c, change, notice }: ScreenProps) {
   const [vitalReason, setVitalReason] = useState("");
   return (
     <>
-      <Section title="Жизнь и состояние">
-        <div className="health-toolbar">
-          <div className="large-value">
-            {numberText(c.vitals.wounds)}
-            <span> / {woundText(woundLimit(c))}</span>
-          </div>
-          <div className="toolbar">
-            <button
-              className="danger-button"
-              onClick={() => change((d) => addWounds(d, 1))}
-            >
-              Ранение +1
-            </button>
-            <button onClick={() => change((d) => addWounds(d, 0.5))}>
-              +0,5
-            </button>
-            <button onClick={() => change((d) => healWounds(d, 1))}>
-              Лечение −1
-            </button>
-          </div>
-        </div>
-        <p className={weakened(c) ? "warning" : "hint"}>
-          {healthStatus(c)}
-          {weakened(c)
-            ? " · Ослабление: −2 к применимым действиям; скорость не выше половины."
-            : ""}
-        </p>
-        <div className="fields three">
-          <Num
-            label="Размер повреждения или лечения"
-            value={amount}
-            min={0}
-            step="any"
-            onChange={setAmount}
-          />
-          <button onClick={() => change((d) => addWounds(d, amount))}>
-            Добавить указанные ранения
-          </button>
-          <button onClick={() => change((d) => healWounds(d, amount))}>
-            Снять указанные ранения
-          </button>
-        </div>
-        <div className="fields two">
-          <Select
-            label="Обычная физическая усталость"
-            value={c.vitals.fatigue}
-            options={[
-              { value: "rested", label: "Отдохнувший" },
-              { value: "tired", label: "Утомлённый" },
-              { value: "exhausted", label: "Изнурённый" },
-            ]}
-            onChange={(s) =>
-              change((d) => {
-                d.vitals.fatigue = s as typeof d.vitals.fatigue;
-              })
-            }
-          />
-          <Field
-            label="Причина усталости"
-            value={c.vitals.fatigueReason}
-            onChange={(s) =>
-              change((d) => {
-                d.vitals.fatigueReason = s;
-              })
-            }
-          />
-        </div>
-        <p>
-          Итоговая Усталость:{" "}
-          {["отдохнувший", "утомлённый", "изнурённый"][fatigueState(c)]}.
-          Поправка к физическим действиям с Ослаблением: {plus(state.physical)}.
-          БЗ от Усталости и Ослабления не уменьшается.
-        </p>
-        <details>
-          <summary>Непрерывное физическое усилие</summary>
-          <div className="fields two">
-            <Select
-              label="Вид усилия"
-              value={kind}
-              onChange={(s) => setKind(s as typeof kind)}
-              options={[
-                {
-                  value: "heavy",
-                  label: "Тяжёлая работа, плавание, карабканье (часы)",
-                },
-                {
-                  value: "combat",
-                  label: "Бой, бег, предельное усилие (раунды)",
-                },
-              ]}
-            />
-            <Num
-              label="Продолжительность усилия"
-              value={effort}
-              min={0}
-              step="any"
-              onChange={setEffort}
-            />
-          </div>
-          <p className="micro">
-            Уже учтено:{" "}
-            {c.vitals.effortKind === "heavy"
-              ? hourText(c.vitals.effortElapsed)
-              : roundText(c.vitals.effortElapsed)}
-            . При переноске Нагрузки выше Вместимости интервалы усталости
-            сокращаются вдвое.
-          </p>
-          <button onClick={() => change((d) => exertion(d, kind, effort))}>
-            Учесть продолжение усилия
-          </button>
-        </details>
-      </Section>
-      <details className="section">
-        <summary>Перенос или исправление состояния по решению Рефери</summary>
-        <Field
-          label="Основание исправления состояния"
-          value={vitalReason}
-          onChange={setVitalReason}
-        />
-        <Num
-          label="Текущее число ранений вручную"
-          value={c.vitals.wounds}
-          min={0}
-          step="any"
-          disabled={!vitalReason.trim()}
-          onChange={(n) =>
-            change((d) => {
-              recordRuling(d, "Число ранений", vitalReason);
-              d.vitals.wounds = n;
-            })
-          }
-        />
-        <Check
-          label="Зафиксирована гибель персонажа"
-          value={c.vitals.dead}
-          disabled={!vitalReason.trim()}
-          onChange={(v) =>
-            change((d) => {
-              recordRuling(
-                d,
-                "Гибель или особое возвращение к жизни",
-                vitalReason,
-              );
-              d.vitals.dead = v;
-            })
-          }
-        />
-        <p className="hint">
-          Обычное лечение погибшего не воскрешает. Для исправления ошибочного
-          ввода сначала восстановите допустимое число ранений, затем снимите
-          отметку гибели.
-        </p>
-      </details>
-      <Section title="Отдых и припасы">
-        <div className="fields two">
-          <Num
-            label="Длительность отдыха, часов"
-            value={hours}
-            min={0}
-            step="any"
-            onChange={setHours}
-          />
-          <div>
-            <Check
-              label="Безопасность, кров и необходимые условия отдыха"
-              value={safe}
-              onChange={setSafe}
-            />
-            <Check label="Уход лекаря" value={healer} onChange={setHealer} />
-          </div>
-        </div>
-        <div className="toolbar">
-          <button
-            className="primary"
-            onClick={() => {
-              let full = false;
-              change((d) => {
-                full = rest(d, hours, safe, healer);
-              });
-              notice(
-                full
-                  ? "Полноценный отдых: Напряжение снято; запас предметов восстановлен."
-                  : "Время отдыха учтено. Для снятия Напряжения нужны 8 часов в безопасности и 24 часа с предыдущего снятия.",
-              );
-            }}
-          >
-            Учесть отдых
-          </button>
-          <button onClick={() => change((d) => advanceTime(d, hours))}>
-            Пропустить столько часов без отдыха
-          </button>
-        </div>
-        <p className="micro">
-          Личное время: {hourText(c.magic.timeHours)}. Последнее снятие
-          Напряжения:{" "}
-          {c.magic.lastRestHour === null
-            ? "ещё не отмечено"
-            : hourText(c.magic.lastRestHour)}
-          . Суточный вред учитывается перед естественным заживлением.
-        </p>
-        <div className="fields two">
-          <Select
-            label="Получаемая суточная норма пищи"
-            value={c.vitals.foodRate}
-            onChange={(s) =>
-              change((d) => {
-                d.vitals.foodRate = s as typeof d.vitals.foodRate;
-                if (s !== "full") d.vitals.foodFactor = s === "half" ? 2 : 1;
-              })
-            }
-            options={[
-              { value: "full", label: "Полная" },
-              { value: "half", label: "Не менее половины" },
-              { value: "none", label: "Меньше половины / нет" },
-            ]}
-          />
-          <Select
-            label="Получаемая суточная норма воды"
-            value={c.vitals.waterRate}
-            onChange={(s) =>
-              change((d) => {
-                d.vitals.waterRate = s as typeof d.vitals.waterRate;
-                if (s !== "full") d.vitals.waterFactor = s === "half" ? 2 : 1;
-              })
-            }
-            options={[
-              { value: "full", label: "Полная" },
-              { value: "half", label: "Не менее половины" },
-              { value: "none", label: "Меньше половины / нет" },
-            ]}
-          />
-          <Num
-            label="Часов с полной нормы пищи"
-            value={c.vitals.foodLackHours}
-            min={0}
-            step="any"
-            onChange={(n) =>
-              change((d) => {
-                d.vitals.foodLackHours = n;
-              })
-            }
-          />
-          <Num
-            label="Часов с полной нормы воды"
-            value={c.vitals.waterLackHours}
-            min={0}
-            step="any"
-            onChange={(n) =>
-              change((d) => {
-                d.vitals.waterLackHours = n;
-              })
-            }
-          />
-        </div>
-        <p className="hint">
-          Человеку нужны 1 рацион и 1 бурдюк в день; в жару вода удваивается.
-          Расход переносимых запасов отмечают в имуществе. Неполная норма не
-          обнуляет срок лишения.
-        </p>
-      </Section>
-      <Section title="Особые состояния">
-        <div className="fields two">
-          <Select
-            label="Добавляемое состояние"
-            value={condition}
-            onChange={setCondition}
-            options={Object.entries(conditionTemplates).map(([value, x]) => ({
-              value,
-              label: x.name,
-            }))}
-          />
-          <button
-            onClick={() =>
-              change((d) => {
-                const template = conditionTemplates[condition];
-                d.vitals.conditions.push({
-                  id: newId(),
-                  ...template,
-                  notes: "",
-                  action: 0,
-                  physical: 0,
-                  ranged: 0,
-                  defense: 0,
-                  speed: 1,
-                  active: true,
-                });
-              })
-            }
-          >
-            Добавить состояние
-          </button>
-        </div>
-        {c.vitals.conditions.map((x) => (
-          <details key={x.id} className="condition">
-            <summary>
-              {x.name}
-              {x.active ? " · действует" : " · завершено"}
-            </summary>
-            <div className="fields two">
-              <Field
-                label="Название состояния"
-                value={x.name}
-                onChange={(s) =>
-                  change((d) => {
-                    d.vitals.conditions.find((v) => v.id === x.id)!.name = s;
-                  })
-                }
-              />
-              <Check
-                label="Состояние действует"
-                value={x.active}
-                onChange={(v) =>
-                  change((d) => {
-                    d.vitals.conditions.find((e) => e.id === x.id)!.active = v;
-                  })
-                }
-              />
-              {(["action", "physical", "ranged", "defense"] as const).map(
-                (key) => (
+      {view !== "conditions" && (
+        <>
+          <Section title={view === "rest" ? "Усталость" : "Жизнь и состояние"}>
+            {view === "all" && (
+              <>
+                <div className="health-toolbar">
+                  <div className="large-value">
+                    {numberText(c.vitals.wounds)}
+                    <span> / {woundText(woundLimit(c))}</span>
+                  </div>
+                  <div className="toolbar">
+                    <button
+                      className="danger-button"
+                      onClick={() => change((d) => addWounds(d, 1))}
+                    >
+                      Ранение +1
+                    </button>
+                    <button onClick={() => change((d) => addWounds(d, 0.5))}>
+                      +0,5
+                    </button>
+                    <button onClick={() => change((d) => healWounds(d, 1))}>
+                      Лечение −1
+                    </button>
+                  </div>
+                </div>
+                <p className={weakened(c) ? "warning" : "hint"}>
+                  {healthStatus(c)}
+                  {weakened(c)
+                    ? " · Ослабление: −2 к применимым действиям; скорость не выше половины."
+                    : ""}
+                </p>
+                <div className="fields three">
                   <Num
-                    key={key}
-                    label={
-                      {
-                        action: "Поправка к применимым действиям",
-                        physical: "Поправка к физическим действиям",
-                        ranged: "Поправка к дальним атакам",
-                        defense: "Особая поправка к БЗ",
-                      }[key]
-                    }
-                    value={x[key]}
-                    onChange={(n) =>
-                      change((d) => {
-                        d.vitals.conditions.find((v) => v.id === x.id)![key] =
-                          n;
-                      })
-                    }
+                    label="Размер повреждения или лечения"
+                    value={amount}
+                    min={0}
+                    step="any"
+                    onChange={setAmount}
                   />
-                ),
-              )}
+                  <button onClick={() => change((d) => addWounds(d, amount))}>
+                    Добавить указанные ранения
+                  </button>
+                  <button onClick={() => change((d) => healWounds(d, amount))}>
+                    Снять указанные ранения
+                  </button>
+                </div>
+              </>
+            )}
+            <div className="fields two">
               <Select
-                label="Ограничение скорости состоянием"
-                value={String(x.speed)}
+                label="Обычная физическая усталость"
+                value={c.vitals.fatigue}
+                options={[
+                  { value: "rested", label: "Отдохнувший" },
+                  { value: "tired", label: "Утомлённый" },
+                  { value: "exhausted", label: "Изнурённый" },
+                ]}
                 onChange={(s) =>
                   change((d) => {
-                    d.vitals.conditions.find((v) => v.id === x.id)!.speed =
-                      Number(s);
+                    d.vitals.fatigue = s as typeof d.vitals.fatigue;
                   })
                 }
-                options={[
-                  { value: "1", label: "Нет" },
-                  { value: "0.5", label: "Не выше половины" },
-                  { value: "0.25", label: "Не выше четверти" },
-                  { value: "0", label: "Передвижение невозможно" },
-                ]}
               />
-              <Check
-                label="Не может готовить магию"
-                value={x.blocksMagic}
-                onChange={(v) =>
+              <Field
+                label="Причина усталости"
+                value={c.vitals.fatigueReason}
+                onChange={(s) =>
                   change((d) => {
-                    d.vitals.conditions.find(
-                      (e) => e.id === x.id,
-                    )!.blocksMagic = v;
+                    d.vitals.fatigueReason = s;
                   })
                 }
               />
             </div>
-            <Field
-              label="Последствия, источник и срок восстановления"
-              value={x.notes}
-              multiline
-              onChange={(s) =>
-                change((d) => {
-                  d.vitals.conditions.find((v) => v.id === x.id)!.notes = s;
-                })
-              }
+            <p>
+              Итоговая Усталость:{" "}
+              {["отдохнувший", "утомлённый", "изнурённый"][fatigueState(c)]}.
+              Поправка к физическим действиям с Ослаблением:{" "}
+              {plus(state.physical)}. БЗ от Усталости и Ослабления не
+              уменьшается.
+            </p>
+            <details>
+              <summary>Непрерывное физическое усилие</summary>
+              <div className="fields two">
+                <Select
+                  label="Вид усилия"
+                  value={kind}
+                  onChange={(s) => setKind(s as typeof kind)}
+                  options={[
+                    {
+                      value: "heavy",
+                      label: "Тяжёлая работа, плавание, карабканье (часы)",
+                    },
+                    {
+                      value: "combat",
+                      label: "Бой, бег, предельное усилие (раунды)",
+                    },
+                  ]}
+                />
+                <Num
+                  label="Продолжительность усилия"
+                  value={effort}
+                  min={0}
+                  step="any"
+                  onChange={setEffort}
+                />
+              </div>
+              <p className="micro">
+                Уже учтено:{" "}
+                {c.vitals.effortKind === "heavy"
+                  ? hourText(c.vitals.effortElapsed)
+                  : roundText(c.vitals.effortElapsed)}
+                . При переноске Нагрузки выше Вместимости интервалы усталости
+                сокращаются вдвое.
+              </p>
+              <button onClick={() => change((d) => exertion(d, kind, effort))}>
+                Учесть продолжение усилия
+              </button>
+            </details>
+          </Section>
+          {view === "all" && (
+            <details className="section">
+              <summary>
+                Перенос или исправление состояния по решению Рефери
+              </summary>
+              <Field
+                label="Основание исправления состояния"
+                value={vitalReason}
+                onChange={setVitalReason}
+              />
+              <Num
+                label="Текущее число ранений вручную"
+                value={c.vitals.wounds}
+                min={0}
+                step="any"
+                disabled={!vitalReason.trim()}
+                onChange={(n) =>
+                  change((d) => {
+                    recordRuling(d, "Число ранений", vitalReason);
+                    d.vitals.wounds = n;
+                  })
+                }
+              />
+              <Check
+                label="Зафиксирована гибель персонажа"
+                value={c.vitals.dead}
+                disabled={!vitalReason.trim()}
+                onChange={(v) =>
+                  change((d) => {
+                    recordRuling(
+                      d,
+                      "Гибель или особое возвращение к жизни",
+                      vitalReason,
+                    );
+                    d.vitals.dead = v;
+                  })
+                }
+              />
+              <p className="hint">
+                Обычное лечение погибшего не воскрешает. Для исправления
+                ошибочного ввода сначала восстановите допустимое число ранений,
+                затем снимите отметку гибели.
+              </p>
+            </details>
+          )}
+          <Section title="Отдых и припасы">
+            <div className="fields two">
+              <Num
+                label="Длительность отдыха, часов"
+                value={hours}
+                min={0}
+                step="any"
+                onChange={setHours}
+              />
+              <div>
+                <Check
+                  label="Безопасность, кров и необходимые условия отдыха"
+                  value={safe}
+                  onChange={setSafe}
+                />
+                <Check
+                  label="Уход лекаря"
+                  value={healer}
+                  onChange={setHealer}
+                />
+              </div>
+            </div>
+            <div className="toolbar">
+              <button
+                className="primary"
+                onClick={() => {
+                  let full = false;
+                  change((d) => {
+                    full = rest(d, hours, safe, healer);
+                  });
+                  notice(
+                    full
+                      ? "Полноценный отдых: Напряжение снято; запас предметов восстановлен."
+                      : "Время отдыха учтено. Для снятия Напряжения нужны 8 часов в безопасности и 24 часа с предыдущего снятия.",
+                  );
+                }}
+              >
+                Учесть отдых
+              </button>
+              <button onClick={() => change((d) => advanceTime(d, hours))}>
+                Пропустить столько часов без отдыха
+              </button>
+            </div>
+            <p className="micro">
+              Личное время: {hourText(c.magic.timeHours)}. Последнее снятие
+              Напряжения:{" "}
+              {c.magic.lastRestHour === null
+                ? "ещё не отмечено"
+                : hourText(c.magic.lastRestHour)}
+              . Суточный вред учитывается перед естественным заживлением.
+            </p>
+            <div className="fields two">
+              <Select
+                label="Получаемая суточная норма пищи"
+                value={c.vitals.foodRate}
+                onChange={(s) =>
+                  change((d) => {
+                    d.vitals.foodRate = s as typeof d.vitals.foodRate;
+                    if (s !== "full")
+                      d.vitals.foodFactor = s === "half" ? 2 : 1;
+                  })
+                }
+                options={[
+                  { value: "full", label: "Полная" },
+                  { value: "half", label: "Не менее половины" },
+                  { value: "none", label: "Меньше половины / нет" },
+                ]}
+              />
+              <Select
+                label="Получаемая суточная норма воды"
+                value={c.vitals.waterRate}
+                onChange={(s) =>
+                  change((d) => {
+                    d.vitals.waterRate = s as typeof d.vitals.waterRate;
+                    if (s !== "full")
+                      d.vitals.waterFactor = s === "half" ? 2 : 1;
+                  })
+                }
+                options={[
+                  { value: "full", label: "Полная" },
+                  { value: "half", label: "Не менее половины" },
+                  { value: "none", label: "Меньше половины / нет" },
+                ]}
+              />
+              <Num
+                label="Часов с полной нормы пищи"
+                value={c.vitals.foodLackHours}
+                min={0}
+                step="any"
+                onChange={(n) =>
+                  change((d) => {
+                    d.vitals.foodLackHours = n;
+                  })
+                }
+              />
+              <Num
+                label="Часов с полной нормы воды"
+                value={c.vitals.waterLackHours}
+                min={0}
+                step="any"
+                onChange={(n) =>
+                  change((d) => {
+                    d.vitals.waterLackHours = n;
+                  })
+                }
+              />
+            </div>
+            <p className="hint">
+              Человеку нужны 1 рацион и 1 бурдюк в день; в жару вода
+              удваивается. Расход переносимых запасов отмечают в имуществе.
+              Неполная норма не обнуляет срок лишения.
+            </p>
+          </Section>
+        </>
+      )}
+      {view !== "rest" && (
+        <Section title="Особые состояния">
+          <div className="fields two">
+            <Select
+              label="Добавляемое состояние"
+              value={condition}
+              onChange={setCondition}
+              options={Object.entries(conditionTemplates).map(([value, x]) => ({
+                value,
+                label: x.name,
+              }))}
             />
             <button
               onClick={() =>
                 change((d) => {
-                  d.vitals.conditions = d.vitals.conditions.filter(
-                    (v) => v.id !== x.id,
-                  );
+                  const template = conditionTemplates[condition];
+                  d.vitals.conditions.push({
+                    id: newId(),
+                    ...template,
+                    notes: "",
+                    action: 0,
+                    physical: 0,
+                    ranged: 0,
+                    defense: 0,
+                    speed: 1,
+                    active: true,
+                  });
                 })
               }
             >
-              Удалить запись о состоянии
+              Добавить состояние
             </button>
-          </details>
-        ))}
-      </Section>
+          </div>
+          {c.vitals.conditions.map((x) => (
+            <details key={x.id} className="condition">
+              <summary>
+                {x.name}
+                {x.active ? " · действует" : " · завершено"}
+              </summary>
+              <div className="fields two">
+                <Field
+                  label="Название состояния"
+                  value={x.name}
+                  onChange={(s) =>
+                    change((d) => {
+                      d.vitals.conditions.find((v) => v.id === x.id)!.name = s;
+                    })
+                  }
+                />
+                <Check
+                  label="Состояние действует"
+                  value={x.active}
+                  onChange={(v) =>
+                    change((d) => {
+                      d.vitals.conditions.find((e) => e.id === x.id)!.active =
+                        v;
+                    })
+                  }
+                />
+                {(["action", "physical", "ranged", "defense"] as const).map(
+                  (key) => (
+                    <Num
+                      key={key}
+                      label={
+                        {
+                          action: "Поправка к применимым действиям",
+                          physical: "Поправка к физическим действиям",
+                          ranged: "Поправка к дальним атакам",
+                          defense: "Особая поправка к БЗ",
+                        }[key]
+                      }
+                      value={x[key]}
+                      onChange={(n) =>
+                        change((d) => {
+                          d.vitals.conditions.find((v) => v.id === x.id)![key] =
+                            n;
+                        })
+                      }
+                    />
+                  ),
+                )}
+                <Select
+                  label="Ограничение скорости состоянием"
+                  value={String(x.speed)}
+                  onChange={(s) =>
+                    change((d) => {
+                      d.vitals.conditions.find((v) => v.id === x.id)!.speed =
+                        Number(s);
+                    })
+                  }
+                  options={[
+                    { value: "1", label: "Нет" },
+                    { value: "0.5", label: "Не выше половины" },
+                    { value: "0.25", label: "Не выше четверти" },
+                    { value: "0", label: "Передвижение невозможно" },
+                  ]}
+                />
+                <Check
+                  label="Не может готовить магию"
+                  value={x.blocksMagic}
+                  onChange={(v) =>
+                    change((d) => {
+                      d.vitals.conditions.find(
+                        (e) => e.id === x.id,
+                      )!.blocksMagic = v;
+                    })
+                  }
+                />
+              </div>
+              <Field
+                label="Последствия, источник и срок восстановления"
+                value={x.notes}
+                multiline
+                onChange={(s) =>
+                  change((d) => {
+                    d.vitals.conditions.find((v) => v.id === x.id)!.notes = s;
+                  })
+                }
+              />
+              <button
+                onClick={() =>
+                  change((d) => {
+                    d.vitals.conditions = d.vitals.conditions.filter(
+                      (v) => v.id !== x.id,
+                    );
+                  })
+                }
+              >
+                Удалить запись о состоянии
+              </button>
+            </details>
+          ))}
+        </Section>
+      )}
     </>
   );
 }
 export function Combat({ c, change }: ScreenProps) {
-  const [context, setContext] = useState<DefenseContext>("melee"),
-    [throwing, setThrowing] = useState(false),
-    [ranges, setRanges] = useState<Record<string, RangeZone>>({});
+  const [context, setContext] = useState<DefenseContext>("melee");
   const protection = defense(c, context),
     pace = movement(c),
     weapons = owned(c).filter(
@@ -715,15 +745,11 @@ export function Combat({ c, change }: ScreenProps) {
           единицы — критический промах; осложнение определяет Рефери. Б
           увеличивает ранения, М защищает от Чар.
         </p>
-        <Check
-          label="Показать подготовку к метанию"
-          value={throwing}
-          onChange={setThrowing}
-        />
         {weapons.map((x) => {
           const d = itemDefinition(x),
-            range = ranges[x.id] ?? "close",
-            p = attackProfile(c, x, throwing, range);
+            use = weaponUse(c, x),
+            range = use.range,
+            p = use.profile;
           return (
             <article className="weapon-line" key={x.id}>
               <div className="course-title">
@@ -738,16 +764,34 @@ export function Combat({ c, change }: ScreenProps) {
                 </b>
               </div>
               <p>{p.detail}</p>
-              {(d.ranged || throwing) && (
+              {use.throwable && (
+                <select
+                  className="range-select"
+                  aria-label={`Способ применения: ${x.name}`}
+                  value={use.mode}
+                  onChange={(event) =>
+                    change((d) =>
+                      setWeaponMode(
+                        d,
+                        x.id,
+                        event.target.value as "melee" | "throw",
+                      ),
+                    )
+                  }
+                >
+                  <option value="melee">Ближний бой</option>
+                  <option value="throw">Метание</option>
+                </select>
+              )}
+              {use.ranged && (
                 <select
                   className="range-select"
                   aria-label={`Дистанция: ${x.name}`}
                   value={range}
                   onChange={(e) =>
-                    setRanges({
-                      ...ranges,
-                      [x.id]: e.target.value as RangeZone,
-                    })
+                    change((d) =>
+                      setWeaponRange(d, x.id, e.target.value as RangeZone),
+                    )
                   }
                 >
                   <option value="close">Ближняя</option>
