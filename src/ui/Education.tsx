@@ -17,7 +17,11 @@ import {
   planCourse,
   resolveCourse,
 } from "../engine/education";
-import { educationOffer, studyTopic } from "../presentation/education";
+import {
+  educationOffer,
+  educationTopicLabel,
+  studyTopic,
+} from "../presentation/education";
 import { gearById } from "../data";
 import { syncArts } from "../engine/magic";
 import {
@@ -162,9 +166,9 @@ export function Education({ c, change, notice }: ScreenProps) {
             line={course.line}
           />
         </div>
-        {courseId !== "soldier-bow" && (
+        {!["soldier-bow", "engineer"].includes(courseId) && (
           <Field
-            label="Язык, область, вид лука или специализация"
+            label={educationTopicLabel(courseId)}
             value={topic}
             onChange={setTopic}
             placeholder="Уточните значимую для курса область"

@@ -41,7 +41,6 @@ import {
 import { moneyValue, woundLimit } from "../src/engine/core";
 import { importJson, exportCharacter, validateCharacter } from "../src/storage";
 import { rollInheritance } from "../src/engine/inheritance";
-import { PrintSheet } from "../src/print/PrintSheet";
 import { LoadSummary } from "../src/ui/Inventory";
 const original = readFileSync(
   new URL("./fixtures/erzhan-v2.json", import.meta.url),
@@ -716,16 +715,12 @@ describe("INV-11 Ержан и миграция", () => {
     expect(copy.companions).toHaveLength(2);
     expect(stock(copy, "armor-medium")[0].equipped).toBe(false);
   });
-  it("печать и экран используют тот же расчёт, содержимое и основной лук", () => {
+  it("сводка Нагрузки учитывает содержимое колчана", () => {
     const c = erzhan(),
       q = stock(c, "quiver")[0];
     transferItem(c, stock(c, "arrows")[0].id, 20, "self", q.id);
-    const print = renderToStaticMarkup(PrintSheet({ c, compact: false })),
-      screen = renderToStaticMarkup(LoadSummary({ c }));
+    const screen = renderToStaticMarkup(LoadSummary({ c }));
     expect(screen).toContain("10/11");
-    expect(print).toContain("20/20");
-    expect(print).toContain("6/18");
-    expect(print).toContain("Основное оружие");
   });
   it("меч заклинаний без колдовства выдаётся немедленно и даёт спасбросок +1", () => {
     const c = person();
@@ -864,19 +859,5 @@ describe("явные действия кампании", () => {
     buyItem(c, "compositebow", 1, "self", true);
     expect(c.combat.activeWeaponId).toBe(stock(c, "compositebow")[0].id);
     expect(stock(c, "dagger")[0].primary).toBe(true);
-  });
-});
-
-describe("печатная Нагрузка группы", () => {
-  it("объединённые 8+12 стрел помечены одной группой в обеих строках", () => {
-    const c = person(),
-      a = makeItem("arrows"),
-      b = makeItem("arrows");
-    a.quantity = 8;
-    b.quantity = 12;
-    c.items.push(a, b);
-    expect(inventoryLoad(c).load).toBe(1);
-    const html = renderToStaticMarkup(PrintSheet({ c, compact: false }));
-    expect(html.match(/Нагрузка группы: 1/g)).toHaveLength(2);
   });
 });

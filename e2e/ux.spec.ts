@@ -516,3 +516,19 @@ test("обе темы и восемь размеров: фактические �
   expect(errors).toEqual([]);
   expect(resources).toEqual([]);
 });
+
+test("UI-03: смена раздела начинает новый экран сверху", async ({ page }) => {
+  await page.goto("./");
+  const c = magician();
+  finishCreation(c);
+  await importCharacter(page, c);
+  await page.getByRole("button", { name: "Имущество", exact: true }).click();
+  await page.evaluate(() =>
+    window.scrollTo(0, document.documentElement.scrollHeight),
+  );
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await page
+    .locator(".tab-bar button", { hasText: "Магия" })
+    .evaluate((el) => (el as HTMLElement).click());
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+});

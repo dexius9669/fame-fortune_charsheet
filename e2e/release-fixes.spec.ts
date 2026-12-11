@@ -354,9 +354,9 @@ test("POL-R05: услуга покупается во время кампани�
   expect(moneyValue(state.money)).toBe(before - bought.paidBronze);
 });
 
-test("POL-R06: большой бюджет, полные сроки и печатная версия", async ({
+test("POL-R06: большой бюджет и полные сроки", async ({
   page,
-}, info) => {
+}) => {
   const c = rich();
   c.age = 52;
   c.generation.origin = "wealthy";
@@ -380,20 +380,6 @@ test("POL-R06: большой бюджет, полные сроки и печа�
   await expect(page.locator(`[data-study="${unfinished.id}"]`)).toContainText(
     "Пройдено: 1 год 4 месяца 20 дней. Полный срок: 2 года",
   );
-  await page.evaluate(() => {
-    window.print = () => {};
-  });
-  await page.locator(".character-menu > summary").click();
-  await page
-    .getByRole("button", { name: "Печать: полный лист", exact: true })
-    .click();
-  await page.emulateMedia({ media: "print" });
-  await expect(page.locator(".print-sheet")).toContainText("5 лет");
-  await expect(page.locator(".print-sheet")).toContainText(
-    "1 год 4 месяца 20 дней",
-  );
-  if (info.project.name === "desktop")
-    await page.pdf({ path: info.outputPath("release-full.pdf"), format: "A4" });
 });
 
 test("POL-R04: счётчик находит делимую квитанцию среди нестандартных", async ({

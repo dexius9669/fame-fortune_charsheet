@@ -461,13 +461,11 @@ a:focus-visible {
 }
 
 /* Компактное меню редких действий */
-.action-menu,
-.print-menu {
+.action-menu {
   position: relative;
 }
 
-.action-menu > summary,
-.print-menu > summary {
+.action-menu > summary {
   display: inline-flex;
   align-items: center;
   gap: var(--s1);
@@ -481,13 +479,11 @@ a:focus-visible {
 }
 
 .action-menu > summary::-webkit-details-marker,
-.print-menu > summary::-webkit-details-marker,
 details > summary::-webkit-details-marker {
   display: none;
 }
 
-.action-menu[open] > summary,
-.print-menu[open] > summary {
+.action-menu[open] > summary {
   background: var(--surface-3);
 }
 
@@ -3310,212 +3306,6 @@ dialog::backdrop {
   }
 }
 
-/* ============================================================
-   Печать: отдельное представление, не снимок интерфейса
-   ============================================================ */
-
-.print-sheet {
-  display: none;
-}
-
-@page {
-  size: A4;
-  margin: 13mm 12mm;
-}
-
-@media print {
-  :root {
-    background: #fff;
-    color: #111;
-  }
-
-  html,
-  body,
-  #root {
-    margin: 0;
-    padding: 0;
-    background: #fff !important;
-    color: #111 !important;
-    font-size: 10pt;
-  }
-
-  .app-shell {
-    display: none !important;
-  }
-
-  .print-sheet {
-    display: block;
-    color: #111 !important;
-    font-family: "Gentium Book Plus", "Noto Sans Runic", Georgia, serif;
-    line-height: 1.28;
-  }
-
-  .print-sheet h1 {
-    margin: 3mm 0 2mm;
-    font-size: 24pt;
-  }
-
-  .print-sheet h2 {
-    margin: 5mm 0 2mm;
-    padding-bottom: 1mm;
-    border-bottom: 1px solid #777;
-    font-size: 14pt;
-    break-after: avoid;
-  }
-
-  .print-sheet h3 {
-    margin: 3mm 0 1mm;
-    font-size: 11pt;
-    break-after: avoid;
-  }
-
-  .print-sheet p {
-    margin: 1.5mm 0;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-
-  .print-kicker {
-    font-size: 9pt;
-    letter-spacing: 0.03em;
-  }
-
-  .print-sheet header {
-    padding-bottom: 3mm;
-    border-bottom: 2px solid #333;
-    break-inside: avoid;
-  }
-
-  .print-core {
-    padding: 3mm 0;
-    break-inside: avoid;
-  }
-
-  .print-traits {
-    table-layout: auto;
-  }
-
-  .print-traits th,
-  .print-traits td {
-    padding: 1mm 0.5mm;
-    border: 1px solid #aaa;
-    text-align: center;
-  }
-
-  .print-traits th {
-    font-size: 7.5pt;
-    letter-spacing: -0.01em;
-    white-space: nowrap;
-  }
-
-  .print-traits td {
-    padding: 2mm;
-    font-size: 16pt;
-    font-weight: 700;
-  }
-
-  .print-stats {
-    display: flex;
-    justify-content: space-between;
-    gap: 5mm;
-  }
-
-  .print-stats > p {
-    flex: 1;
-  }
-
-  .print-sheet table {
-    width: 100%;
-    margin: 2mm 0;
-    font-size: 9pt;
-    table-layout: fixed;
-  }
-
-  .print-sheet th,
-  .print-sheet td {
-    padding: 1.5mm;
-    border-bottom: 1px solid #aaa;
-    color: #111;
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
-
-  .print-sheet thead {
-    display: table-header-group;
-  }
-
-  .print-sheet tr {
-    break-inside: avoid;
-  }
-
-  .print-sheet th {
-    font-size: 9pt;
-  }
-
-  .print-sheet th:nth-child(2) {
-    width: 12%;
-  }
-
-  .print-sheet .markdown {
-    font-size: 10pt;
-    line-height: 1.28;
-  }
-
-  .print-sheet .markdown table {
-    font-size: 9pt;
-  }
-
-  .print-sheet .markdown p {
-    white-space: normal;
-  }
-
-  .print-sheet .markdown h2,
-  .print-sheet .markdown h3 {
-    font-size: 11pt;
-  }
-
-  .print-sheet section {
-    margin-bottom: 3mm;
-  }
-
-  .print-sheet footer {
-    margin-top: 6mm;
-    padding-top: 2mm;
-    border-top: 1px solid #777;
-    font-size: 8pt;
-  }
-
-  .print-sheet a {
-    color: #111;
-    text-decoration: none;
-  }
-
-  .print-sheet small {
-    color: #333;
-  }
-
-  .print-notes {
-    white-space: pre-wrap;
-  }
-
-  .print-formula > h3 {
-    break-after: avoid;
-  }
-
-  /* Перебивает общее правило .print-sheet th, td: названия Черт не рвутся. */
-  .print-sheet .print-traits th {
-    padding: 1mm 0.3mm;
-    font-size: 7.5pt;
-    letter-spacing: -0.02em;
-    white-space: nowrap;
-  }
-
-  .print-sheet .print-traits td {
-    padding: 2mm;
-    font-size: 16pt;
-  }
-}
-
 @media (max-width: 800px) {
   .inventory-row .item-load::before {
     content: "Нагрузка ";
@@ -3524,34 +3314,6 @@ dialog::backdrop {
     content: "БА ";
     font-size: var(--text-sm);
     font-weight: 400;
-  }
-}
-@media print {
-  .print-sheet .print-traits th {
-    font-size: 9pt;
-    white-space: normal;
-    overflow-wrap: normal;
-  }
-  .print-traits th:nth-child(1) {
-    width: 9%;
-  }
-  .print-traits th:nth-child(2) {
-    width: 14%;
-  }
-  .print-traits th:nth-child(3) {
-    width: 14%;
-  }
-  .print-traits th:nth-child(4) {
-    width: 6%;
-  }
-  .print-traits th:nth-child(5) {
-    width: 25%;
-  }
-  .print-traits th:nth-child(6) {
-    width: 14%;
-  }
-  .print-traits th:nth-child(7) {
-    width: 18%;
   }
 }
 

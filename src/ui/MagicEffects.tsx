@@ -2,13 +2,16 @@ import { useState } from "react";
 import type { DurationKind } from "../engine/magic-items";
 import {
   advanceTime,
+  assistanceAvailable,
   endEncounter,
   endMagicEffect,
   ensurePreparationEffect,
+  payMaintenance,
   resolveMagicEffect,
   strainLimit,
   type MagicEffect,
 } from "../engine/magic";
+import { activeItems } from "../engine/equipment";
 import { dayText, hourText, minuteText, numberText, roundText } from "./text";
 import { Field, Num, Rule, Section, Select, type ScreenProps } from "./shared";
 export function effectDurationText(e: MagicEffect) {
@@ -32,7 +35,8 @@ export function effectDurationText(e: MagicEffect) {
 function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
   const [result, setResult] = useState(""),
     [kind, setKind] = useState<DurationKind>(e.durationKind ?? "condition"),
-    [amount, setAmount] = useState(e.remaining ?? 1);
+    [amount, setAmount] = useState(e.remaining ?? 1),
+    [support, setSupport] = useState("");
   return (
     <article className="active-effect" data-effect={e.id}>
       <h3>{e.name}</h3>
@@ -54,6 +58,40 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
             {numberText(Math.max(0, strainLimit(c) - c.magic.strain))}.
           </p>
         )}
+      {e.active && !e.sourceItemId && e.baseCost > 0 && (
+        <div className="maintenance">
+          <p>
+            Суточная стоимость поддержания: {e.baseCost}. Следующая оплата:{" "}
+            {hourText(e.nextDueHour)}. При совпадении сроков сначала отдых,
+            затем поддержание, затем новые добровольные расходы.
+          </p>
+          <Select
+            label={`Помощь предмета при поддержании: ${e.name}`}
+            value={support}
+            onChange={setSupport}
+            options={[
+              { value: "", label: "Только собственное Напряжение" },
+              ...activeItems(c)
+                .filter(
+                  (x) =>
+                    assistanceAvailable(c, x) > 0 &&
+                    Number.isFinite(assistanceAvailable(c, x)) &&
+                    (x.magic.effectId || x.name) !== "Луна",
+                )
+                .map((x) => ({
+                  value: x.id,
+                  label: `${x.name} · доступно ${assistanceAvailable(c, x)}`,
+                })),
+            ]}
+          />
+          <button
+            disabled={c.magic.timeHours < e.nextDueHour}
+            onClick={() => change((d) => payMaintenance(d, e.id, support))}
+          >
+            Оплатить поддержание
+          </button>
+        </div>
+      )}
       <details>
         <summary>Подробнее · условия и результат</summary>
         <Rule title="Описание воздействия" body={e.notes} />
@@ -154,11 +192,9 @@ export function ActiveEffects(
   props: ScreenProps & { source?: "items" | "spells" },
 ) {
   const { c, change, source = "spells" } = props;
-  const effects = c.magic.effects.filter(
-      (e) =>
-        !!e.durationKind &&
-        (source === "items" ? !!e.sourceItemId : !e.sourceItemId),
-    ),
+  const effects = c.magic.effects.filter((e) =>
+    source === "items" ? !!e.sourceItemId : !e.sourceItemId,
+  ),
     active = effects.filter((e) => e.active || e.status === "pending"),
     ended = effects.filter((e) => !e.active && e.status !== "pending"),
     oldPrep =

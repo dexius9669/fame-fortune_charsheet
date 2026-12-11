@@ -17,6 +17,8 @@ import {
   itemProperties,
   magicDefinition,
   passiveDescription,
+  refusesVoluntaryRemoval,
+  releaseGreenTalisman,
 } from "../engine/magic-items";
 import {
   activateTalisman,
@@ -43,7 +45,8 @@ export function MagicItemCard({
   edit,
 }: ScreenProps & { item: Item; edit?: React.ReactNode }) {
   const [chosen, setChosen] = useState(""),
-    [target, setTarget] = useState("");
+    [target, setTarget] = useState(""),
+    [releaseReason, setReleaseReason] = useState("");
   const definition = magicDefinition(item),
     properties = itemProperties(c, item),
     amuletChoices = amuletActions(c, item),
@@ -79,7 +82,7 @@ export function MagicItemCard({
       {canEquip(item) && (
         <button
           disabled={
-            !available || (p.effectId === "Зелёный" && worn && !hasSorcery(c))
+            !available || (worn && refusesVoluntaryRemoval(c, item))
           }
           onClick={() =>
             change((d) => {
@@ -96,6 +99,26 @@ export function MagicItemCard({
                 ? "Носить талисман"
                 : "Использовать предмет"}
         </button>
+      )}
+      {worn && refusesVoluntaryRemoval(c, item) && (
+        <details>
+          <summary>Принудительное снятие · решение Рефери</summary>
+          <Field
+            label="Основание принудительного снятия"
+            value={releaseReason}
+            onChange={setReleaseReason}
+          />
+          <button
+            disabled={!releaseReason.trim()}
+            onClick={() =>
+              change((d) =>
+                releaseGreenTalisman(d, item.id, releaseReason),
+              )
+            }
+          >
+            Снять по решению Рефери
+          </button>
+        </details>
       )}
       {p.activeMode && (
         <p className="positive">

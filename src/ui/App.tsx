@@ -1,5 +1,5 @@
 import { reconcileMagicItems } from "../engine/magic";
-import { useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { catalogs } from "../data";
 import {
   createCharacter,
@@ -49,7 +49,6 @@ import {
   Section,
   type ScreenProps,
 } from "./shared";
-import { PrintSheet } from "../print/PrintSheet";
 import { ageText } from "./text";
 
 const steps = [
@@ -83,7 +82,6 @@ export function App() {
     [status, setStatus] = useState(""),
     [theme, setTheme] = useState(initialTheme),
     [tab, setTab] = useState("sheet"),
-    [compact, setCompact] = useState(true),
     [manage, setManage] = useState(false),
     [reference, setReference] = useState(false),
     [search, setSearch] = useState(""),
@@ -92,6 +90,10 @@ export function App() {
     c =
       repo.characters.find((x) => x.id === repo.activeId) ?? repo.characters[0];
   const step = c ? creationStages.indexOf(c.creationStage) : 0;
+  // A new screen starts at its own beginning: never inherit the previous scroll.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [tab, c?.id, c?.creationStage]);
   const [recoveryRaw, setRecoveryRaw] = useState(
     initial.error ? initial.raw : "",
   );
@@ -135,12 +137,6 @@ export function App() {
     });
     setTab("sheet");
     setManage(false);
-  };
-  const print = (short: boolean) => {
-    setCompact(short);
-    void document.fonts.ready.then(() => {
-      setTimeout(() => window.print(), 100);
-    });
   };
   const props: ScreenProps = { c, change, notice: setStatus };
   const importFile = async (file: File) => {
@@ -333,8 +329,7 @@ export function App() {
               <p>
                 <b>Всегда под рукой</b>
                 <span>
-                  Сохранение в этом браузере, резервная копия JSON и печатный
-                  лист A4.
+                  Сохранение в этом браузере и резервная копия JSON.
                 </span>
               </p>
             </div>
@@ -394,15 +389,6 @@ export function App() {
                     >
                       Экспорт JSON
                     </button>
-                    <button onClick={() => print(true)}>
-                      Печать: компактный лист
-                    </button>
-                    <button onClick={() => print(false)}>
-                      Печать: полный лист
-                    </button>
-                    <p className="micro">
-                      A4 · PDF через диалог печати браузера
-                    </p>
                   </div>
                 </details>
               </div>
@@ -692,7 +678,6 @@ export function App() {
           </Modal>
         )}
       </div>
-      {c && <PrintSheet c={c} compact={compact} />}
     </>
   );
 }

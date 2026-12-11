@@ -169,16 +169,6 @@ describe("Накопление, подготовка, отмена и отдых
     interruptCast(c);
     expect(i.magic.usesLeft).toBe(0);
   });
-  it("контрзаклинание всегда готовится одним действием", () => {
-    const c = magician();
-    c.magic.path = "independent";
-    c.magic.adjustment = 20;
-    const f = formula("Телепортация", "special");
-    c.magic.known.push(f.id);
-    startCast(c, f.id, 10, "", "", true);
-    expect(c.magic.preparation?.rounds).toBe(1);
-    expect(c.magic.strain).toBe(10);
-  });
   it("после попадания прерывается подготовка, действующие воздействия сохраняются", () => {
     const c = magician();
     const f = formula("Создание плодов");

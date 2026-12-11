@@ -9,6 +9,7 @@ import {
 } from "../src/engine/education";
 import { person, trained, magician } from "./helpers";
 import { arts } from "../src/engine/magic";
+import { educationTopicLabel, studyTopic } from "../src/presentation/education";
 
 describe("Три примера начального образования из книги", () => {
   it("Егерь: 46 месяцев 12 дней, остаток 1 месяц 18 дней", () => {
@@ -238,5 +239,36 @@ describe("Постоянный Ум и купец", () => {
     const known = educationResult(c).known;
     expect(known.has("literacy:эльфийский")).toBe(true);
     expect(known.has("literacy:общий")).toBe(false);
+  });
+});
+
+describe("Названия полей специализации программ", () => {
+  it.each([
+    ["literacy", "Язык грамотности"],
+    ["merchant", "Язык грамотности"],
+    ["sorcery", "Язык грамотности"],
+    ["engineer", "Инженерная область"],
+    ["soldier-bow", "Вид лука"],
+    ["language", "Изучаемый язык"],
+    ["riding", "Вид животного"],
+    ["lore", "Область знаний"],
+    ["sailor", "Язык морского общения"],
+    ["ranger", "Область подготовки"],
+  ])("%s → %s", (id, label) => {
+    expect(educationTopicLabel(id)).toBe(label);
+  });
+  it("Купец не показывает поле «Вид лука», а его язык хранится как грамотность", () => {
+    const c = person();
+    const entry = makeStudy(c, "merchant", "Общий");
+    entry.completed = true;
+    entry.requirementsConfirmed = true;
+    entry.studiedDays = entry.assignedDays;
+    c.education.push(entry);
+    expect(educationResult(c).known.has("literacy:общий")).toBe(true);
+    expect(studyTopic(entry)).toBe("Общий");
+  });
+  it("Инженерная область показывается авторским названием без добавки", () => {
+    const c = person();
+    expect(studyTopic(makeStudy(c, "engineer", "Военная"))).toBe("Военная");
   });
 });

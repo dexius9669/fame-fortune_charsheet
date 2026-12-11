@@ -265,7 +265,6 @@ export function startCast(
   baseCost: number,
   supportId = "",
   target = "",
-  counterspell = false,
 ) {
   const formula = spellById[formulaId];
   if (!formula || !knownSpells(c).includes(formulaId))
@@ -315,16 +314,19 @@ export function startCast(
   if (ownCost > 0 && c.magic.strain + ownCost > strainLimit(c))
     throw new Error("Недостаточно свободного Предела Напряжения.");
   if (support) {
-    if (moon) support.magic.activeMode = "";
-    else if (support.magic.poolKind === "none") support.magic.usesLeft--;
-    else support.magic.poolUsed += covered;
-    if ((support.magic.effectId || support.name) === "Жемчужина")
+    if (moon) {
       support.magic.activeMode = "";
+      endItemPropertyEffect(c, support.id, "discount", "Скидка израсходована");
+    } else if (support.magic.poolKind === "none") support.magic.usesLeft--;
+    else support.magic.poolUsed += covered;
+    if ((support.magic.effectId || support.name) === "Жемчужина") {
+      support.magic.activeMode = "";
+      endItemPropertyEffect(c, support.id, "reserve", "Запас израсходован");
+    }
   }
   c.magic.strain += ownCost;
-  let rounds = counterspell ? 1 : mode.rounds;
+  let rounds = mode.rounds;
   if (
-    !counterspell &&
     rounds === 1 &&
     c.vitals.conditions.some((x) => x.active && x.kind === "shock")
   )
@@ -550,8 +552,10 @@ export function payMaintenance(c: Character, id: string, supportId = "") {
   if (item && covered > 0) {
     if (item.magic.poolKind === "none") item.magic.usesLeft--;
     else item.magic.poolUsed += covered;
-    if ((item.magic.effectId || item.name) === "Жемчужина")
+    if ((item.magic.effectId || item.name) === "Жемчужина") {
       item.magic.activeMode = "";
+      endItemPropertyEffect(c, item.id, "reserve", "Запас израсходован");
+    }
   }
   effect.nextDueHour += 24;
 }
@@ -859,8 +863,7 @@ export function endMagicEffect(
   c: Character,
   id: string,
   reason = "Воздействие окончено",
-) {
-  const effect = c.magic.effects.find((x) => x.id === id);
+) {  const effect = c.magic.effects.find((x) => x.id === id);
   if (!effect) return;
   effect.active = false;
   effect.status = "ended";
@@ -873,8 +876,22 @@ export function endMagicEffect(
     }
   }
 }
-export function stopItemEffect(
+/** A one-shot item property closes its tracked effect when its charge is spent. */
+function endItemPropertyEffect(
   c: Character,
+  itemId: string,
+  property: string,
+  reason: string,
+) {
+  for (const effect of c.magic.effects)
+    if (
+      effect.sourceItemId === itemId &&
+      effect.property === property &&
+      (effect.active || effect.status === "pending")
+    )
+      endMagicEffect(c, effect.id, reason);
+}
+export function stopItemEffect(  c: Character,
   itemId: string,
   reason = "Воздействие прекращено",
 ) {
@@ -979,6 +996,9 @@ export function reconcileMagicItems(c: Character) {
     )
       endMagicEffect(c, e.id, "Предмет утрачен");
 }
+export function beginEncounter(c: Character) {
+  c.combat.inEncounter = true;
+}
 export function endEncounter(c: Character) {
   for (const e of c.magic.effects.filter(
     (x) => x.active && x.durationKind === "encounter",
@@ -1030,4 +1050,29 @@ export function applyAmuletProperty(
   // Timing of the two-minute rite and sources of water are confirmed with its result.
 
   return effect.id;
+}
+
+/**
+ * One journal for all magic effects. Older records kept only name/cost/due/active;
+ * this deterministic pass adds the same fields new records already have.
+ * It never creates effects, spends strain or restores item charges.
+ */
+export function normalizeMagicEffects(c: Character) {
+  if (!c.magic || !Array.isArray(c.magic.effects)) return c;
+  for (const effect of c.magic.effects) {
+    const spell = effect.formulaId ? spellById[effect.formulaId] : undefined;
+    if (!effect.durationKind) {
+      const duration = spell
+        ? durationFromText(spell.duration)
+        : { kind: "condition" as const };
+      effect.durationKind = duration.kind;
+      if (duration.amount !== undefined && effect.remaining === undefined)
+        effect.remaining = duration.amount;
+    }
+    if (!effect.name && spell) effect.name = spell.name;
+    if (!effect.target) effect.target = "Не указана";
+    if (!effect.status) effect.status = effect.active ? "active" : "ended";
+    if (effect.status === "ended") effect.active = false;
+  }
+  return c;
 }

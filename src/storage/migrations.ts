@@ -1,5 +1,7 @@
 import { magicProperties } from "../model/character";
+import type { Character } from "../model/character";
 import { makeItem } from "../engine/equipment";
+import { normalizeMagicEffects } from "../engine/magic";
 
 export const CURRENT_SCHEMA_VERSION = 3;
 type Migration = (value: Record<string, unknown>) => Record<string, unknown>;
@@ -135,5 +137,12 @@ export function migrateCharacter(value: unknown): unknown {
       throw new Error("Ошибка миграции формата.");
     result = next;
   }
+  normalizeMagicEffects(result as unknown as Character);
+  if (Array.isArray(result.companions))
+    for (const raw of result.companions) {
+      const companion = raw as Record<string, unknown>;
+      if (companion.assignment === "draft" && !companion.draftFor)
+        companion.assignment = "pack";
+    }
   return result;
 }

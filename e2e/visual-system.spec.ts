@@ -82,11 +82,6 @@ test("дизайн-система: ширина, типографика, дей�
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
-
-  await page.emulateMedia({ media: "print" });
-  await expect(page.locator(".print-sheet")).toBeVisible();
-  await expect(page.locator(".app-shell")).toBeHidden();
-  await expect(page.locator(".print-sheet")).toContainText("Ержан");
 });
 
 test("клавиатура и обе темы: фокус, переключатели и контрастные состояния", async ({

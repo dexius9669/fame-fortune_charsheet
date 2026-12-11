@@ -1,4 +1,5 @@
-> Актуальный отчёт итерации VII: [EXPEDITION_MAGIC_REPORT.md](EXPEDITION_MAGIC_REPORT.md).
+> Актуальный отчёт: [ITERATION_VIII_REPORT.md](ITERATION_VIII_REPORT.md) (итерация VIII, 2.2.0).
+> Исторический отчёт итерации VII: [EXPEDITION_MAGIC_REPORT.md](EXPEDITION_MAGIC_REPORT.md).
 > 11 декабря 2026 года: 1191 модульная проверка и 18 функциональных E2E в Chromium
 > (ПК и мобильный режим) прошли; каталоги, типы, линтинг и сборка прошли.
 > Визуальные E2E пропущены по указанию автора. Полный E2E-прогон не подтверждён.
