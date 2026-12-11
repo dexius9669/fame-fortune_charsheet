@@ -191,8 +191,8 @@ describe("Полнота и нормативные значения катало
     expect(createHash("sha256").update(source).digest("hex")).toBe(
       catalogs.sourceSha256,
     );
-    expect(source.toString()).toContain("Версия 3.3.14");
-    expect(catalogs.version).toBe("3.3.15");
+    expect(source.toString()).toContain("Версия 3.3.16");
+    expect(catalogs.version).toBe("3.3.16");
   });
   it("не содержит дублирующихся ID или формул без режимов и полных описаний", () => {
     for (const list of [
@@ -216,6 +216,16 @@ describe("Полнота и нормативные значения катало
     expect(gearById.arrows.packSize).toBe(20);
     expect(gearById.bolts.packSize).toBe(30);
     expect(gearById["ration-tinned"].packSize).toBe(7);
+  });
+  it("содержит новую классификацию доспехов без лат", () => {
+    const armor = catalogs.sections.find(
+      (x) => x.title === "Доспехи / Одежда",
+    )!;
+    expect(armor.body).toContain("усиленный кольчужный доспех");
+    expect(armor.body).toContain("полный кольчужный доспех");
+    expect(armor.body).toContain("кольчужный хауберк");
+    expect(armor.body).not.toContain("латный доспех");
+    expect(armor.body).not.toContain("|Латы|");
   });
   it("сохраняет все разделы исходника и руническую письменность", () => {
     expect(catalogs.sections).toHaveLength(485);

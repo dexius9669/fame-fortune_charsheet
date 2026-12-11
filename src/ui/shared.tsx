@@ -203,7 +203,7 @@ export function Rule({
     <details className="rule">
       <summary>{title}</summary>
       <Markdown>{body}</Markdown>
-      {line && <p className="micro">Правила 3.3_15, строка {line}.</p>}
+      {line && <p className="micro">Правила 3.3_16, строка {line}.</p>}
     </details>
   );
 }

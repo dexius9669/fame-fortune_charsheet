@@ -267,7 +267,7 @@ for title in ['Дварф','Тролль','Фея','Эльф']:
     traditions.append(dict(id=slug(title),name=title,songs=song[1] if song else '',
                            runes=rune[1] if rune else '',body=s['body'],line=s['line']))
 
-result=dict(version='3.3.15',sourceHeader='3.3.14; 09.12.2026',sourceSha256=hashlib.sha256(SOURCE.read_bytes()).hexdigest(),
+result=dict(version='3.3.16',sourceHeader='3.3.16; 11.12.2026',sourceSha256=hashlib.sha256(SOURCE.read_bytes()).hexdigest(),
             spells=spells,gear=gear,courses=courses,magicItems=magic,traditions=traditions,sections=sections)
 output=ROOT/'src/data/catalogs.json'
 serialized=json.dumps(result,ensure_ascii=False,indent=2)+'\n'
