@@ -4,7 +4,10 @@ import {
   activateTalisman,
   advancePreparation,
   assistanceAvailable,
+  beginEncounter,
+  endEncounter,
   interruptCast,
+  makeEffect,
   normalizeMagicEffects,
   payMaintenance,
   startCast,
@@ -144,6 +147,25 @@ describe("единый журнал воздействий", () => {
     const twice = normalizeMagicEffects(structuredClone(once));
     expect(twice).toEqual(once);
     expect(once.magic.effects[0].status).toBe("ended");
+  });
+});
+
+describe("контекст схватки", () => {
+  it("отмечается явно, а конец схватки завершает только её воздействия", () => {
+    const c = person(),
+      encounter = makeEffect(c, "До конца схватки", "", 0, "encounter"),
+      lasting = makeEffect(c, "На сутки", "", 0, "days", 1);
+    encounter.status = "active";
+    encounter.active = true;
+    lasting.status = "active";
+    lasting.active = true;
+    expect(c.combat.inEncounter).toBeUndefined();
+    beginEncounter(c);
+    expect(c.combat.inEncounter).toBe(true);
+    endEncounter(c);
+    expect(c.combat.inEncounter).toBe(false);
+    expect(encounter.active).toBe(false);
+    expect(lasting.active).toBe(true);
   });
 });
 

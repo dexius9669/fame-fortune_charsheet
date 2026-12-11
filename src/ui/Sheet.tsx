@@ -34,6 +34,8 @@ import {
   advanceTime,
   rest,
   strainLimit,
+  beginEncounter,
+  endEncounter,
 } from "../engine/magic";
 import {
   Check,
@@ -663,6 +665,49 @@ export function Combat({ c, change }: ScreenProps) {
     education = educationResult(c);
   return (
     <>
+      <Section title="Контекст схватки">
+        <div
+          className="encounter-context"
+          data-encounter={
+            c.combat.inEncounter === true
+              ? "active"
+              : c.combat.inEncounter === false
+                ? "ended"
+                : "unmarked"
+          }
+        >
+          <p>
+            Схватка:{" "}
+            <b>
+              {c.combat.inEncounter === true
+                ? "идёт"
+                : c.combat.inEncounter === false
+                  ? "не идёт"
+                  : "не отмечена"}
+            </b>
+            . Воздействия «до конца схватки» завершаются только явной отметкой
+            конца.
+          </p>
+          <div className="toolbar">
+            <button
+              disabled={c.combat.inEncounter === true}
+              onClick={() => change((d) => beginEncounter(d))}
+            >
+              Начать схватку
+            </button>
+            <button
+              disabled={c.combat.inEncounter === false}
+              onClick={() => change((d) => endEncounter(d))}
+            >
+              Завершить схватку
+            </button>
+          </div>
+          <p className="hint">
+            Раунды подготовки магии отмечаются отдельно и не продвигают время
+            действующих воздействий.
+          </p>
+        </div>
+      </Section>
       <Section title="Оружие и боевые показатели">
         <p className="hint">
           БА: 2к6 + поправки на 8+. БЗ: 2к6 + применимая защита на 9+.

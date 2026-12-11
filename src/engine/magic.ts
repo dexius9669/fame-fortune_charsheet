@@ -996,6 +996,9 @@ export function reconcileMagicItems(c: Character) {
     )
       endMagicEffect(c, e.id, "Предмет утрачен");
 }
+export function beginEncounter(c: Character) {
+  c.combat.inEncounter = true;
+}
 export function endEncounter(c: Character) {
   for (const e of c.magic.effects.filter(
     (x) => x.active && x.durationKind === "encounter",
