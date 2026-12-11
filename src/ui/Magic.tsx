@@ -40,6 +40,8 @@ export function Magic({ c, change }: ScreenProps) {
     [showKnown, setShowKnown] = useState(false),
     [selected, setSelected] = useState(""),
     [baseCost, setBaseCost] = useState(1),
+    [windCarrier, setWindCarrier] = useState(""),
+    [application, setApplication] = useState<"combat" | "sails">("combat"),
     [support, setSupport] = useState(""),
     [target, setTarget] = useState(""),
     [increaseReason, setIncreaseReason] = useState("");
@@ -394,6 +396,38 @@ export function Magic({ c, change }: ScreenProps) {
                 }))}
               />
             )}
+            {formula && ["Ветер", "Песня Ветра"].includes(formula.name) && (
+              <Select
+                label="Применение Ветра"
+                value={application}
+                onChange={(v) => setApplication(v as "combat" | "sails")}
+                options={[
+                  {
+                    value: "combat",
+                    label: "В схватке · 4 раунда, без поддержания",
+                  },
+                  {
+                    value: "sails",
+                    label: "Для парусов · первый час, затем 1 Напряжение в час",
+                  },
+                ]}
+              />
+            )}
+            {formula &&
+              ["Ветер", "Песня Ветра"].includes(formula.name) &&
+              application === "sails" && (
+                <Select
+                  label="Судно для Ветра"
+                  value={windCarrier}
+                  onChange={setWindCarrier}
+                  options={[
+                    { value: "", label: "Другое судно · учитывается Рефери" },
+                    ...c.companions
+                      .filter((x) => x.kind === "transport")
+                      .map((x) => ({ value: x.id, label: x.name })),
+                  ]}
+                />
+              )}
             <Field
               label="Цель и выбранный способ применения"
               value={target}
@@ -431,7 +465,15 @@ export function Magic({ c, change }: ScreenProps) {
             disabled={!formula || c.mode === "creation"}
             onClick={() =>
               change((d) =>
-                startCast(d, formula.id, cost, support, target),
+                startCast(
+                  d,
+                  formula.id,
+                  cost,
+                  support,
+                  target,
+                  application,
+                  windCarrier,
+                ),
               )
             }
           >
@@ -441,7 +483,10 @@ export function Magic({ c, change }: ScreenProps) {
             <div className="preparation">
               <h3>
                 {spellById[prepared.formulaId]?.name ?? "Пробуждение предмета"}{" "}
-                · {prepared.status}
+                ·{" "}
+                {prepared.status === "preparing"
+                  ? "подготовка"
+                  : prepared.status}
               </h3>
               <p>
                 Осталось {prepared.remaining} из{" "}

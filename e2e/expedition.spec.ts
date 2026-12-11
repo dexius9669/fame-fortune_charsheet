@@ -254,8 +254,17 @@ test("VII магусс: завершённое Зрение Мага стано�
 }) => {
   await load(page, fixture("maguss-v3.json"));
   await page
+    .getByText("Уточнить старую подготовку · решение Рефери", { exact: true })
+    .click();
+  await page
+    .getByLabel("Основание: подтверждено обычное сотворение", { exact: true })
+    .fill("Рефери подтверждает обычное Зрение Мага, осталось 25 минут");
+  await page
+    .getByLabel("Осталось времени по решению Рефери", { exact: true })
+    .fill("25");
+  await page
     .getByRole("button", {
-      name: "Записать результат завершённого сотворения",
+      name: "Подтвердить старое обычное сотворение",
       exact: true,
     })
     .click();

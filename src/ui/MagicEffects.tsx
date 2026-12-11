@@ -5,15 +5,31 @@ import {
   assistanceAvailable,
   endEncounter,
   endMagicEffect,
-  ensurePreparationEffect,
+  maintenanceCost,
+  maintenanceSupport,
+  planMaintenance,
+  declineMaintenance,
   payMaintenance,
+  pendingMagicEvents,
   resolveMagicEffect,
-  strainLimit,
+  recordEmeraldProfit,
+  resolveResistance,
+  restoreMindControl,
+  reviewLegacyEffect,
+  reviewLegacyPreparation,
   type MagicEffect,
 } from "../engine/magic";
-import { activeItems } from "../engine/equipment";
-import { dayText, hourText, minuteText, numberText, roundText } from "./text";
-import { Field, Num, Rule, Section, Select, type ScreenProps } from "./shared";
+import { spellById } from "../data";
+import { count, dayText, hourText, minuteText, roundText } from "./text";
+import {
+  Check,
+  Field,
+  Num,
+  Rule,
+  Section,
+  Select,
+  type ScreenProps,
+} from "./shared";
 export function effectDurationText(e: MagicEffect) {
   const n = Math.max(0, e.remaining ?? 0);
   return e.durationKind === "rounds"
@@ -32,63 +48,275 @@ export function effectDurationText(e: MagicEffect) {
               instant: "мгновенное воздействие",
             }[e.durationKind ?? "condition"] ?? "по описанию");
 }
+function until(hours: number) {
+  const n = Math.max(0, hours);
+  return n >= 24
+    ? dayText(n / 24)
+    : n >= 1
+      ? hourText(n)
+      : n >= 1 / 60
+        ? minuteText(n * 60)
+        : roundText(n * 600);
+}
+const durations = [
+  ["rounds", "Раунды"],
+  ["minutes", "Минуты"],
+  ["hours", "Часы"],
+  ["days", "Дни"],
+  ["encounter", "До конца схватки"],
+  ["concentration", "Сосредоточение"],
+  ["condition", "По условию из описания"],
+  ["permanent", "Постоянно"],
+  ["instant", "Мгновенно"],
+].map(([value, label]) => ({ value, label }));
 function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
   const [result, setResult] = useState(""),
+    [profit, setProfit] = useState(0),
     [kind, setKind] = useState<DurationKind>(e.durationKind ?? "condition"),
-    [amount, setAmount] = useState(e.remaining ?? 1),
-    [support, setSupport] = useState("");
+    [amount, setAmount] = useState(e.remaining ?? 0),
+    [support, setSupport] = useState(e.maintenance?.supportId ?? ""),
+    [distance, setDistance] = useState(0),
+    [confirmed, setConfirmed] = useState(false),
+    [reason, setReason] = useState(""),
+    [age, setAge] = useState(0),
+    [due, setDue] = useState(0),
+    [saveDue, setSaveDue] = useState(0),
+    [link, setLink] = useState<"active" | "suspended" | "broken">("suspended"),
+    [application, setApplication] = useState<"combat" | "sails">("combat"),
+    [failures, setFailures] = useState(0),
+    [permanent, setPermanent] = useState(false);
+  const formulaName = spellById[e.formulaId]?.name;
+  const isMind = formulaName === "Подчинение разума",
+    hasResistance = isMind || formulaName === "Преследование",
+    isWind = ["Ветер", "Песня Ветра"].includes(formulaName ?? "");
+  const m = e.maintenance,
+    cost = maintenanceCost(c, e),
+    needsReview = !!e.reviewRequired?.length;
+  const live = e.active || e.status === "due" || e.status === "suspended";
+  const helpers = maintenanceSupport(c, e),
+    selectedSupport = helpers.some((x) => x.id === support) ? support : "";
+  const competing =
+    c.magic.effects.filter(
+      (x) =>
+        x.maintenance &&
+        (x.active || x.status === "due") &&
+        x.nextDueHour === e.nextDueHour,
+    ).length > 1;
   return (
     <article className="active-effect" data-effect={e.id}>
       <h3>{e.name}</h3>
+      <p>Цель: {e.target || "Не указана"}.</p>
       <p>
-        {e.target || "Цель не указана"} ·{" "}
-        {e.status === "pending"
-          ? "Ожидает разрешения результата"
-          : e.active
-            ? `Осталось: ${effectDurationText(e)}`
-            : e.status === "resisted"
-              ? "Не подействовало"
-              : `Воздействие окончено${e.result ? ": " + e.result : ""}`}
+        {needsReview
+          ? "Старая запись требует уточнения по решению Рефери."
+          : e.status === "pending"
+            ? "Ожидает разрешения результата"
+            : e.status === "due"
+              ? "Наступил срок оплаты. Продвижение времени остановлено; воздействие ожидает решения."
+              : e.linkState === "suspended"
+                ? "Власть приостановлена. Цель действует свободно."
+                : e.linkState === "broken"
+                  ? "Связь окончательно разрушена."
+                  : e.active
+                    ? e.linkState === "active"
+                      ? `Власть действует${e.resistance?.permanent ? ". Подчинение постоянное, поддержание обязательно" : ""}.`
+                      : `Осталось: ${effectDurationText(e)}`
+                    : e.status === "resisted"
+                      ? "Не подействовало"
+                      : `Воздействие окончено${e.result ? ": " + e.result : ""}`}
       </p>
-      {e.active &&
-        e.maintenancePerRound !== undefined &&
-        e.maintenancePerRound > 0 && (
-          <p>
-            Поддержание: {e.maintenancePerRound} Напряжения за раунд · Свободно:{" "}
-            {numberText(Math.max(0, strainLimit(c) - c.magic.strain))}.
-          </p>
-        )}
-      {e.active && !e.sourceItemId && e.baseCost > 0 && (
+      {!needsReview && live && m && (
         <div className="maintenance">
           <p>
-            Суточная стоимость поддержания: {e.baseCost}. Следующая оплата:{" "}
-            {hourText(e.nextDueHour)}. При совпадении сроков сначала отдых,
-            затем поддержание, затем новые добровольные расходы.
+            Поддержание:{" "}
+            {count(m.cost, "Напряжение", "Напряжения", "Напряжений")}{" "}
+            {m.intervalHours === 24
+              ? "каждые 24 часа"
+              : m.intervalHours === 1
+                ? "за каждый последующий час"
+                : "за каждый раунд"}
+            .
+            {cost !== m.cost &&
+              ` Фактическая стоимость: ${cost === null ? "формула недоступна" : cost}.`}
+            {e.status !== "suspended" &&
+              ` Следующая оплата: ${m.pending ? "сейчас" : "через " + until(e.nextDueHour - c.magic.timeHours)}.`}
           </p>
-          <Select
-            label={`Помощь предмета при поддержании: ${e.name}`}
-            value={support}
-            onChange={setSupport}
-            options={[
-              { value: "", label: "Только собственное Напряжение" },
-              ...activeItems(c)
-                .filter(
-                  (x) =>
-                    assistanceAvailable(c, x) > 0 &&
-                    Number.isFinite(assistanceAvailable(c, x)) &&
-                    (x.magic.effectId || x.name) !== "Луна",
-                )
-                .map((x) => ({
+          {e.status !== "suspended" && (
+            <>
+              {helpers.length > 0 && (
+                <Select
+                  label={`Помощь предмета при поддержании: ${e.name}`}
+                  value={selectedSupport}
+                  onChange={setSupport}
+                  options={[
+                    { value: "", label: "Только собственное Напряжение" },
+                    ...helpers.map((x) => ({
+                      value: x.id,
+                      label: `${x.name} · доступно ${assistanceAvailable(c, x)}`,
+                    })),
+                  ]}
+                />
+              )}
+              <Select
+                label={`Выбор поддержания: ${e.target}`}
+                value={m.choice}
+                onChange={(v) =>
+                  change((d) =>
+                    planMaintenance(
+                      d,
+                      e.id,
+                      v as "ask" | "continue" | "stop",
+                      selectedSupport,
+                      m.order,
+                    ),
+                  )
+                }
+                options={[
+                  {
+                    value: "ask",
+                    label: "Остановить время и запросить решение",
+                  },
+                  {
+                    value: "continue",
+                    label: "Поддерживать при наступлении срока",
+                  },
+                  { value: "stop", label: "Отказаться при наступлении срока" },
+                ]}
+              />
+              {competing && (
+                <Num
+                  label={`Очередность оплаты: ${e.target}`}
+                  min={1}
+                  value={(m.order ?? 0) + 1}
+                  onChange={(n) =>
+                    change((d) =>
+                      planMaintenance(
+                        d,
+                        e.id,
+                        m.choice,
+                        selectedSupport,
+                        n - 1,
+                      ),
+                    )
+                  }
+                />
+              )}
+              {m.choice === "continue" && helpers.length > 0 && (
+                <button
+                  onClick={() =>
+                    change((d) =>
+                      planMaintenance(
+                        d,
+                        e.id,
+                        "continue",
+                        selectedSupport,
+                        m.order,
+                      ),
+                    )
+                  }
+                >
+                  Сохранить помощь предмета
+                </button>
+              )}
+              {m.pending && (
+                <button
+                  onClick={() =>
+                    change((d) => payMaintenance(d, e.id, selectedSupport))
+                  }
+                >
+                  Оплатить поддержание
+                </button>
+              )}
+              <button
+                onClick={() => change((d) => declineMaintenance(d, e.id))}
+              >
+                Отказаться от поддержания
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {!needsReview &&
+        e.resistance &&
+        !e.resistance.permanent &&
+        e.linkState !== "broken" &&
+        live && (
+          <div className="resistance">
+            <p>
+              Следующая проверка сопротивления:{" "}
+              {e.resistance.pending
+                ? "сейчас"
+                : "через " +
+                  until(e.resistance.nextDueHour - c.magic.timeHours)}
+              . Засчитано провалов: {e.resistance.failures}.
+            </p>
+            {e.resistance.pending && (
+              <div className="toolbar">
+                <button
+                  onClick={() =>
+                    change((d) => resolveResistance(d, e.id, true, result))
+                  }
+                >
+                  Спасбросок успешен · разрушить связь
+                </button>
+                <button
+                  onClick={() =>
+                    change((d) => resolveResistance(d, e.id, false, result))
+                  }
+                >
+                  Спасбросок провален
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      {!needsReview && e.linkState === "suspended" && (
+        <div className="restoration">
+          <p>
+            Восстановление: 5 Напряжения, два раунда, расстояние до 48 м.
+            Применяется множитель колдовской традиции.
+          </p>
+          {helpers.length > 0 && (
+            <Select
+              label={`Помощь предмета при восстановлении: ${e.target}`}
+              value={selectedSupport}
+              onChange={setSupport}
+              options={[
+                { value: "", label: "Только собственное Напряжение" },
+                ...helpers.map((x) => ({
                   value: x.id,
                   label: `${x.name} · доступно ${assistanceAvailable(c, x)}`,
                 })),
-            ]}
+              ]}
+            />
+          )}
+          <Num
+            label={`Расстояние до цели: ${e.target}`}
+            value={distance}
+            min={0}
+            max={48}
+            onChange={setDistance}
+          />
+          <Check
+            label={`Наличие цели и расстояние подтверждены Рефери: ${e.target}`}
+            value={confirmed}
+            onChange={setConfirmed}
           />
           <button
-            disabled={c.magic.timeHours < e.nextDueHour}
-            onClick={() => change((d) => payMaintenance(d, e.id, support))}
+            disabled={!confirmed || !!e.resistance?.pending}
+            onClick={() =>
+              change((d) =>
+                restoreMindControl(
+                  d,
+                  e.id,
+                  distance,
+                  confirmed,
+                  selectedSupport,
+                ),
+              )
+            }
           >
-            Оплатить поддержание
+            Начать восстановление власти
           </button>
         </div>
       )}
@@ -107,23 +335,13 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
                 })
           }
         />
-        {e.status === "pending" && (
+        {(e.status === "pending" || needsReview) && (
           <>
             <Select
               label={`Вид продолжительности: ${e.name}`}
               value={kind}
               onChange={(s) => setKind(s as DurationKind)}
-              options={[
-                ["rounds", "Раунды"],
-                ["minutes", "Минуты"],
-                ["hours", "Часы"],
-                ["days", "Дни"],
-                ["encounter", "До конца схватки"],
-                ["concentration", "Сосредоточение"],
-                ["condition", "По условию из описания"],
-                ["permanent", "Постоянно"],
-                ["instant", "Мгновенно"],
-              ].map(([value, label]) => ({ value, label }))}
+              options={durations}
             />
             {["rounds", "minutes", "hours", "days"].includes(kind) && (
               <Num
@@ -134,24 +352,129 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
                 onChange={setAmount}
               />
             )}
-            <p className="micro">
-              Уточняйте срок только по описанию выбранного свойства и решению
-              Рефери.
+          </>
+        )}
+        {needsReview && (
+          <>
+            <p>
+              {e.reviewRequired?.join(" ")} Исходные сведения сохранены; импорт
+              не меняет расходы Напряжения.
             </p>
+            <Field
+              label="Основание уточнения старого воздействия"
+              value={reason}
+              onChange={setReason}
+            />
+            <Num
+              label="Прошло часов с возникновения"
+              min={0}
+              max={c.magic.timeHours}
+              value={age}
+              onChange={setAge}
+            />
+            {isWind && (
+              <Select
+                label="Применение формулы"
+                value={application}
+                onChange={(v) => setApplication(v as "combat" | "sails")}
+                options={[
+                  { value: "combat", label: "В схватке" },
+                  { value: "sails", label: "Для парусов" },
+                ]}
+              />
+            )}
+            {(isMind || isWind || !!e.maintenancePerRound) && (
+              <Num
+                label="Часов до следующей оплаты"
+                value={due}
+                min={0}
+                step="any"
+                onChange={setDue}
+              />
+            )}
+            {hasResistance && (
+              <>
+                {isMind && (
+                  <Select
+                    label="Состояние прежней связи"
+                    value={link}
+                    onChange={(v) => setLink(v as typeof link)}
+                    options={[
+                      { value: "active", label: "Власть действует" },
+                      { value: "suspended", label: "Власть приостановлена" },
+                      { value: "broken", label: "Связь разрушена" },
+                    ]}
+                  />
+                )}
+                <Num
+                  label="Часов до следующего спасброска"
+                  min={0}
+                  value={saveDue}
+                  onChange={setSaveDue}
+                />
+                <Num
+                  label="Засчитанные провалы спасбросков"
+                  min={0}
+                  value={failures}
+                  onChange={setFailures}
+                />
+                <Check
+                  label="Постоянное подчинение подтверждено Рефери"
+                  value={permanent}
+                  onChange={setPermanent}
+                />
+              </>
+            )}
+            <button
+              disabled={!reason.trim()}
+              onClick={() =>
+                change((d) =>
+                  reviewLegacyEffect(d, e.id, reason, {
+                    kind,
+                    remaining: ["rounds", "minutes", "hours", "days"].includes(
+                      kind,
+                    )
+                      ? amount
+                      : undefined,
+                    onsetHour: Math.max(0, d.magic.timeHours - age),
+                    nextDueHour: d.magic.timeHours + due,
+                    nextSaveHour: d.magic.timeHours + saveDue,
+                    application,
+                    linkState: link,
+                    failures,
+                    permanent,
+                  }),
+                )
+              }
+            >
+              Уточнить старое воздействие
+            </button>
           </>
         )}
       </details>
-      {e.status === "pending" && (
+      {e.status === "pending" && e.property === "profit" && e.sourceItemId && (
+        <Num
+          label="Дополнительная прибыль Изумруда, серебряные"
+          value={profit}
+          min={0}
+          onChange={setProfit}
+        />
+      )}
+      {e.status === "pending" && !needsReview && (
         <div className="toolbar">
           <button
             onClick={() =>
               change((d) =>
-                resolveMagicEffect(d, e.id, true, result, {
-                  kind,
-                  amount: ["rounds", "minutes", "hours", "days"].includes(kind)
-                    ? amount
-                    : undefined,
-                }),
+                e.property === "profit" && e.sourceItemId
+                  ? recordEmeraldProfit(d, e.id, profit, result)
+                  : resolveMagicEffect(d, e.id, true, result, {
+                      kind,
+                      amount: ["rounds", "minutes", "hours", "days"].includes(
+                        kind,
+                      )
+                        ? amount
+                        : undefined,
+                    }),
               )
             }
           >
@@ -166,26 +489,69 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
           </button>
         </div>
       )}
-      {e.active && (
+      {(e.active || e.status === "suspended" || e.status === "due") && (
         <button
           onClick={() =>
             change((d) =>
               endMagicEffect(
                 d,
                 e.id,
-                e.canEnd
-                  ? "Воздействие прекращено"
-                  : "Окончание отмечено по правилам или решению Рефери",
+                e.linkState
+                  ? "Связь окончательно разрушена: " +
+                      (result ||
+                        "по решению Рефери; Снятие чар, Рассеивание магии или оберег")
+                  : "Воздействие прекращено",
               ),
             )
           }
         >
-          {e.canEnd
-            ? "Прекратить воздействие"
-            : "Отметить окончание воздействия"}
+          {e.linkState
+            ? "Отметить окончательное разрушение связи"
+            : e.canEnd
+              ? "Прекратить воздействие"
+              : "Отметить окончание воздействия"}
         </button>
       )}
     </article>
+  );
+}
+function LegacyPreparation({ change }: ScreenProps) {
+  const [reason, setReason] = useState(""),
+    [amount, setAmount] = useState(0),
+    [kind, setKind] = useState<DurationKind>("minutes");
+  return (
+    <details>
+      <summary>Уточнить старую подготовку · решение Рефери</summary>
+      <p>
+        Старое сохранение не доказывает момент завершения и обычный способ
+        сотворения. Подтвердите их и оставшийся срок. Напряжение сохранится.
+      </p>
+      <Field
+        label="Основание: подтверждено обычное сотворение"
+        value={reason}
+        onChange={setReason}
+      />
+      <Select
+        label="Единица оставшейся продолжительности"
+        value={kind}
+        onChange={(v) => setKind(v as DurationKind)}
+        options={durations}
+      />
+      <Num
+        label="Осталось времени по решению Рефери"
+        value={amount}
+        min={0}
+        onChange={setAmount}
+      />
+      <button
+        disabled={!reason.trim()}
+        onClick={() =>
+          change((d) => reviewLegacyPreparation(d, reason, amount, kind))
+        }
+      >
+        Подтвердить старое обычное сотворение
+      </button>
+    </details>
   );
 }
 export function ActiveEffects(
@@ -193,27 +559,28 @@ export function ActiveEffects(
 ) {
   const { c, change, source = "spells" } = props;
   const effects = c.magic.effects.filter((e) =>
-    source === "items" ? !!e.sourceItemId : !e.sourceItemId,
-  ),
-    active = effects.filter((e) => e.active || e.status === "pending"),
-    ended = effects.filter((e) => !e.active && e.status !== "pending"),
-    oldPrep =
-      source === "spells" &&
-      c.magic.preparation?.status === "Завершено" &&
-      !c.magic.preparation.effectCreated &&
-      c.magic.preparation.formulaId;
+      source === "items" ? !!e.sourceItemId : !e.sourceItemId,
+    ),
+    active = effects.filter(
+      (e) =>
+        e.active || ["pending", "suspended", "due"].includes(e.status ?? ""),
+    ),
+    ended = effects.filter((e) => !active.includes(e)),
+    oldPrep = source === "spells" && c.magic.preparation?.reviewRequired;
   if (!effects.length && !oldPrep) return null;
   const content = (
     <>
-      {oldPrep && (
-        <button onClick={() => change((d) => ensurePreparationEffect(d))}>
-          Записать результат завершённого сотворения
-        </button>
+      {oldPrep && <LegacyPreparation {...props} />}
+      {pendingMagicEvents(c).length > 0 && (
+        <p role="status">
+          Продвижение времени остановлено до разрешения результата, оплаты или
+          спасброска.
+        </p>
       )}
       {active.map((e) => (
         <EffectRow {...props} key={e.id} e={e} />
       ))}
-      {ended.length > 0 && (
+      {!!ended.length && (
         <details>
           <summary>Окончившиеся воздействия · {ended.length}</summary>
           {ended.map((e) => (
@@ -225,8 +592,9 @@ export function ActiveEffects(
         <summary>Учёт игрового времени</summary>
         <p className="micro">
           Время всех воздействий продвигается совместно. Раунды подготовки
-          отмечаются отдельно и сами по себе не списывают время действующих
-          эффектов. Время браузера не используется.
+          отмечаются отдельно. Сроки поддержания не сбрасываются отдыхом. При
+          совпадении сроков сначала снимается Напряжение после полноценного
+          отдыха, затем оплачивается поддержание.
         </p>
         <div className="toolbar">
           <button onClick={() => change((d) => advanceTime(d, 1 / 600))}>
@@ -234,6 +602,12 @@ export function ActiveEffects(
           </button>
           <button onClick={() => change((d) => advanceTime(d, 1 / 60))}>
             Учесть игровую минуту
+          </button>
+          <button onClick={() => change((d) => advanceTime(d, 1))}>
+            Учесть игровой час
+          </button>
+          <button onClick={() => change((d) => advanceTime(d, 24))}>
+            Учесть игровые сутки
           </button>
           <button onClick={() => change((d) => endEncounter(d))}>
             Отметить конец схватки

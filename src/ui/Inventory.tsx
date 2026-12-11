@@ -1,3 +1,5 @@
+import { editInventoryItem, setItemStatus } from "../engine/equipment";
+import { refusesVoluntaryRemoval } from "../engine/magic-items";
 import { MagicItemCard } from "./MagicItems";
 export { LoadSummary } from "./LoadSummary";
 import {
@@ -29,7 +31,6 @@ import {
   canEquip,
   carrierLoads,
   containerCapacity,
-  containerContents,
   containerCount,
   containerType,
   consumeSupply,
@@ -170,24 +171,20 @@ export function Inventory(props: ScreenProps) {
     })),
   ];
   const edit = (id: string, fn: (x: Item) => void) =>
-    change((d) => {
-      const x = d.items.find((x) => x.id === id);
-      if (x) fn(x);
-    });
+    change((d) => editInventoryItem(d, id, fn));
   const startMove = (item: Item) => {
     setMoving(item.id);
     setMovingIds([item.id]);
     setAmount(item.quantity);
   };
-  const mark = (item: Item, status: Item["status"]) =>
-    change((d) => {
-      const x = d.items.find((v) => v.id === item.id)!;
-      for (const content of containerContents(d, x.id))
-        content.containerId = "";
-      x.status = status;
-      x.equipped = false;
-      x.primary = false;
-    });
+  const mark = (item: Item, status: Item["status"]) => {
+    const reason = refusesVoluntaryRemoval(c, item)
+      ? (window.prompt(
+          "Основание решения Рефери о фактической утрате или уничтожении:",
+        ) ?? "")
+      : "";
+    change((d) => setItemStatus(d, item.id, status, reason));
+  };
   const renderItem = (item: Item) => {
     const def = itemDefinition(item),
       displayName = inventoryName(item),
@@ -946,7 +943,7 @@ export function Inventory(props: ScreenProps) {
                   {" · "}
                   {x.rider
                     ? "всадник"
-                    : x.assignment === "draft"
+                    : companionAssignment(c, x.id) === "draft"
                       ? "в упряжке"
                       : "без всадника"}
                 </span>
@@ -1135,11 +1132,7 @@ export function Inventory(props: ScreenProps) {
                     onChange={(s) => {
                       if (s === "draft") return;
                       change((d) =>
-                        setCompanionAssignment(
-                          d,
-                          x.id,
-                          s as "pack" | "mount",
-                        ),
+                        setCompanionAssignment(d, x.id, s as "pack" | "mount"),
                       );
                     }}
                   />
