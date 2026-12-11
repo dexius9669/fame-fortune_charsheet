@@ -4,7 +4,7 @@ import { formulaText, numberText } from "./text";
 import { useState } from "react";
 import { traits, traitNames } from "../model/character";
 import { fatigueState, modifiers, plus, weakened } from "../engine/core";
-import { attackProfile } from "../engine/combat";
+import { attackProfile, type RangeZone } from "../engine/combat";
 import {
   addWounds,
   ammunitionType,
@@ -28,6 +28,7 @@ import {
 } from "../engine/equipment";
 import { arts, knownSpells } from "../engine/magic";
 import { Identity } from "./Identity";
+import { Checks } from "./Checks";
 import { Combat, Derived, Health } from "./Sheet";
 import { Check, Errors, Modal, Section, type ScreenProps } from "./shared";
 import { LogisticsSummary } from "./Inventory";
@@ -95,6 +96,7 @@ export function Overview(
   const { c, change, openMagic, openInventory } = props;
   const [editor, setEditor] = useState(""),
     [expandedWeapon, setExpandedWeapon] = useState(""),
+    [ranges, setRanges] = useState<Record<string, RangeZone>>({}),
     [receivedAmmo, setReceivedAmmo] = useState(""),
     [spentAmmo, setSpentAmmo] = useState("");
   const values = scores(c);
@@ -235,8 +237,9 @@ export function Overview(
               <span role="columnheader" aria-label="Действия" />
             </div>
             {weapons.map((x) => {
-              const p = attackProfile(c, x),
-                def = itemDefinition(x),
+              const def = itemDefinition(x),
+                range = ranges[x.id] ?? "close",
+                p = attackProfile(c, x, false, range),
                 active =
                   c.combat.activeWeaponId === undefined
                     ? x.primary
@@ -289,6 +292,23 @@ export function Overview(
                     )}
                   </div>
                   <div className="weapon-actions" role="cell">
+                    {def.ranged && (
+                      <select
+                        className="range-select"
+                        aria-label={`Дистанция: ${x.name}`}
+                        value={range}
+                        onChange={(e) =>
+                          setRanges({
+                            ...ranges,
+                            [x.id]: e.target.value as RangeZone,
+                          })
+                        }
+                      >
+                        <option value="close">Ближняя</option>
+                        <option value="medium">Средняя −1</option>
+                        <option value="far">Предельная −2</option>
+                      </select>
+                    )}
                     {!active && (
                       <button
                         aria-label={`Взять в руку: ${x.name}`}
@@ -433,6 +453,8 @@ export function Overview(
           </p>
         </details>
       </Section>
+
+      <Checks c={c} />
 
       <Section
         title="Припасы"
