@@ -652,6 +652,13 @@ export function removeCarrier(
 export function sellItem(c: Character, id: string, price: number) {
   const item = c.items.find((x) => x.id === id);
   if (!item || item.status !== "owned") return;
+  if (
+    item.location === "self" &&
+    refusesVoluntaryRemoval(c, item)
+  )
+    throw new Error(
+      "Зелёный талисман удерживает носителя без колдовства: добровольно продать или передать его нельзя.",
+    );
   if (!Number.isSafeInteger(price) || price < 0)
     throw new Error("Укажите фактическую неотрицательную цену.");
   if (isCarrierItem(item)) {

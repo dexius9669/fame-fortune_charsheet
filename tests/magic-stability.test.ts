@@ -12,7 +12,7 @@ import {
   payMaintenance,
   startCast,
 } from "../src/engine/magic";
-import { buyItem, equip, transferItem } from "../src/engine/equipment";
+import { buyItem, equip, sellItem, transferItem } from "../src/engine/equipment";
 import { generateTrinket } from "../src/engine/inheritance";
 import { companionAssignment, setCompanionAssignment } from "../src/engine/expedition";
 import { exportCharacter, importJson } from "../src/storage";
@@ -93,6 +93,7 @@ describe("Зелёный талисман удерживает носителя 
     equip(c, item.id, true);
     expect(() => equip(c, item.id, false)).toThrow(/Зелёный/);
     expect(() => transferItem(c, item.id, 1, "stashed")).toThrow(/Зелёный/);
+    expect(() => sellItem(c, item.id, 10)).toThrow(/Зелёный/);
     expect(item.location).toBe("self");
     expect(item.equipped).toBe(true);
   });

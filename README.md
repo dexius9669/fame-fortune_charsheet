@@ -121,7 +121,7 @@ npm run test:e2e
 
 Новый код приложения — MIT, см. [LICENSE-CODE](LICENSE-CODE). Эта лицензия не распространяется на текст правил, игровые данные и шрифты. Gentium Book Plus, Averia Serif Libre, Aladin и Noto Sans Runic распространяются по SIL Open Font License; тексты находятся в `public/licenses` и включаются в публикацию. [Сторонние зависимости](docs/THIRD_PARTY_LICENSES.md).
 
-Старые проекты [psiu_charsheet](https://github.com/dexius9669/psiu_charsheet) и [aif_chargen](https://github.com/dexius9669/aif_chargen) изучены как референсы с разрешения владельца. Их код и устаревшие механики не копировались. Сохранены гарнитуры старого листа, книжная типографика, принцип отдельного движка и печатного представления.
+Старые проекты [psiu_charsheet](https://github.com/dexius9669/psiu_charsheet) и [aif_chargen](https://github.com/dexius9669/aif_chargen) изучены как референсы с разрешения владельца. Их код и устаревшие механики не копировались. Сохранены гарнитуры старого листа, книжная типографика и принцип отдельного движка.
 
 ## Меч заклинаний
 
