@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { catalogs } from "../src/data";
 import {
   activateTalisman,
@@ -236,5 +237,14 @@ describe("специальные талисманы", () => {
       expect(properties.length, definition.name).toBeGreaterThan(0);
       expect(new Set(properties.map((x) => x.id)).size).toBe(properties.length);
     }
+  });
+  it("карта соответствия покрывает все 36 предметов и их строки", () => {
+    const doc = readFileSync(
+      new URL("../docs/MAGIC_ITEMS_MAPPING.md", import.meta.url),
+      "utf8",
+    );
+    expect(catalogs.magicItems).toHaveLength(36);
+    for (const item of catalogs.magicItems)
+      expect(doc).toContain(`| ${item.name} | ${item.line} |`);
   });
 });
