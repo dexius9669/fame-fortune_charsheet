@@ -511,7 +511,7 @@ test("B/D: Магусс — вода, упряжка, прерывание, со
     })
     .click();
   const starting = await checkpoint(page, browser);
-  expect(starting.magic.preparation!.status).toBe("preparing");
+  expect(starting.magic.preparation!.state).toBe("preparing");
   await tab(page, "Магия");
   await page
     .getByRole("button", { name: "Попадание / прерывание", exact: true })

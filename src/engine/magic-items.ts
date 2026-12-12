@@ -1,3 +1,4 @@
+import { preparationState, setPreparationState } from "../model/preparation";
 import { catalogs } from "../data";
 import { recordRuling, type Character, type Item } from "../model/character";
 export type DurationKind =
@@ -300,9 +301,9 @@ export function releaseMagicContact(c: Character, id: string) {
     }
   if (
     c.magic.preparation?.itemId === id &&
-    c.magic.preparation.status === "preparing"
+    preparationState(c.magic.preparation) === "preparing"
   )
-    c.magic.preparation.status = "Прервано: утрачен контакт с предметом";
+    setPreparationState(c.magic.preparation, "interrupted", "lost-contact");
 }
 
 export const amuletProperties: Record<string, ItemProperty[]> = {

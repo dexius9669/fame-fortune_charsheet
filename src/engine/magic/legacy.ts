@@ -1,3 +1,9 @@
+import {
+  preparationState,
+  normalizePreparationState,
+  preparationStatus,
+  setPreparationState,
+} from "../../model/preparation";
 import { type Character, recordRuling } from "../../model/character";
 import { spellById } from "../../data";
 import type { DurationKind } from "../magic-items";
@@ -11,6 +17,7 @@ import { failMaintenance } from "./time";
  * It never creates effects, spends strain or restores item charges.
  */
 export function normalizeMagicEffects(c: Character) {
+  normalizePreparationState(c.magic?.preparation);
   if (!c.magic || !Array.isArray(c.magic.effects)) return c;
   for (const e of c.magic.effects) {
     const spell = e.formulaId ? spellById[e.formulaId] : undefined;
@@ -72,15 +79,31 @@ export function reviewLegacyPreparation(
   reason: string,
   remaining?: number,
   kind?: DurationKind,
+  decision?: "interrupted" | "cancelled",
 ) {
   const p = c.magic.preparation,
     spell = p ? spellById[p.formulaId] : undefined;
+  if (p && preparationStatus(p)?.reason === "unknown-status") {
+    if (
+      !p.reviewRequired ||
+      !reason.trim() ||
+      (decision !== "interrupted" && decision !== "cancelled")
+    )
+      throw new Error(
+        "Укажите решение Рефери: прежняя подготовка прервана или отменена.",
+      );
+    recordRuling(c, "Уточнение прежнего статуса подготовки", reason);
+    setPreparationState(p, decision, "legacy-review");
+    p.reviewRequired = false;
+    p.timingVersion = 1;
+    return;
+  }
   if (!p || !spell || !p.reviewRequired || !reason.trim())
     throw new Error(
       "Подтвердите обычное сотворение и его оставшийся срок по решению Рефери.",
     );
   if (
-    p.status === "Завершено" &&
+    preparationState(p) === "completed" &&
     (!kind ||
       (["rounds", "minutes", "hours", "days"].includes(kind) &&
         (!Number.isFinite(remaining) || remaining! < 0)))
@@ -90,7 +113,7 @@ export function reviewLegacyPreparation(
   recordRuling(c, "Уточнение старой обычной подготовки", reason);
   p.reviewRequired = false;
   p.timingVersion = 1;
-  if (p.status === "Завершено") {
+  if (preparationState(p) === "completed") {
     p.completedHour = c.magic.timeHours;
     const id = ensurePreparationEffect(c);
     if (id) {

@@ -1,3 +1,4 @@
+import { preparationStates, preparationReasons } from "./preparation";
 import { z } from "zod";
 
 export const traits = [
@@ -420,7 +421,11 @@ export const characterSchema = z
             rounds: nonnegative,
             remaining: nonnegative,
             target: string,
-            status: string,
+            // Retained only as historical input from the old preparation format.
+            status: string.optional(),
+            state: z.enum(preparationStates).optional(),
+            reason: z.enum(preparationReasons).optional(),
+            reasonText: string.optional(),
             itemId: string.optional(),
             property: string.optional(),
             effectCreated: z.boolean().optional(),

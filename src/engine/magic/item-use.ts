@@ -1,3 +1,4 @@
+import { preparationState } from "../../model/preparation";
 import type { Character } from "../../model/character";
 import {
   requireResolvedEvents,
@@ -44,7 +45,7 @@ export function useScroll(
     throw new Error("Записанные Чары недоступны по принадлежности.");
   const mode = formula.modes.find((x) => x.cost === cost);
   if (!mode) throw new Error("Неверная стоимость записанной формулы.");
-  if (c.magic.preparation?.status === "preparing")
+  if (preparationState(c.magic.preparation) === "preparing")
     throw new Error("Сначала завершите текущую подготовку.");
   c.magic.preparation = {
     formulaId,
@@ -55,7 +56,7 @@ export function useScroll(
     rounds: mode.rounds,
     remaining: mode.rounds,
     target: "Свиток",
-    status: "preparing",
+    state: "preparing",
     itemId,
     kind: "scroll",
     timingVersion: 1,
@@ -95,7 +96,7 @@ export function activateTalisman(
     );
   if (modifiers(c).blocksMagic)
     throw new Error("Текущее состояние препятствует сосредоточению.");
-  if (c.magic.preparation?.status === "preparing")
+  if (preparationState(c.magic.preparation) === "preparing")
     throw new Error("Сначала завершите текущую подготовку.");
   if (fast && !arts(c).some((x) => x.id === "sorcery"))
     throw new Error("Ускоренное пробуждение доступно Заклинателю.");
@@ -115,7 +116,7 @@ export function activateTalisman(
     target: property.id,
     property: property.id,
     applicationTarget: target,
-    status: "preparing",
+    state: "preparing",
     itemId,
     kind: "talisman",
     timingVersion: 1,
@@ -141,7 +142,7 @@ export function activateRenewable(
     throw new Error(
       "Формула возобновляется через 24 местных часа. Намеренная ранняя активация уничтожает зачарование и требует спасброска от Чар стоимостью 15; при провале — гибель. Последствия определяет Рефери.",
     );
-  if (c.magic.preparation?.status === "preparing")
+  if (preparationState(c.magic.preparation) === "preparing")
     throw new Error("Сначала завершите текущую подготовку.");
   if (!formula.modes.some((x) => x.cost === baseCost))
     throw new Error("Недопустимый режим формулы.");
@@ -154,7 +155,7 @@ export function activateRenewable(
     rounds: 1,
     remaining: 1,
     target: "Возобновляемая формула",
-    status: "preparing",
+    state: "preparing",
     itemId,
     kind: "renewable",
     timingVersion: 1,

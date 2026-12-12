@@ -1,3 +1,4 @@
+import { preparationState } from "../../model/preparation";
 import { type Character, newId } from "../../model/character";
 import type { DurationKind } from "../magic-items";
 import { spellById } from "../../data";
@@ -80,7 +81,7 @@ export function ensurePreparationEffect(c: Character) {
   const prep = c.magic.preparation;
   if (
     !prep ||
-    prep.status !== "Завершено" ||
+    preparationState(prep) !== "completed" ||
     prep.effectCreated ||
     prep.kind === "talisman"
   )

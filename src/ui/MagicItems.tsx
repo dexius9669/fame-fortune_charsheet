@@ -1,3 +1,5 @@
+import { preparationState } from "../model/preparation";
+import { preparationStatusText } from "../presentation/preparation";
 import { useState } from "react";
 import type { Item } from "../model/character";
 import { spellById } from "../data";
@@ -296,7 +298,7 @@ export function MagicItemCard({
                 disabled={
                   !available ||
                   !property ||
-                  c.magic.preparation?.status === "preparing"
+                  preparationState(c.magic.preparation) === "preparing"
                 }
                 onClick={() =>
                   change((d) =>
@@ -311,7 +313,7 @@ export function MagicItemCard({
                   disabled={
                     !available ||
                     !property ||
-                    c.magic.preparation?.status === "preparing" ||
+                    preparationState(c.magic.preparation) === "preparing" ||
                     c.magic.strain + 2 > strainLimit(c)
                   }
                   onClick={() =>
@@ -423,47 +425,52 @@ export function MagicItemCard({
 export function MagicItems(props: ScreenProps) {
   const items = owned(props.c).filter((x) => x.magic.enchanted);
   const prep = props.c.magic.preparation;
-  const interrupted = !!prep?.itemId && prep.status.startsWith("Прервано");
+  const interrupted =
+    !!prep?.itemId && preparationState(prep) === "interrupted";
   if (!items.length && !interrupted) return null;
   return (
     <Section title="Магические предметы">
       {interrupted && (
         <p role="status">
-          {prep!.status}. Накопленное Напряжение сохраняется; подготовку
-          начинают заново.
+          {preparationStatusText(prep)}. Накопленное Напряжение сохраняется;
+          подготовку начинают заново.
         </p>
       )}
-      {prep?.itemId && !prep.reviewRequired && prep.status === "preparing" && (
-        <div className="preparation">
-          <h3>
-            {props.c.items.find((x) => x.id === prep.itemId)?.name}:{" "}
-            {prep.status === "preparing" ? "подготовка" : prep.status}
-          </h3>
-          <p>
-            Осталось {roundText(prep.remaining)} · Цель:{" "}
-            {prep.applicationTarget || prep.target || "не указана"}
-          </p>
-          {prep.status === "preparing" && (
-            <div className="toolbar">
-              <button
-                onClick={() => props.change((d) => advancePreparation(d))}
-              >
-                Завершить раунд подготовки
-              </button>
-              <button onClick={() => props.change((d) => interruptCast(d))}>
-                Попадание / прерывание
-              </button>
-              <button
-                onClick={() =>
-                  props.change((d) => interruptCast(d, "Отменено добровольно"))
-                }
-              >
-                Отменить подготовку
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+      {prep?.itemId &&
+        !prep.reviewRequired &&
+        preparationState(prep) === "preparing" && (
+          <div className="preparation">
+            <h3>
+              {props.c.items.find((x) => x.id === prep.itemId)?.name}:{" "}
+              {preparationState(prep) === "preparing"
+                ? "подготовка"
+                : preparationStatusText(prep)}
+            </h3>
+            <p>
+              Осталось {roundText(prep.remaining)} · Цель:{" "}
+              {prep.applicationTarget || prep.target || "не указана"}
+            </p>
+            {preparationState(prep) === "preparing" && (
+              <div className="toolbar">
+                <button
+                  onClick={() => props.change((d) => advancePreparation(d))}
+                >
+                  Завершить раунд подготовки
+                </button>
+                <button onClick={() => props.change((d) => interruptCast(d))}>
+                  Попадание / прерывание
+                </button>
+                <button
+                  onClick={() =>
+                    props.change((d) => interruptCast(d, "voluntary"))
+                  }
+                >
+                  Отменить подготовку
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       {items.map((item) => (
         <MagicItemCard key={item.id} {...props} item={item} />
       ))}

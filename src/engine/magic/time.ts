@@ -1,3 +1,4 @@
+import { preparationState, setPreparationState } from "../../model/preparation";
 import type { Character } from "../../model/character";
 import { deprivationDamage } from "../core";
 import { addWounds, healthStatus, lifeSavior } from "../health";
@@ -397,9 +398,9 @@ export function reconcileMagicItems(c: Character) {
         stopItemEffect(c, item.id, "Утрачен контакт с предметом");
       if (
         c.magic.preparation?.itemId === item.id &&
-        c.magic.preparation.status === "preparing"
+        preparationState(c.magic.preparation) === "preparing"
       )
-        c.magic.preparation.status = "Прервано: утрачен контакт с предметом";
+        setPreparationState(c.magic.preparation, "interrupted", "lost-contact");
     }
   for (const e of c.magic.effects)
     if (
