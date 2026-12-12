@@ -17,6 +17,7 @@ async function load(page: Page, c: Character) {
   });
 }
 async function saved(page: Page): Promise<Character> {
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   return page.evaluate((key) => {
     const r = JSON.parse(localStorage.getItem(key)!);
     return r.characters.find((c: Character) => c.id === r.activeId);
@@ -240,6 +241,7 @@ test("VII Альберт: магические предметы без колд�
         }),
       }),
   ).toContainText(/осталось:?\s*3 раунда/i);
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   await page.reload();
   for (let i = 0; i < 3; i++) {
     const time = page
@@ -308,6 +310,7 @@ test("VII магусс: завершённое Зрение Мага стано�
     .getByRole("button", { name: "Учесть игровую минуту", exact: true })
     .click();
   await expect(effect).toContainText("24 минуты");
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   await page.reload();
   await expect(page.locator("[data-effect]")).toContainText("24 минуты");
 });

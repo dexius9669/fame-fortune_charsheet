@@ -1,6 +1,13 @@
 import { reconcileMagicItems } from "../engine/magic";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { catalogs } from "../data";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type MouseEvent,
+} from "react";
+import { catalogs, type RuleSection } from "../data";
 import {
   createCharacter,
   creationStages,
@@ -22,18 +29,17 @@ import { educationResult, languageList } from "../engine/education";
 import { arts, knownSpells } from "../engine/magic";
 import { healthStatus, scores } from "../engine/equipment";
 import {
-  BACKUP_KEY,
   STORAGE_KEY,
+  DAMAGED_KEY,
   THEME_KEY,
   download,
   exportBackup,
   exportCharacter,
   filename,
   importJson,
-  loadRepository,
-  saveRepository,
   type Repository,
 } from "../storage";
+import { RepositorySession } from "../storage/session";
 import { Education } from "./EducationBuilder";
 import { Inventory } from "./Inventory";
 import { Overview } from "./PlaySheet";
@@ -65,7 +71,8 @@ const tabs = [
   ["magic", "Магия"],
   ["records", "Журнал"],
 ];
-const initial = loadRepository();
+type ImportResult = ReturnType<typeof importJson>;
+type ImportChoice = "replace" | "copy" | "skip";
 function initialTheme() {
   try {
     return localStorage.getItem(THEME_KEY) ?? "dark";
@@ -74,11 +81,29 @@ function initialTheme() {
   }
 }
 export function App() {
-  const [repo, setRepo] = useState<Repository>(initial.repository),
-    [storageRevision, setStorageRevision] = useState(
-      initial.repository.revision,
-    ),
-    [error, setError] = useState(initial.error),
+  const [session] = useState(() => new RepositorySession());
+  const savedState = useSyncExternalStore(
+    session.subscribe,
+    session.getSnapshot,
+  );
+  const repo = savedState.repository;
+  const [ruleSections, setRuleSections] = useState<RuleSection[] | null>(null);
+  const [referenceError, setReferenceError] = useState("");
+  const loadReference = useCallback(() => {
+    setReferenceError("");
+    void import("../data/sections.json")
+      .then((module) => setRuleSections(module.default))
+      .catch(() =>
+        setReferenceError(
+          "Не удалось загрузить справочник. Проверьте соединение и повторите загрузку.",
+        ),
+      );
+  }, []);
+  const [pendingImport, setPendingImport] = useState<ImportResult | null>(null);
+  const [importChoices, setImportChoices] = useState<
+    Record<string, ImportChoice>
+  >({});
+  const [error, setError] = useState(""),
     [status, setStatus] = useState(""),
     [theme, setTheme] = useState(initialTheme),
     [tab, setTab] = useState("sheet"),
@@ -95,6 +120,9 @@ export function App() {
     window.scrollTo(0, 0);
   }, [tab, c?.id, c?.creationStage, c?.mode]);
   useEffect(() => {
+    if (reference && !ruleSections) loadReference();
+  }, [reference, ruleSections, loadReference]);
+  useEffect(() => {
     const open = (event: Event) => {
       setSearch((event as CustomEvent<string>).detail);
       setReference(true);
@@ -102,26 +130,39 @@ export function App() {
     window.addEventListener("psiu:reference", open);
     return () => window.removeEventListener("psiu:reference", open);
   }, []);
-  const [recoveryRaw, setRecoveryRaw] = useState(
-    initial.error ? initial.raw : "",
-  );
+  useEffect(() => {
+    const refresh = (event: StorageEvent) => {
+      if (event.key === STORAGE_KEY || event.key === null) session.refresh();
+    };
+    const focus = () => session.refresh();
+    window.addEventListener("storage", refresh);
+    window.addEventListener("focus", focus);
+    return () => {
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("focus", focus);
+    };
+  }, [session]);
+  useEffect(() => {
+    if (!savedState.dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [savedState.dirty]);
   document.documentElement.dataset.theme = theme;
-  const persist = (next: Repository) => {
-    setRepo(next);
-    try {
-      const saved = saveRepository(next, storageRevision);
-      setRepo(saved);
-      setStorageRevision(saved.revision);
-      setError("");
-      setStatus("Сохранено в этом браузере");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  };
+  const persist = (next: Repository, recoveryPoint = false) =>
+    session.edit(() => next, recoveryPoint);
   const change = (fn: (draft: Character) => void) => {
     if (!c) return;
     try {
-      const draft = structuredClone(c);
+      const current = session.getSnapshot().repository;
+      const active =
+        current.characters.find((x) => x.id === current.activeId) ??
+        current.characters[0];
+      if (!active) return;
+      const draft = structuredClone(active);
       fn(draft);
       reconcileMagicItems(draft);
       if (draft.mode === "campaign" && healthStatus(draft) === "Погиб")
@@ -129,8 +170,10 @@ export function App() {
       draft.updatedAt = new Date().toISOString();
       draft.revision++;
       persist({
-        ...repo,
-        characters: repo.characters.map((x) => (x.id === draft.id ? draft : x)),
+        ...current,
+        characters: current.characters.map((x) =>
+          x.id === draft.id ? draft : x,
+        ),
       });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -138,32 +181,114 @@ export function App() {
   };
   const add = (manual = false) => {
     const character = createCharacter(manual);
-    persist({
-      ...repo,
+    session.edit((current) => ({
+      ...current,
       activeId: character.id,
-      characters: [...repo.characters, character],
-    });
+      characters: [...current.characters, character],
+    }));
     setTab("sheet");
     setManage(false);
   };
   const props: ScreenProps = { c, change, notice: setStatus };
-  const importFile = async (file: File) => {
+  const applyImport = (
+    result: ImportResult,
+    choices: Record<string, ImportChoice> = {},
+  ) => {
     try {
-      const result = importJson(await file.text(), repo.characters);
-      if (!result.characters.length) throw new Error("В файле нет персонажей.");
-      persist({
-        ...repo,
-        activeId: result.characters[0].id,
-        characters: [...repo.characters, ...result.characters],
-      });
+      let imported = 0;
+      session.edit((current) => {
+        const characters = [...current.characters];
+        let activeId = current.activeId;
+        for (const source of result.characters) {
+          const index = characters.findIndex((x) => x.id === source.id);
+          const choice = index < 0 ? "copy" : choices[source.id];
+          if (!choice)
+            throw new Error("Выберите действие для совпадающего Персонажа.");
+          if (choice === "skip") continue;
+          const character = structuredClone(source);
+          if (index >= 0 && choice === "copy") {
+            character.id = newId();
+            character.identity.name =
+              (character.identity.name || "Без имени") + " (импорт)";
+          }
+          if (choice === "replace") characters[index] = character;
+          else characters.push(character);
+          if (source.id === result.activeId) activeId = character.id;
+          imported++;
+        }
+        return {
+          ...current,
+          characters,
+          activeId: activeId || characters[0]?.id || "",
+        };
+      }, Object.values(choices).includes("replace"));
+      setPendingImport(null);
+      setManage(false);
       setTab("sheet");
       setStatus(
-        `Импортировано: ${result.characters.length}. Отдельных копий при совпадении идентификатора: ${result.copies}.`,
+        imported ? `Данные JSON приняты: ${imported}.` : "Импорт пропущен.",
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
   };
+  const importFile = async (file: File) => {
+    try {
+      if (file.size > 20_000_000)
+        throw new Error("Размер JSON превышает 20 МБ.");
+      const result = importJson(await file.text());
+      if (!result.characters.length && result.format !== "backup")
+        throw new Error("В файле нет персонажей.");
+      const current = session.getSnapshot().repository;
+      if (
+        result.format === "backup" ||
+        result.characters.some((x) =>
+          current.characters.some((c) => c.id === x.id),
+        )
+      ) {
+        setImportChoices({});
+        setPendingImport(result);
+      } else applyImport(result);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const downloadDamaged = () => {
+    try {
+      const raw = localStorage.getItem(DAMAGED_KEY);
+      if (!raw) throw new Error("Сохранённой повреждённой записи нет.");
+      download("psiu-damaged.json", raw);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const restorePrevious = () => {
+    try {
+      const previous = session.previous();
+      setPendingImport({
+        characters: previous.characters,
+        activeId: previous.activeId,
+        format: "backup",
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const conflicts =
+    pendingImport?.characters.filter((x) =>
+      repo.characters.some((c) => c.id === x.id),
+    ) ?? [];
+  const hasDamaged = (() => {
+    try {
+      return !!localStorage.getItem(DAMAGED_KEY);
+    } catch {
+      return false;
+    }
+  })();
+  const dateText = (date: string) =>
+    Number.isNaN(Date.parse(date))
+      ? "дата неизвестна"
+      : new Date(date).toLocaleString("ru-RU");
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
@@ -173,7 +298,7 @@ export function App() {
       /* Theme remains available for this visit. */
     }
   };
-  const refs = catalogs.sections.filter(
+  const refs = (ruleSections ?? []).filter(
     (x) =>
       x.depth >= 3 &&
       x.body &&
@@ -247,53 +372,52 @@ export function App() {
             </button>
           </div>
         )}
-        {recoveryRaw && (
-          <div className="warning">
-            <p>Исходная локальная запись сохранена для восстановления.</p>
+        {(savedState.state === "error" || savedState.state === "conflict") && (
+          <div className="warning save-problem" role="alert">
+            <p>{savedState.message}</p>
             <div className="toolbar">
+              {savedState.state === "error" && savedState.dirty && (
+                <button onClick={() => void session.retry()}>
+                  Повторить сохранение
+                </button>
+              )}
               <button
                 onClick={() =>
-                  download("psiu-recovery.txt", recoveryRaw, "text/plain")
+                  download(
+                    "psiu-unsaved.json",
+                    exportBackup(session.getSnapshot().repository),
+                  )
                 }
               >
-                Скачать исходную запись
-              </button>
-              <button
-                onClick={() => {
-                  try {
-                    const backup = localStorage.getItem(BACKUP_KEY);
-                    if (!backup)
-                      throw new Error("Предыдущей резервной записи нет.");
-                    const restored = loadRepository({ getItem: () => backup });
-                    if (restored.error) throw new Error(restored.error);
-                    localStorage.setItem(STORAGE_KEY, backup);
-                    setRepo(restored.repository);
-                    setStorageRevision(restored.repository.revision);
-                    setRecoveryRaw("");
-                    setError("");
-                  } catch (e) {
-                    setError(String(e));
-                  }
-                }}
-              >
-                Восстановить предыдущую копию
+                Скачать актуальный JSON
               </button>
               <button
                 onClick={() => {
                   if (
+                    !savedState.dirty ||
                     confirm(
-                      "Очистить повреждённое сохранение? Сначала скачайте исходную запись.",
+                      "Загрузить актуальное сохранение? Несохранённые изменения этой вкладки будут заменены. Сначала скачайте их JSON.",
                     )
-                  ) {
-                    localStorage.removeItem(STORAGE_KEY);
-                    setStorageRevision(0);
-                    setRecoveryRaw("");
-                    setError("");
-                  }
+                  )
+                    session.reload();
                 }}
               >
-                Очистить повреждённую запись
+                Загрузить актуальное сохранение
               </button>
+              {savedState.recoveryRaw && (
+                <>
+                  <button
+                    onClick={() =>
+                      download("psiu-recovery.json", savedState.recoveryRaw)
+                    }
+                  >
+                    Скачать исходную запись
+                  </button>
+                  <button onClick={restorePrevious}>
+                    Восстановить предыдущую копию
+                  </button>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -544,7 +668,16 @@ export function App() {
         )}
         <footer className="footer">
           <p className="save-state" role="status" aria-live="polite">
-            {status}
+            <span data-save-state={savedState.state}>
+              {savedState.state === "saved"
+                ? "Сохранено в этом браузере"
+                : savedState.state === "pending"
+                  ? "Есть несохранённые изменения…"
+                  : savedState.state === "conflict"
+                    ? "Конфликт сохранений"
+                    : "Ошибка сохранения"}
+            </span>
+            {status && <> · {status}</>}
           </p>
           <p>
             Данные хранятся в этом браузере. Это не облачная синхронизация.{" "}
@@ -603,12 +736,125 @@ export function App() {
               value={search}
               onChange={setSearch}
             />
+            {!ruleSections && (
+              <p role="status">{referenceError || "Загрузка справочника…"}</p>
+            )}
+            {referenceError && (
+              <button onClick={loadReference}>
+                Повторить загрузку справочника
+              </button>
+            )}
             {refs.map((x) => (
               <Rule key={x.line} title={x.title} body={x.body} line={x.line} />
             ))}
           </Modal>
         )}
-        {manage && (
+        {pendingImport && (
+          <Modal
+            title={
+              pendingImport.format === "backup"
+                ? "Импорт резервной копии"
+                : "Персонаж уже существует"
+            }
+            close={() => setPendingImport(null)}
+          >
+            {conflicts.map((incoming) => {
+              const existing = repo.characters.find(
+                (c) => c.id === incoming.id,
+              )!;
+              return (
+                <article className="saved-character" key={incoming.id}>
+                  <div>
+                    <strong>{incoming.identity.name || "Без имени"}</strong>
+                    <p>
+                      В браузере: {existing.identity.name || "Без имени"} ·{" "}
+                      {dateText(existing.updatedAt)}
+                    </p>
+                    <p>В файле: {dateText(incoming.updatedAt)}</p>
+                    <label>
+                      Действие для {incoming.identity.name || "Персонажа"}
+                      <select
+                        value={importChoices[incoming.id] ?? ""}
+                        onChange={(event) =>
+                          setImportChoices({
+                            ...importChoices,
+                            [incoming.id]: event.target.value as ImportChoice,
+                          })
+                        }
+                      >
+                        <option value="" disabled>
+                          Выберите действие
+                        </option>
+                        <option value="replace">
+                          Заменить существующего Персонажа
+                        </option>
+                        <option value="copy">
+                          Импортировать отдельную копию
+                        </option>
+                        <option value="skip">Пропустить</option>
+                      </select>
+                    </label>
+                  </div>
+                </article>
+              );
+            })}
+            <div className="toolbar">
+              <button
+                disabled={conflicts.some((c) => !importChoices[c.id])}
+                onClick={() => applyImport(pendingImport, importChoices)}
+              >
+                Импортировать выбранных
+              </button>
+              <button onClick={() => setPendingImport(null)}>
+                Пропустить файл
+              </button>
+            </div>
+            {pendingImport.format === "backup" && (
+              <>
+                <p>
+                  Полное восстановление заменит текущий набор (
+                  {repo.characters.length}) Персонажами из копии (
+                  {pendingImport.characters.length}), сохранив её активного
+                  Персонажа. Предыдущее состояние останется доступно для
+                  восстановления.
+                </p>
+                <div className="toolbar">
+                  <button
+                    onClick={() =>
+                      download(
+                        "psiu-before-restore.json",
+                        exportBackup(session.getSnapshot().repository),
+                      )
+                    }
+                  >
+                    Скачать текущий набор перед заменой
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (
+                        !confirm(
+                          "Заменить весь текущий набор Персонажей этой резервной копией?",
+                        )
+                      )
+                        return;
+                      session.restore(
+                        pendingImport.characters,
+                        pendingImport.activeId,
+                      );
+                      setPendingImport(null);
+                      setManage(false);
+                      setTab("sheet");
+                      setStatus("Данные резервной копии приняты.");
+                    }}
+                  >
+                    Восстановить всю копию
+                  </button>
+                </div>
+              </>
+            )}
+          </Modal>
+        )}
+        {manage && !pendingImport && (
           <Modal title="Ваши персонажи" close={() => setManage(false)}>
             <div className="toolbar">
               <button className="primary" onClick={() => add()}>
@@ -619,6 +865,26 @@ export function App() {
                 Импорт JSON
               </button>
             </div>
+            <details>
+              <summary>Резервная копия и восстановление</summary>
+              <div className="toolbar">
+                <button
+                  onClick={() =>
+                    download("psiu-backup.json", exportBackup(repo))
+                  }
+                >
+                  Скачать всех Персонажей
+                </button>
+                <button onClick={restorePrevious}>
+                  Восстановить предыдущую копию
+                </button>
+                {hasDamaged && (
+                  <button onClick={downloadDamaged}>
+                    Скачать повреждённую исходную запись
+                  </button>
+                )}
+              </div>
+            </details>
             {!repo.characters.length && <p>Сохранённых персонажей пока нет.</p>}
             {repo.characters.map((x) => (
               <article key={x.id} className="saved-character">
@@ -663,17 +929,23 @@ export function App() {
                     onClick={() => {
                       if (
                         confirm(
-                          `Удалить «${x.identity.name || "Без имени"}»? Сначала сохраните JSON, если нужна резервная копия.`,
+                          `Удалить «${x.identity.name || "Без имени"}»? Предыдущее состояние можно восстановить из резервной записи.`,
                         )
                       ) {
                         const rest = repo.characters.filter(
                           (y) => y.id !== x.id,
                         );
-                        persist({
-                          ...repo,
-                          characters: rest,
-                          activeId: rest[0]?.id ?? "",
-                        });
+                        persist(
+                          {
+                            ...repo,
+                            characters: rest,
+                            activeId:
+                              repo.activeId === x.id
+                                ? (rest[0]?.id ?? "")
+                                : repo.activeId,
+                          },
+                          true,
+                        );
                       }
                     }}
                   >

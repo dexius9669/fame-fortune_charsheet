@@ -8,13 +8,32 @@ import { charm } from "../tests/viii-1-helpers";
 
 async function load(page: Page, c: Character) {
   await page.goto("./");
+  const exists = await page.evaluate(
+    ({ key, id }) =>
+      JSON.parse(
+        localStorage.getItem(key) ?? '{"characters":[]}',
+      ).characters.some((x: { id: string }) => x.id === id),
+    { key: STORAGE_KEY, id: c.id },
+  );
   await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
     name: "ix1.json",
     mimeType: "application/json",
     buffer: Buffer.from(exportCharacter(c)),
   });
+  if (exists) {
+    await page
+      .getByRole("combobox", {
+        name: `Действие для ${c.identity.name || "Без имени"}`,
+        exact: true,
+      })
+      .selectOption("replace");
+    await page
+      .getByRole("button", { name: "Импортировать выбранных", exact: true })
+      .click();
+  }
 }
 async function saved(page: Page): Promise<Character> {
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   return page.evaluate((key) => {
     const r = JSON.parse(localStorage.getItem(key)!);
     return r.characters.find((c: Character) => c.id === r.activeId);
@@ -128,6 +147,7 @@ for (const [armorId, bonus] of [
       .click();
     await expect(protection).toContainText(`Базовый БЗ +${bonus - 1}`);
     await expect(bow.locator(".weapon-ba")).toHaveText("+1");
+    await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
     await page.reload();
     await expect(
       page.getByRole("button", { name: "Закрыть шлем", exact: true }),

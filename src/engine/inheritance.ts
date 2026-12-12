@@ -174,9 +174,7 @@ export function generateSword(
       (affiliation === "Тьма" ? 5 : affiliation === "Свет" ? -10 : 0),
     poolKind: gift === "Меч заклинаний" ? "half" : "none",
     save: 0, // Spell-sword protection is derived from the current holder, never stored.
-    notes:
-      catalogs.sections.find((x) => x.title === "Мечи" && x.depth === 3)
-        ?.body ?? "",
+    notes: catalogs.inheritanceSwordBody,
   };
   return item;
 }

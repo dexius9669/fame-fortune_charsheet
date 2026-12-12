@@ -21,6 +21,7 @@ async function importText(page: Page, text: string) {
   });
 }
 async function saved(page: Page): Promise<Character> {
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   return page.evaluate((key) => {
     const r = JSON.parse(localStorage.getItem(key)!);
     return r.characters.find((x: Character) => x.id === r.activeId);
@@ -151,6 +152,15 @@ test("Ержан: отдельная копия 60 → 53, пополнение,
   await page.getByRole("button", { name: "Экспорт JSON", exact: true }).click();
   const file = await download;
   await importText(page, await readFile((await file.path())!, "utf8"));
+  await page
+    .getByRole("combobox", {
+      name: "Действие для Ержан · 60 стрел, тест",
+      exact: true,
+    })
+    .selectOption("copy");
+  await page
+    .getByRole("button", { name: "Импортировать выбранных", exact: true })
+    .click();
   await openInventory(page);
   await expectLoads(page, 11, 6);
   expect(total(await saved(page))).toBe(53);

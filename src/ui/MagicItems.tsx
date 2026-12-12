@@ -423,9 +423,16 @@ export function MagicItemCard({
 export function MagicItems(props: ScreenProps) {
   const items = owned(props.c).filter((x) => x.magic.enchanted);
   const prep = props.c.magic.preparation;
-  if (!items.length) return null;
+  const interrupted = !!prep?.itemId && prep.status.startsWith("Прервано");
+  if (!items.length && !interrupted) return null;
   return (
     <Section title="Магические предметы">
+      {interrupted && (
+        <p role="status">
+          {prep!.status}. Накопленное Напряжение сохраняется; подготовку
+          начинают заново.
+        </p>
+      )}
       {prep?.itemId && !prep.reviewRequired && prep.status === "preparing" && (
         <div className="preparation">
           <h3>

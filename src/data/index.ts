@@ -86,7 +86,7 @@ export const catalogs = raw as unknown as {
   gear: Gear[];
   courses: Course[];
   magicItems: MagicDefinition[];
-  sections: RuleSection[];
+  inheritanceSwordBody: string;
   traditions: Tradition[];
 };
 export const gearById = Object.fromEntries(catalogs.gear.map((x) => [x.id, x]));

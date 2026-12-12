@@ -337,9 +337,6 @@ a:focus-visible {
   margin: 0 0 var(--s3);
 }
 
-.muted {
-  color: var(--text-2);
-}
 
 .danger {
   color: var(--negative-text);
@@ -1982,23 +1979,8 @@ dl.trait-table {
   width: 100%;
 }
 
-.inheritance-item {
-  padding: var(--s2) 0;
-  border-bottom: var(--border-w) solid var(--border);
-}
 
-.large-value {
-  color: var(--text);
-  font-family: var(--font-body);
-  font-size: var(--text-5xl);
-  font-variant-numeric: tabular-nums;
-}
 
-.large-value > span {
-  color: var(--text-2);
-  font-size: var(--text-md);
-  font-weight: 400;
-}
 
 .ledger {
   display: flex;
@@ -2436,9 +2418,6 @@ progress {
   }
 }
 
-.initial-purchases {
-  margin-top: var(--s3);
-}
 
 /* ============================================================
    Магия и справочник
@@ -2604,36 +2583,10 @@ td.numeric {
   text-align: center;
 }
 
-.dice-pair {
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 
-.course-preview {
-  margin: var(--s2) 0;
-  padding: var(--s2) var(--s3);
-  border-left: 3px solid var(--info);
-  background: var(--surface-2);
-}
 
-.course-title {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--s2);
-}
 
-.course-title h3 {
-  margin: 0;
-}
 
-.course-title > span,
-.course-title > b {
-  color: var(--text);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
 
 .language-tags {
   display: flex;
@@ -3329,10 +3282,6 @@ dialog::backdrop {
   border: var(--border-w) solid var(--border);
 }
 
-.checks-outcomes {
-  margin: 0;
-  padding-left: 1.1rem;
-}
 
 /* The sheet uses a definition-list grid; the editor keeps native table layout. */
 table.trait-table {

@@ -1,5 +1,5 @@
 import { packText } from "./text";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { LoadSummary } from "./LoadSummary";
 import { recommendations } from "../engine/expedition";
 import { catalogs, categoryNames } from "../data";
@@ -64,7 +64,7 @@ function ShopContent({
     capitalReady =
       !creation || !!c.generation.capitalRoll || c.generation.manual;
   const goods = shopGoods(c, query, category, masteredOnly, affordableOnly);
-  const receipts = purchaseReceipts(c);
+  const receipts = useMemo(() => purchaseReceipts(c), [c]);
   const suggested = c.items.find((x) => x.id === suggestion);
   const purchase = (id: string, count = 1, wear = false) => {
     const good = catalogs.gear.find((g) => g.id === id)!;

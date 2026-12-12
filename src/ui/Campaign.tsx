@@ -229,6 +229,7 @@ const emptyHints: Record<string, string> = {
   valuable: "Камни, украшения и ценности с известной стоимостью.",
 };
 export function Records({ c, change }: ScreenProps) {
+  const [recordLimit, setRecordLimit] = useState(100);
   const [kind, setKind] = useState("goal"),
     [editing, setEditing] = useState(""),
     [notesEditing, setNotesEditing] = useState(false);
@@ -269,6 +270,7 @@ export function Records({ c, change }: ScreenProps) {
               aria-pressed={kind === x.value}
               onClick={() => {
                 setKind(x.value);
+                setRecordLimit(100);
                 setEditing("");
               }}
             >
@@ -321,7 +323,7 @@ export function Records({ c, change }: ScreenProps) {
           </div>
         )
       ) : visible.length > 0 ? (
-        visible.map((x) => (
+        visible.slice(0, recordLimit).map((x) => (
           <article key={x.id} className="record-card">
             <div className="record-head">
               <h3>{x.name || "Без названия"}</h3>
@@ -429,6 +431,11 @@ export function Records({ c, change }: ScreenProps) {
         </div>
       )}
 
+      {kind !== "notes" && visible.length > recordLimit && (
+        <button onClick={() => setRecordLimit((n) => n + 100)}>
+          Показать ещё 100 записей
+        </button>
+      )}
       {c.rulings.length > 0 && (
         <details>
           <summary>История решений Рефери · {c.rulings.length}</summary>

@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { characterSchema, newId, type Character } from "../model/character";
+import { characterSchema, type Character } from "../model/character";
 import { courseById, gearById, spellById } from "../data";
+import { reconcilePreparation } from "../engine/magic";
 import { migrateCharacter } from "./migrations";
 import {
   ammunitionType,
@@ -12,6 +13,7 @@ import {
 
 export const STORAGE_KEY = "psiu:fame-fortune:characters:v1";
 export const BACKUP_KEY = STORAGE_KEY + ":backup";
+export const DAMAGED_KEY = STORAGE_KEY + ":damaged";
 export const THEME_KEY = "psiu:fame-fortune:theme";
 export interface Repository {
   version: 1;
@@ -133,17 +135,42 @@ export function validateCharacter(input: unknown): Character {
       throw new Error("У монет отсутствует носильщик.");
   if (!carrierIds.has(c.moneyLocation))
     throw new Error("Неизвестное местонахождение кошелька.");
+  for (const list of [
+    c.records,
+    c.rulings,
+    c.vitals.conditions,
+    c.magic.effects,
+  ])
+    if (new Set(list.map((x) => x.id)).size !== list.length)
+      throw new Error("Внутри персонажа повторяются идентификаторы записей.");
+  if (c.companions.some((x) => ["self", "stashed"].includes(x.id)))
+    throw new Error("Недопустимый идентификатор носильщика.");
+  const prep = c.magic.preparation;
+  if (prep?.status === "preparing") {
+    if (prep.formulaId && !Object.hasOwn(spellById, prep.formulaId))
+      throw new Error("Неизвестная формула подготовки.");
+    if (prep.itemId && !c.items.some((x) => x.id === prep.itemId))
+      throw new Error("Отсутствует предмет текущей подготовки.");
+    if (
+      prep.restoreEffectId &&
+      !c.magic.effects.some((x) => x.id === prep.restoreEffectId)
+    )
+      throw new Error("Отсутствует восстанавливаемая магическая связь.");
+  }
+  reconcilePreparation(c);
   return c;
 }
 export function emptyRepository(): Repository {
   return { version: 1, revision: 0, activeId: "", characters: [] };
 }
-export function loadRepository(
-  storage: Pick<Storage, "getItem"> = localStorage,
-): { repository: Repository; error: string; raw: string } {
+export function loadRepository(storage?: Pick<Storage, "getItem">): {
+  repository: Repository;
+  error: string;
+  raw: string;
+} {
   let raw = "";
   try {
-    raw = storage.getItem(STORAGE_KEY) ?? "";
+    raw = (storage ?? localStorage).getItem(STORAGE_KEY) ?? "";
     if (!raw) return { repository: emptyRepository(), error: "", raw: "" };
     const value = JSON.parse(raw);
     safeKeys(value);
@@ -157,6 +184,12 @@ export function loadRepository(
       repository.characters.length
     )
       throw new Error("Повторяются идентификаторы персонажей.");
+    if (
+      repository.characters.length
+        ? !repository.characters.some((c) => c.id === repository.activeId)
+        : repository.activeId !== ""
+    )
+      throw new Error("Активный персонаж отсутствует в сохранении.");
     return { repository, error: "", raw };
   } catch (e) {
     return {
@@ -168,37 +201,94 @@ export function loadRepository(
     };
   }
 }
+export class StorageConflict extends Error {}
+export interface SaveOptions {
+  expectedRaw?: string;
+  recoveryPoint?: Repository;
+  replaceDamaged?: boolean;
+}
 export function saveRepository(
   repository: Repository,
   expectedRevision: number,
-  storage: Pick<Storage, "getItem" | "setItem"> = localStorage,
+  storage?: Pick<Storage, "getItem" | "setItem">,
+  options: SaveOptions = {},
 ): Repository {
-  const previous = storage.getItem(STORAGE_KEY);
-  if (previous) {
-    let remote: { revision: number };
-    try {
-      remote = repositorySchema.parse(JSON.parse(previous));
-    } catch {
-      throw new Error(
-        "Сохранённые данные повреждены. Экспортируйте текущую работу; исходная запись сохранена для восстановления.",
-      );
-    }
-    if (remote.revision !== expectedRevision)
-      throw new Error(
-        "Сохранение изменено в другой вкладке. Экспортируйте текущую работу или перечитайте сохранённые данные.",
-      );
-  }
-  const next = { ...repository, revision: expectedRevision + 1 };
-  const serialized = JSON.stringify(next);
   try {
-    if (previous) storage.setItem(BACKUP_KEY, previous);
-    storage.setItem(STORAGE_KEY, serialized);
-  } catch {
+    const target = storage ?? localStorage;
+    const previous = target.getItem(STORAGE_KEY) ?? "";
+    if (options.expectedRaw !== undefined && previous !== options.expectedRaw)
+      throw new StorageConflict(
+        "Сохранение изменено в другой вкладке. Ваши изменения остаются здесь. Скачайте их JSON или загрузите актуальное сохранение.",
+      );
+    let nextRevision = expectedRevision + 1;
+    if (previous) {
+      let remote: { revision: number } | undefined;
+      try {
+        remote = repositorySchema.parse(JSON.parse(previous));
+      } catch {
+        if (!options.replaceDamaged)
+          throw new Error(
+            "Сохранённые данные повреждены. Экспортируйте текущую работу; исходная запись сохранена для восстановления.",
+          );
+      }
+      if (remote && options.replaceDamaged && options.expectedRaw !== undefined)
+        nextRevision = Math.max(expectedRevision, remote.revision) + 1;
+      else if (remote && remote.revision !== expectedRevision)
+        throw new StorageConflict(
+          "Сохранение изменено в другой вкладке. Ваши изменения остаются здесь. Скачайте их JSON или загрузите актуальное сохранение.",
+        );
+    } else if (expectedRevision !== 0)
+      throw new StorageConflict(
+        "Локальная запись удалена другой вкладкой. Скачайте текущую работу перед загрузкой актуального сохранения.",
+      );
+    const next = { ...repository, revision: nextRevision };
+    const serialized = JSON.stringify(next);
+    // One protected recovery point survives ordinary subsequent edits and reloads.
+    if (options.replaceDamaged && previous)
+      target.setItem(DAMAGED_KEY, previous);
+    const previousBackup = target.getItem(BACKUP_KEY);
+    let backupChanged = false;
+    if (options.recoveryPoint) {
+      target.setItem(
+        BACKUP_KEY,
+        JSON.stringify({ ...options.recoveryPoint, recoveryPoint: true }),
+      );
+      backupChanged = true;
+    } else if (previous && !options.replaceDamaged) {
+      const backup = previousBackup;
+      let protectedPoint = false;
+      try {
+        protectedPoint = !!backup && JSON.parse(backup).recoveryPoint === true;
+      } catch {
+        /* replace invalid backup, never the main record */
+      }
+      if (!protectedPoint) {
+        target.setItem(BACKUP_KEY, previous);
+        backupChanged = true;
+      }
+    }
+    try {
+      target.setItem(STORAGE_KEY, serialized);
+    } catch (error) {
+      // A failed main write must not needlessly evict the earlier recovery point.
+      if (backupChanged) {
+        try {
+          target.setItem(BACKUP_KEY, previousBackup ?? "");
+        } catch {
+          /* The main record and the pre-change recovery point still remain intact. */
+        }
+      }
+      throw error;
+    }
+    return next;
+  } catch (e) {
+    if (e instanceof StorageConflict) throw e;
+    if (e instanceof Error && e.message.startsWith("Сохранённые данные"))
+      throw e;
     throw new Error(
-      "Не удалось сохранить данные: хранилище недоступно или заполнено. Скачайте резервную копию JSON.",
+      "Не удалось сохранить данные: хранилище недоступно или заполнено. Изменения остаются в этой вкладке; повторите сохранение или скачайте JSON.",
     );
   }
-  return next;
 }
 export function exportCharacter(c: Character) {
   return JSON.stringify(
@@ -226,7 +316,7 @@ export function exportBackup(repository: Repository) {
     2,
   );
 }
-export function importJson(text: string, existing: Character[] = []) {
+export function importJson(text: string) {
   if (text.length > 20000000) throw new Error("Размер JSON превышает 20 МБ.");
   let value: unknown;
   try {
@@ -256,19 +346,28 @@ export function importJson(text: string, existing: Character[] = []) {
           : null;
   if (!Array.isArray(items) || items.length > 1000)
     throw new Error("Неизвестный формат файла.");
-  const ids = new Set(existing.map((x) => x.id));
-  let copies = 0;
-  const characters = items.map((input) => {
-    const c = validateCharacter(input);
-    if (ids.has(c.id)) {
-      c.id = newId();
-      c.identity.name = (c.identity.name || "Без имени") + " (импорт)";
-      copies++;
-    }
-    ids.add(c.id);
-    return c;
-  });
-  return { characters, copies };
+  const validated = items.map(validateCharacter);
+  if (new Set(validated.map((c) => c.id)).size !== validated.length)
+    throw new Error(
+      "В файле повторяются идентификаторы персонажей. Импорт отменён целиком.",
+    );
+  const activeId =
+    data.format === "psiu-backup" ? data.activeId : (validated[0]?.id ?? "");
+  if (
+    typeof activeId !== "string" ||
+    (validated.length
+      ? !validated.some((c) => c.id === activeId)
+      : activeId !== "")
+  )
+    throw new Error("Активный персонаж отсутствует в резервной копии.");
+  return {
+    characters: validated,
+    activeId,
+    format:
+      data.format === "psiu-backup"
+        ? ("backup" as const)
+        : ("character" as const),
+  };
 }
 export function download(
   filename: string,
