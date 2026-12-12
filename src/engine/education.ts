@@ -97,6 +97,23 @@ function grantsFor(entry: Study, nativeLanguage: string) {
   if (entry.custom?.weapon) grants.push("weapon:" + entry.custom.weapon);
   return grants.filter((x) => !x.endsWith(":"));
 }
+export type EducationIssueCode =
+  | "credit_reason_required"
+  | "agreed_duration_reason_required"
+  | "magic_mind_required"
+  | "spoken_language_required"
+  | "topic_required"
+  | "engineer_topic_invalid"
+  | "bow_topic_invalid"
+  | "requirements_unconfirmed"
+  | "cavalry_weapon_required"
+  | "apothecary_prerequisites_required"
+  | "study_progress_exceeded"
+  | "weapon_progress_exceeded";
+export interface EducationIssue {
+  code: EducationIssueCode;
+  message: string;
+}
 export interface CoursePlan {
   days: number;
   fullDays: number;
@@ -104,6 +121,7 @@ export interface CoursePlan {
   reason: string;
   duplicate: boolean;
   errors: string[];
+  issues: EducationIssue[];
 }
 export function planCourse(
   c: Character,
@@ -121,6 +139,7 @@ export function planCourse(
       reason: "Уже входит в освоенную подготовку; повторно не оплачивается.",
       duplicate: true,
       errors: [],
+      issues: [],
     };
   let base = course.days,
     reason = "Полный курс",
@@ -204,12 +223,18 @@ export function planCourse(
   };
   if (parts[id])
     credit = sum(parts[id].filter(([key]) => has(key)).map(([, days]) => days));
-  const errors: string[] = [];
+  const issues: EducationIssue[] = [];
   if (entry.creditDays > 0 && !entry.reason.trim())
-    errors.push("Для зачёта пройденной части запишите основание.");
+    issues.push({
+      code: "credit_reason_required",
+      message: "Для зачёта пройденной части запишите основание.",
+    });
   if (entry.agreedDays !== null) {
     if (!entry.reason.trim())
-      errors.push("Для согласованного срока нужна причина решения Рефери.");
+      issues.push({
+        code: "agreed_duration_reason_required",
+        message: "Для согласованного срока нужна причина решения Рефери.",
+      });
     else {
       base = entry.agreedDays;
       reason = "Срок согласован: " + entry.reason;
@@ -229,7 +254,15 @@ export function planCourse(
     Math.max(0, base - credit) *
       (course.intellectual ? intellectMultiplier(learningMind) : 1),
   );
-  return { days, fullDays, credit, reason, duplicate: false, errors };
+  return {
+    days,
+    fullDays,
+    credit,
+    reason,
+    duplicate: false,
+    errors: issues.map((issue) => issue.message),
+    issues,
+  };
 }
 export interface EducationEntry {
   entry: Study;
@@ -239,6 +272,7 @@ export interface EducationEntry {
   progress: number;
   complete: boolean;
   errors: string[];
+  issues: EducationIssue[];
   grants: string[];
   weaponModifiers: Record<string, number>;
 }
@@ -272,56 +306,79 @@ export function educationResult(c: Character) {
           ? assigned
           : entry.studiedDays
       : 0;
-    const errors = [...plan.errors];
+    const issues = [...plan.issues];
     if (
       (entry.courseId === "sorcery" || entry.courseId.startsWith("formula:")) &&
       permanentScores(c).mind < 10 &&
       c.mode === "creation"
     )
-      errors.push("Для магического обучения требуется Ум 10 или выше.");
+      issues.push({
+        code: "magic_mind_required",
+        message: "Для магического обучения требуется Ум 10 или выше.",
+      });
     if (
       entry.courseId === "literacy" &&
       !known.has(topicKey("language", entry.topic))
     )
-      errors.push("Для грамотности сначала необходимо знать устный язык.");
+      issues.push({
+        code: "spoken_language_required",
+        message: "Для грамотности сначала необходимо знать устный язык.",
+      });
     if (
       ["literacy", "language", "lore", "engineer"].includes(entry.courseId) &&
       !entry.topic.trim()
     )
-      errors.push("Укажите язык, область или специальность курса.");
+      issues.push({
+        code: "topic_required",
+        message: "Укажите язык, область или специальность курса.",
+      });
     if (
       entry.courseId === "engineer" &&
       !["гражданская", "военная"].includes(normalized(entry.topic))
     )
-      errors.push("Выберите инженерную область: гражданская или военная.");
+      issues.push({
+        code: "engineer_topic_invalid",
+        message: "Выберите инженерную область: гражданская или военная.",
+      });
     if (
       entry.courseId === "soldier-bow" &&
       !["shortbow", "longbow", "compositebow"].includes(
         entry.topic || "shortbow",
       )
     )
-      errors.push("Выберите вид лука из программы Лучника.");
+      issues.push({
+        code: "bow_topic_invalid",
+        message: "Выберите вид лука из программы Лучника.",
+      });
     if (!entry.requirementsConfirmed)
-      errors.push(
-        "Подтвердите наличие наставника, практики и требований курса.",
-      );
+      issues.push({
+        code: "requirements_unconfirmed",
+        message: "Подтвердите наличие наставника, практики и требований курса.",
+      });
     if (
       entry.courseId === "cavalry" &&
       ![...known].some((x) => x.startsWith("weapon:"))
     )
-      errors.push(
-        "Кавалерийский бой требует завершённого владения используемым оружием.",
-      );
+      issues.push({
+        code: "cavalry_weapon_required",
+        message:
+          "Кавалерийский бой требует завершённого владения используемым оружием.",
+      });
     if (
       entry.courseId === "craft:аптекарь" &&
       (!known.has("arithmetic") ||
         ![...known].some((x) => x.startsWith("literacy:")))
     )
-      errors.push(
-        "Для обучения аптекаря заранее необходимы грамотность и арифметика.",
-      );
+      issues.push({
+        code: "apothecary_prerequisites_required",
+        message:
+          "Для обучения аптекаря заранее необходимы грамотность и арифметика.",
+      });
     if (entry.initial && entry.studiedDays > assigned && !entry.completed)
-      errors.push("Пройденное время превышает назначенный срок.");
+      issues.push({
+        code: "study_progress_exceeded",
+        message: "Пройденное время превышает назначенный срок.",
+      });
     if (complete)
       for (const grant of grantsFor(entry, c.identity.nativeLanguage)) {
         known.add(grant);
@@ -349,9 +406,10 @@ export function educationResult(c: Character) {
         const target = courseById["weapon:" + weapon];
         if (!target) continue;
         if (days > entry.studiedDays)
-          errors.push(
-            `Оружейная практика ${target.name} не может превышать всё пройденное время профессии.`,
-          );
+          issues.push({
+            code: "weapon_progress_exceeded",
+            message: `Оружейная практика ${target.name} не может превышать всё пройденное время профессии.`,
+          });
         const mod = days >= target.days ? 1 : days >= target.days / 2 ? 0 : -1;
         training[weapon] = mod;
         weaponModifiers[weapon] = Math.max(weaponModifiers[weapon] ?? -1, mod);
@@ -364,7 +422,8 @@ export function educationResult(c: Character) {
       spent,
       progress,
       complete,
-      errors,
+      errors: issues.map((issue) => issue.message),
+      issues,
       grants,
       weaponModifiers: training,
     });
@@ -376,6 +435,12 @@ export function educationResult(c: Character) {
   const initialSpent = sum(
     entries.filter((x) => x.entry.initial).map((x) => x.spent),
   );
+  const issues = entries.flatMap((x) =>
+    x.issues.map((issue) => ({
+      ...issue,
+      message: x.course.name + ": " + issue.message,
+    })),
+  );
   return {
     known,
     weaponModifiers,
@@ -384,9 +449,8 @@ export function educationResult(c: Character) {
     budget,
     remaining: c.mode === "creation" ? budget.total - spent : 0,
     initialSpent,
-    errors: entries.flatMap((x) =>
-      x.errors.map((e) => x.course.name + ": " + e),
-    ),
+    errors: issues.map((issue) => issue.message),
+    issues,
   };
 }
 export function makeStudy(
