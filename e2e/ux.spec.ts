@@ -20,6 +20,7 @@ async function importCharacter(
   });
 }
 async function saved(page: Page) {
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   return page.evaluate((key) => {
     const r = JSON.parse(localStorage.getItem(key)!);
     return r.characters.find((x: { id: string }) => x.id === r.activeId);
@@ -136,6 +137,7 @@ test("A и D: создание без ручных полей, припасы и
     .click();
   await page.getByLabel("Закрыть диалог").click();
   await expect(page.locator(".active-conditions")).toContainText("Увечье");
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   await page.reload();
   expect((await saved(page)).vitals.wounds).toBe(1);
   await noOverflow(page);
@@ -262,6 +264,7 @@ test("C: колдовское ученичество и три доступны�
       .count(),
   ).toBe(0);
   await approveEducation(page);
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   await page.reload();
   expect((await saved(page)).magic.known).toHaveLength(3);
 });
@@ -381,6 +384,7 @@ test("журнал: компактная запись, категории и о�
     .getByLabel("Общие заметки персонажа")
     .fill("Держать путь на север до заморозков.");
   await page.getByRole("button", { name: "Готово", exact: true }).click();
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: "Журнал", exact: true }).click();
   await page

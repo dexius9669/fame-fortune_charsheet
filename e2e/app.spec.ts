@@ -59,6 +59,7 @@ test("применение чужой традиции, отмена и сохр
     .getByRole("button", { name: "Отменить подготовку", exact: true })
     .click();
   await expect(page.locator(".preparation")).toHaveCount(0);
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   expect(
     await page.evaluate((key) => {
       const r = JSON.parse(localStorage.getItem(key)!);
@@ -150,6 +151,7 @@ test("полный генератор, восстановление чернов
   if (!(await approval.isVisible()))
     await page.locator(".mobile-selection-disclosure > summary").click();
   await approval.check();
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   await page.reload();
   await expect(
     page.getByRole("heading", { name: "Образование", exact: true }),
@@ -185,6 +187,7 @@ test("полный генератор, восстановление чернов
     page.getByRole("navigation", { name: "Разделы листа" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Ранение +1", exact: true }).click();
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   await page.reload();
   await expect(
     page.locator(".summary-strip").getByText("1 / 4", { exact: false }),
@@ -350,6 +353,7 @@ test("JSON, конфликт идентификаторов, поврежден�
     page.getByRole("dialog").getByText("Герой JSON (копия)", { exact: true }),
   ).toBeVisible();
   await page.getByLabel("Закрыть диалог").click();
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   await page.reload();
   await expect(
     page.getByRole("heading", { name: "Герой JSON (копия)", exact: true }),

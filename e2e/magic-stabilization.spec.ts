@@ -22,6 +22,7 @@ async function load(page: Page, c: Character) {
   });
 }
 async function saved(page: Page): Promise<Character> {
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   return page.evaluate((key) => {
     const r = JSON.parse(localStorage.getItem(key)!);
     return r.characters.find((c: Character) => c.id === r.activeId);

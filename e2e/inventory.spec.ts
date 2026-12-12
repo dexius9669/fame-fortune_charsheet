@@ -21,6 +21,7 @@ async function importText(page: Page, text: string) {
   });
 }
 async function saved(page: Page): Promise<Character> {
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   return page.evaluate((key) => {
     const r = JSON.parse(localStorage.getItem(key)!);
     return r.characters.find((x: Character) => x.id === r.activeId);
