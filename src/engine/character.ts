@@ -15,7 +15,7 @@ import {
 } from "./education";
 import { equipmentWarnings } from "./equipment/protection";
 import { itemDefinition } from "./equipment/items";
-import { arts, knownSpells, starterFormulas, syncArts } from "./magic";
+import { arts, knownSpells, starterFormulas, syncArts } from "./magic/knowledge";
 
 export type CreationIssueCode =
   | "identity_name_required"
