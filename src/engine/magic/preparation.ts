@@ -1,0 +1,319 @@
+import type { Character } from "../../model/character";
+import {
+  requireResolvedEvents,
+  endItemPropertyEffect,
+  stopItemEffect,
+  makeEffect,
+  ensurePreparationEffect,
+} from "./effects";
+import { spellById } from "../../data";
+import { knownSpells, traditionMultiplier, arts } from "./knowledge";
+import { modifiers } from "../core";
+import { owned } from "../equipment/items";
+import {
+  assistanceAvailable,
+  strainLimit,
+  spellSaveModifier,
+  maintenanceSupport,
+} from "./resources";
+import { ticks, at } from "./clock";
+import { itemProperties, linkedItemDescription } from "../magic-items";
+
+export function startCast(
+  c: Character,
+  formulaId: string,
+  baseCost: number,
+  supportId = "",
+  target = "",
+  application?: "combat" | "sails",
+  carrierId = "",
+) {
+  requireResolvedEvents(c);
+  const formula = spellById[formulaId];
+  if (!formula || !knownSpells(c).includes(formulaId))
+    throw new Error("Формула не изучена.");
+  if (c.magic.preparation?.status === "preparing")
+    throw new Error(
+      "Сначала завершите, отмените или прервите текущую подготовку.",
+    );
+  if (modifiers(c).blocksMagic)
+    throw new Error("Текущее состояние препятствует подготовке магии.");
+  const mode = formula.modes.find((x) => x.cost === baseCost);
+  if (!mode) throw new Error("Выберите существующий режим формулы.");
+  const multiplier = traditionMultiplier(c, formula.group);
+  if (multiplier === null)
+    throw new Error("Формула недоступна по колдовской принадлежности.");
+  if (
+    !arts(c).some(
+      (x) =>
+        x.id === (["song", "rune"].includes(formula.group) ? "fae" : "sorcery"),
+    )
+  )
+    throw new Error("Соответствующее искусство не освоено.");
+  if (["Ветер", "Песня Ветра"].includes(formula.name) && !application)
+    throw new Error("Выберите применение Ветра: в схватке или для парусов.");
+  if (
+    carrierId &&
+    !c.companions.some((x) => x.id === carrierId && x.kind === "transport")
+  )
+    throw new Error("Указанное судно отсутствует.");
+  if (!["Ветер", "Песня Ветра"].includes(formula.name)) {
+    application = undefined;
+    carrierId = "";
+  }
+  const actualCost = baseCost * multiplier;
+  const support = supportId
+    ? owned(c).find((x) => x.id === supportId)
+    : undefined;
+  if (supportId && !support) throw new Error("Помогающий предмет недоступен.");
+  if (
+    support?.magic.gift === "Меч заклинаний" &&
+    ["song", "rune"].includes(formula.group)
+  )
+    throw new Error(
+      "Запас меча заклинаний предназначен только для Чар колдовства.",
+    );
+  const moon =
+    support &&
+    (support.magic.effectId || support.name) === "Луна" &&
+    support.magic.activeMode === "discount";
+  const covered = moon
+    ? actualCost - Math.ceil(actualCost / 2)
+    : support
+      ? Math.min(actualCost, assistanceAvailable(c, support))
+      : 0;
+  if (supportId && covered === 0 && !moon)
+    throw new Error("Предмет не экипирован или его запас израсходован.");
+  const ownCost = actualCost - covered;
+  if (ownCost > 0 && c.magic.strain + ownCost > strainLimit(c))
+    throw new Error("Недостаточно свободного Предела Напряжения.");
+  if (support) {
+    if (moon) {
+      support.magic.activeMode = "";
+      endItemPropertyEffect(c, support.id, "discount", "Скидка израсходована");
+    } else if (
+      support.magic.poolKind === "none" &&
+      support.magic.gift !== "Меч заклинаний"
+    )
+      support.magic.usesLeft--;
+    else support.magic.poolUsed += covered;
+    if ((support.magic.effectId || support.name) === "Жемчужина") {
+      support.magic.activeMode = "";
+      endItemPropertyEffect(c, support.id, "reserve", "Запас израсходован");
+    }
+  }
+  c.magic.strain += ownCost;
+  let rounds = mode.rounds;
+  if (
+    rounds === 1 &&
+    c.vitals.conditions.some((x) => x.active && x.kind === "shock")
+  )
+    rounds = 2;
+  if (c.vitals.conditions.some((x) => x.active && x.kind === "flight"))
+    rounds *= 2;
+  c.magic.preparation = {
+    formulaId,
+    baseCost,
+    actualCost,
+    ownCost,
+    saveModifier: spellSaveModifier(c, formula),
+    rounds,
+    remaining: rounds,
+    target,
+    status: "preparing",
+    kind: "formula",
+    application,
+    carrierId,
+    timingVersion: 1,
+  };
+}
+export function interruptCast(c: Character, reason = "Прервано попаданием") {
+  if (!c.magic.preparation || c.magic.preparation.status !== "preparing")
+    return;
+  c.magic.preparation.status = reason;
+  if (c.magic.preparation.itemId && c.magic.preparation.kind === "scroll") {
+    const item = c.items.find((x) => x.id === c.magic.preparation!.itemId);
+    if (item) {
+      item.quantity = Math.max(0, item.quantity - 1);
+      if (!item.quantity) item.status = "used";
+    }
+  }
+}
+/** A prohibiting state is an interruption, never a pause; accumulated strain stays spent. */
+export function reconcilePreparation(c: Character) {
+  if (c.magic.preparation?.status === "preparing" && modifiers(c).blocksMagic)
+    interruptCast(c, "Прервано: состояние препятствует подготовке магии");
+}
+export function advancePreparation(c: Character) {
+  reconcilePreparation(c);
+  const prep = c.magic.preparation;
+  if (!prep || prep.status !== "preparing") return;
+  if (prep.reviewRequired)
+    throw new Error("Уточните старую подготовку по решению Рефери.");
+  if (prep.kind === "restoration") {
+    const e = c.magic.effects.find((x) => x.id === prep.restoreEffectId);
+    if (!e || e.linkState === "broken") {
+      prep.status = "Прервано: связь разрушена";
+      return;
+    }
+    if (
+      e.resistance?.pending ||
+      (e.resistance &&
+        !e.resistance.permanent &&
+        ticks(e.resistance.nextDueHour) <= ticks(c.magic.timeHours))
+    )
+      throw new Error("Сначала разрешите еженедельный спасбросок цели.");
+  }
+  prep.remaining = Math.max(0, prep.remaining - 1);
+  if (!prep.remaining) {
+    prep.status = "Завершено";
+    prep.completedHour = c.magic.timeHours;
+    if (prep.kind === "restoration") {
+      const e = c.magic.effects.find((x) => x.id === prep.restoreEffectId)!;
+      e.active = true;
+      e.status = "active";
+      e.linkState = "active";
+      e.maintenance!.pending = false;
+      e.maintenance!.choice = "ask";
+      e.nextDueHour = at(c.magic.timeHours, e.maintenance!.intervalHours);
+      prep.effectCreated = true;
+      return;
+    }
+    if (prep.itemId) {
+      const item = c.items.find((x) => x.id === prep.itemId);
+      if (item && prep.kind === "scroll") {
+        item.quantity = Math.max(0, item.quantity - 1);
+        if (!item.quantity) item.status = "used";
+      }
+      if (item && prep.kind === "talisman") {
+        if (
+          item.location !== "self" ||
+          item.status !== "owned" ||
+          !item.equipped
+        ) {
+          prep.status = "Прервано: утрачен контакт с предметом";
+          return;
+        }
+        for (const other of c.items)
+          if (other.magic.useKind === "talisman")
+            stopItemEffect(c, other.id, "Пробуждён другой талисман");
+        const property = itemProperties(c, item).find(
+          (x) => x.id === (prep.property ?? prep.target),
+        );
+        if (!property) {
+          prep.status = "Свойство требует решения Рефери";
+          return;
+        }
+        item.magic.activeMode = property.id;
+        item.magic.remainingRounds =
+          property.duration === "rounds" ? (property.amount ?? 0) : 0;
+        if (property.id === "yellow") item.magic.poolKind = "half";
+        const effect = makeEffect(
+          c,
+          item.name + " · " + property.name,
+          "",
+          0,
+          property.duration,
+          property.amount,
+        );
+        effect.sourceItemId = item.id;
+        effect.property = property.id;
+        effect.target = prep.applicationTarget || "Не указана";
+        effect.contact = property.contact ?? true;
+        effect.notes = linkedItemDescription(item, property);
+        if (property.maintain)
+          effect.maintenance = {
+            cost: property.maintain,
+            intervalHours: 1 / 600,
+            failure: "end",
+            choice: "continue",
+          };
+        effect.nextDueHour = at(c.magic.timeHours, 1 / 600);
+        effect.status = property.resolution
+          ? "pending"
+          : property.duration === "instant"
+            ? "ended"
+            : "active";
+        effect.active = effect.status === "active";
+        effect.canEnd = true;
+        prep.effectCreated = true;
+        if (property.resolution) {
+          item.magic.activeMode = "";
+          item.magic.remainingRounds = 0;
+        }
+      }
+      if (item && prep.kind === "renewable")
+        item.magic.lastUsedHour = c.magic.timeHours;
+    }
+    if (prep.kind !== "talisman" && prep.formulaId) ensurePreparationEffect(c);
+  }
+}
+export function restoreMindControl(
+  c: Character,
+  id: string,
+  distance: number,
+  confirmed: boolean,
+  supportId = "",
+) {
+  requireResolvedEvents(c);
+  const e = c.magic.effects.find((x) => x.id === id);
+  if (!e || e.linkState !== "suspended")
+    throw new Error(
+      "Восстановить можно только сохранившуюся приостановленную связь.",
+    );
+  if (!confirmed || !Number.isFinite(distance) || distance < 0 || distance > 48)
+    throw new Error("Подтвердите наличие цели на расстоянии не более 48 м.");
+  if (
+    e.resistance &&
+    !e.resistance.permanent &&
+    ticks(e.resistance.nextDueHour) <= ticks(c.magic.timeHours)
+  )
+    throw new Error("Сначала разрешите еженедельный спасбросок.");
+  if (c.magic.preparation?.status === "preparing")
+    throw new Error("Сначала завершите текущую подготовку.");
+  if (modifiers(c).blocksMagic)
+    throw new Error("Текущее состояние препятствует подготовке магии.");
+  const multiplier = traditionMultiplier(c, spellById[e.formulaId].group);
+  if (multiplier === null) throw new Error("Формула больше недоступна.");
+  const support = supportId
+    ? maintenanceSupport(c, e).find((x) => x.id === supportId)
+    : undefined;
+  if (supportId && !support)
+    throw new Error("Помощь этого предмета неприменима к восстановлению.");
+  const covered = support
+    ? Math.min(5 * multiplier, assistanceAvailable(c, support))
+    : 0;
+  if (c.magic.strain + 5 * multiplier - covered > strainLimit(c))
+    throw new Error("Недостаточно свободного Предела Напряжения.");
+  if (support && covered > 0) {
+    if (
+      support.magic.poolKind === "none" &&
+      support.magic.gift !== "Меч заклинаний"
+    )
+      support.magic.usesLeft--;
+    else support.magic.poolUsed += covered;
+    if (support.magic.effectId === "Жемчужина") {
+      support.magic.activeMode = "";
+      endItemPropertyEffect(c, support.id, "reserve", "Запас израсходован");
+    }
+  }
+  const cost = 5 * multiplier,
+    rounds = c.vitals.conditions.some((x) => x.active && x.kind === "flight")
+      ? 4
+      : 2;
+  c.magic.strain += cost - covered;
+  c.magic.preparation = {
+    formulaId: e.formulaId,
+    baseCost: 5,
+    actualCost: cost,
+    ownCost: cost - covered,
+    saveModifier: 0,
+    rounds,
+    remaining: rounds,
+    target: e.target ?? "",
+    status: "preparing",
+    kind: "restoration",
+    restoreEffectId: id,
+    timingVersion: 1,
+  };
+}
