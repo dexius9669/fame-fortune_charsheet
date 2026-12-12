@@ -8,30 +8,80 @@ import {
   type CreationStage,
 } from "../model/character";
 import { ageLossRequired, ageRow, permanentScores, woundFormula } from "./core";
-import { educationResult, recalculateRemainingCourse } from "./education";
+import {
+  educationResult,
+  recalculateRemainingCourse,
+  type EducationIssueCode,
+} from "./education";
 import { equipmentWarnings, itemDefinition } from "./equipment";
 import { arts, knownSpells, starterFormulas, syncArts } from "./magic";
 
-export function creationErrors(c: Character) {
-  const errors: string[] = [];
-  if (!c.identity.name.trim()) errors.push("Укажите имя персонажа.");
+export type CreationIssueCode =
+  | "identity_name_required"
+  | "traits_roll_required"
+  | "origin_roll_required"
+  | "traits_range_invalid"
+  | "age_loss_unallocated"
+  | "age_loss_invalid"
+  | "age_outside_table"
+  | "age_choice_required"
+  | "education_budget_exceeded"
+  | "education_approval_required"
+  | "capital_roll_required"
+  | "inheritance_check_required"
+  | "inheritance_resolution_required"
+  | "inheritance_details_required"
+  | "initial_formulas_required"
+  | "item_definition_missing"
+  | `education.${EducationIssueCode}`;
+export interface CreationIssue {
+  code: CreationIssueCode;
+  stage: CreationStage;
+  message: string;
+}
+const issueMessages = (issues: CreationIssue[]) => [
+  ...new Set(issues.map((issue) => issue.message)),
+];
+
+/** Final creation checks, tagged with the step that can resolve each issue. */
+export function creationIssues(c: Character): CreationIssue[] {
+  const issues: CreationIssue[] = [];
+  const add = (
+    code: CreationIssueCode,
+    stage: CreationStage,
+    message: string,
+  ) => issues.push({ code, stage, message });
+  if (!c.identity.name.trim())
+    add("identity_name_required", "review", "Укажите имя персонажа.");
   if (!c.generation.manual && Object.keys(c.generation.traitRolls).length !== 7)
-    errors.push("Определите все семь Черт.");
+    add("traits_roll_required", "traits", "Определите все семь Черт.");
   if (
     !c.generation.manual &&
     (!c.generation.ageRoll || !c.generation.originRoll)
   )
-    errors.push("Определите происхождение и возраст.");
+    add(
+      "origin_roll_required",
+      "origin",
+      "Определите происхождение и возраст.",
+    );
   if (
     traits.some((t) => c.traits.base[t] < 2 || c.traits.base[t] > 12) &&
     !c.generation.manual
   )
-    errors.push("Исходные Черты человека должны находиться в диапазоне 2–12.");
+    add(
+      "traits_range_invalid",
+      "traits",
+      "Исходные Черты человека должны находиться в диапазоне 2–12.",
+    );
   if (
     physicalTraits.reduce((n, t) => n + c.traits.ageLoss[t], 0) !==
     ageLossRequired(c)
   )
-    errors.push("Распределите возрастные потери физических Черт.");
+    add(
+      "age_loss_unallocated",
+      "origin",
+      "Распределите возрастные потери физических Черт.",
+    );
   if (
     physicalTraits.some(
       (t) =>
@@ -39,31 +89,58 @@ export function creationErrors(c: Character) {
         c.traits.base[t] + c.traits.permanent[t] - c.traits.ageLoss[t] < 2,
     )
   )
-    errors.push("Возрастные потери не могут уменьшить Черту ниже 2.");
+    add(
+      "age_loss_invalid",
+      "origin",
+      "Возрастные потери не могут уменьшить Черту ниже 2.",
+    );
   if (!ageRow(c.age) && !c.generation.manual)
-    errors.push("Возраст вне таблицы требует решения Рефери.");
+    add(
+      "age_outside_table",
+      "origin",
+      "Возраст вне таблицы требует решения Рефери.",
+    );
   const education = educationResult(c);
   if (education.remaining < 0)
-    errors.push("Превышен бюджет начального образования.");
-  errors.push(...education.errors);
+    add(
+      "education_budget_exceeded",
+      "education",
+      "Превышен бюджет начального образования.",
+    );
+  for (const issue of education.issues)
+    add(
+      `education.${issue.code}`,
+      issue.code === "requirements_unconfirmed" ? "review" : "education",
+      issue.message,
+    );
   if (
     c.education.length &&
     !c.generation.educationApproved &&
     !c.generation.manual
   )
-    errors.push("Согласуйте начальное образование с Рефери.");
+    add(
+      "education_approval_required",
+      "education",
+      "Согласуйте начальное образование с Рефери.",
+    );
   if (!c.generation.manual && !c.generation.capitalRoll)
-    errors.push("Определите начальный капитал.");
+    add("capital_roll_required", "equipment", "Определите начальный капитал.");
   if (c.generation.doubled && !c.generation.inheritance.checked)
-    errors.push("Проведите однократную проверку наследства.");
+    add(
+      "inheritance_check_required",
+      "origin",
+      "Проведите однократную проверку наследства.",
+    );
   const inheritance = c.generation.inheritance;
   if (inheritance.pending && !inheritance.resolution.trim())
-    errors.push(inheritance.pending);
+    add("inheritance_resolution_required", "origin", inheritance.pending);
   if (
     inheritance.received &&
     (!inheritance.owner.trim() || !inheritance.circumstances.trim())
   )
-    errors.push(
+    add(
+      "inheritance_details_required",
+      "origin",
       "Назовите прежнего владельца наследства и обстоятельства его получения.",
     );
   if (arts(c).some((x) => x.id === "sorcery")) {
@@ -73,14 +150,23 @@ export function creationErrors(c: Character) {
         starterFormulas(c).some((y) => y.id === x),
     );
     if (initial.length !== 3)
-      errors.push(
+      add(
+        "initial_formulas_required",
+        "education",
         "Выберите три начальные Общие формулы с доступным режимом стоимостью до 3.",
       );
   }
   for (const item of c.items)
     if (!itemDefinition(item))
-      errors.push("Не определён предмет: " + item.name);
-  return [...new Set(errors)];
+      add(
+        "item_definition_missing",
+        "equipment",
+        "Не определён предмет: " + item.name,
+      );
+  return issues;
+}
+export function creationErrors(c: Character) {
+  return issueMessages(creationIssues(c));
 }
 export function finishCreation(c: Character) {
   const errors = creationErrors(c);
@@ -115,47 +201,47 @@ export function setCreationStage(c: Character, stage: CreationStage) {
   c.creationStage = stage;
   c.step = creationStages.indexOf(stage);
 }
-export function creationStageErrors(c: Character, stage: CreationStage) {
-  const errors = creationErrors(c);
-  if (stage === "review") return errors;
-  if (stage === "traits")
-    return errors.filter((x) =>
-      /семь Черт|ручного ввода|Исходные Черты/.test(x),
-    );
+export function creationStageIssues(
+  c: Character,
+  stage: CreationStage,
+): CreationIssue[] {
+  const issues = creationIssues(c);
+  if (stage === "review") return issues;
+  // The education step has its own approval prompt, appended after course errors.
+  const result = issues.filter(
+    (issue) =>
+      issue.stage === stage && issue.code !== "education_approval_required",
+  );
   if (stage === "origin") {
     if (
       !c.generation.manual &&
       c.generation.originRoll &&
       !c.generation.ageChoiceMade
     )
-      errors.push("Выберите: сохранить возраст или удвоить его.");
-    return errors.filter((x) =>
-      /происхождение и возраст|[Вв]озраст|наследств|владельца наследства/.test(
-        x,
-      ),
-    );
+      result.push({
+        code: "age_choice_required",
+        stage: "origin",
+        message: "Выберите: сохранить возраст или удвоить его.",
+      });
   }
-  if (stage === "equipment")
-    return errors.filter((x) => /капитал|Не определён предмет/.test(x));
-  const education = educationResult(c);
-  const result = errors.filter(
-    (x) =>
-      x.includes("бюджет") ||
-      x.includes("начальные Общие") ||
-      (education.errors.includes(x) && !x.includes("Подтвердите наличие")),
-  );
-  if (
-    c.education.length &&
-    !c.generation.educationApproved &&
-    !c.generation.manual
-  )
-    result.push(
-      "Согласуйте выбранное начальное образование с Рефери и отметьте общее подтверждение.",
+  if (stage === "education") {
+    const approval = issues.find(
+      (issue) => issue.code === "education_approval_required",
     );
+    if (approval)
+      result.push({
+        ...approval,
+        message:
+          "Согласуйте выбранное начальное образование с Рефери и отметьте общее подтверждение.",
+      });
+  }
   return result;
+}
+export function creationStageErrors(c: Character, stage: CreationStage) {
+  return issueMessages(creationStageIssues(c, stage));
 }
 export function creationStepStatus(c: Character) {
   return creationStages.map(
-    (stage) => creationStageErrors(c, stage).length === 0,
+    (stage) => creationStageIssues(c, stage).length === 0,
   );
 }
