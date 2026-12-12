@@ -1,6 +1,7 @@
+import { importCharacter } from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { person } from "../tests/helpers";
-import { exportCharacter } from "../src/storage";
+
 import { setCreationStage } from "../src/engine/character";
 async function load(page: Page, stage: "review" | "education") {
   const c = person();
@@ -8,11 +9,7 @@ async function load(page: Page, stage: "review" | "education") {
   c.money.gold = 100;
   c.generation.capitalRoll = [6, 6];
   await page.goto("./");
-  await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
-    name: "control.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(exportCharacter(c)),
-  });
+  await importCharacter(page, c, "control.json");
 }
 test("VIII-R07 завершение создания начинает лист сверху", async ({ page }) => {
   await load(page, "review");

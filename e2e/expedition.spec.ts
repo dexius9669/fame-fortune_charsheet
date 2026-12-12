@@ -1,8 +1,13 @@
+import {
+  importCharacter,
+  savedCharacter as saved,
+  waitForSaved,
+} from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { person } from "../tests/helpers";
 import { setCreationStage } from "../src/engine/character";
-import { exportCharacter, importJson, STORAGE_KEY } from "../src/storage";
+import { exportCharacter, importJson } from "../src/storage";
 import type { Character } from "../src/model/character";
 const fixture = (name: string) =>
   importJson(
@@ -10,19 +15,9 @@ const fixture = (name: string) =>
   ).characters[0];
 async function load(page: Page, c: Character) {
   await page.goto("./");
-  await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
-    name: "control.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(exportCharacter(c)),
-  });
+  await importCharacter(page, c, "control.json");
 }
-async function saved(page: Page): Promise<Character> {
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
-  return page.evaluate((key) => {
-    const r = JSON.parse(localStorage.getItem(key)!);
-    return r.characters.find((c: Character) => c.id === r.activeId);
-  }, STORAGE_KEY);
-}
+
 async function inventory(page: Page) {
   await page.getByRole("button", { name: "Имущество", exact: true }).click();
 }
@@ -232,16 +227,14 @@ test("VII Альберт: магические предметы без колд�
       .getByRole("button", { name: "Завершить раунд подготовки", exact: true })
       .click();
   await expect(
-    page
-      .locator("section.section")
-      .filter({
-        has: page.getByRole("heading", {
-          name: "Действующие воздействия",
-          exact: true,
-        }),
+    page.locator("section.section").filter({
+      has: page.getByRole("heading", {
+        name: "Действующие воздействия",
+        exact: true,
       }),
+    }),
   ).toContainText(/осталось:?\s*3 раунда/i);
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await waitForSaved(page);
   await page.reload();
   for (let i = 0; i < 3; i++) {
     const time = page
@@ -310,7 +303,7 @@ test("VII магусс: завершённое Зрение Мага стано�
     .getByRole("button", { name: "Учесть игровую минуту", exact: true })
     .click();
   await expect(effect).toContainText("24 минуты");
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await waitForSaved(page);
   await page.reload();
   await expect(page.locator("[data-effect]")).toContainText("24 минуты");
 });

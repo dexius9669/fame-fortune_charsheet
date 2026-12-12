@@ -1,33 +1,23 @@
+import {
+  importCharacter,
+  savedCharacter as saved,
+  uploadJson,
+} from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { caster, charm, cast } from "../tests/viii-1-helpers";
 import { person, formula } from "../tests/helpers";
 import type { Character } from "../src/model/character";
-import {
-  exportCharacter,
-  importJson,
-  STORAGE_KEY,
-  THEME_KEY,
-} from "../src/storage";
+import { exportCharacter, importJson, THEME_KEY } from "../src/storage";
 import { buyItem, makeItem } from "../src/engine/equipment";
 import { setCreationStage } from "../src/engine/character";
 import { assignHarness } from "../src/engine/expedition";
 import { declineMaintenance } from "../src/engine/magic";
 async function load(page: Page, c: Character) {
   await page.goto("./");
-  await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
-    name: "stabilization.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(exportCharacter(c)),
-  });
+  await importCharacter(page, c, "stabilization.json");
 }
-async function saved(page: Page): Promise<Character> {
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
-  return page.evaluate((key) => {
-    const r = JSON.parse(localStorage.getItem(key)!);
-    return r.characters.find((c: Character) => c.id === r.activeId);
-  }, STORAGE_KEY);
-}
+
 async function magic(page: Page) {
   await page.getByRole("button", { name: "Магия", exact: true }).click();
 }
@@ -325,11 +315,7 @@ test("VIII QA JSON экспортирует и импортирует дейст
   // New browser context: the real input path performs migration and activation.
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
-    name: "returned.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(raw),
-  });
+  await uploadJson(page, raw, "returned.json");
   expect((await saved(page)).magic.effects.map((e) => e.linkState)).toEqual([
     "active",
     "suspended",

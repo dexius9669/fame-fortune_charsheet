@@ -1,3 +1,8 @@
+import {
+  importCharacter,
+  savedCharacter as saved,
+  uploadJson,
+} from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { readFile, mkdir } from "node:fs/promises";
 import { createCharacter, type Character } from "../src/model/character";
@@ -10,23 +15,10 @@ import {
   owned,
   ammunitionType,
 } from "../src/engine/equipment";
-import { STORAGE_KEY, THEME_KEY, exportCharacter } from "../src/storage";
+import { STORAGE_KEY, THEME_KEY } from "../src/storage";
 import { trained } from "../tests/helpers";
 const fixture = new URL("../tests/fixtures/erzhan-v2.json", import.meta.url);
-async function importText(page: Page, text: string) {
-  await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
-    name: "inventory.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(text),
-  });
-}
-async function saved(page: Page): Promise<Character> {
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
-  return page.evaluate((key) => {
-    const r = JSON.parse(localStorage.getItem(key)!);
-    return r.characters.find((x: Character) => x.id === r.activeId);
-  }, STORAGE_KEY);
-}
+
 async function openInventory(page: Page) {
   await page.getByRole("button", { name: "Имущество", exact: true }).click();
 }
@@ -75,7 +67,7 @@ test("Ержан: оригинальный импорт 40 стрел, пере�
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("./");
-  await importText(page, await readFile(fixture, "utf8"));
+  await uploadJson(page, await readFile(fixture, "utf8"), "inventory.json");
   await openInventory(page);
   let c = await saved(page);
   expect(c.traits.base.strength).toBe(7);
@@ -106,14 +98,14 @@ test("Ержан: отдельная копия 60 → 53, пополнение,
 }) => {
   await page.goto("./");
   const text = await readFile(fixture, "utf8");
-  await importText(page, text);
+  await uploadJson(page, text, "inventory.json");
   const data = JSON.parse(text);
   data.character.id += "-60-test";
   data.character.identity.name = "Ержан · 60 стрел, тест";
   data.character.items.find(
     (x: { catalogId: string }) => x.catalogId === "arrows",
   ).quantity = 60;
-  await importText(page, JSON.stringify(data));
+  await uploadJson(page, JSON.stringify(data), "inventory.json");
   await openInventory(page);
   await fromMule(page, 20, true);
   await fromMule(page, 20, false);
@@ -151,7 +143,11 @@ test("Ержан: отдельная копия 60 → 53, пополнение,
   await openActions(page);
   await page.getByRole("button", { name: "Экспорт JSON", exact: true }).click();
   const file = await download;
-  await importText(page, await readFile((await file.path())!, "utf8"));
+  await uploadJson(
+    page,
+    await readFile((await file.path())!, "utf8"),
+    "inventory.json",
+  );
   await page
     .getByRole("combobox", {
       name: "Действие для Ержан · 60 стрел, тест",
@@ -185,7 +181,7 @@ test("начальная закупка: одежда, запас, пустая 
   c.creationStage = "equipment";
   c.step = 3;
   await page.goto("./");
-  await importText(page, exportCharacter(c));
+  await importCharacter(page, c, "inventory.json");
   await page.getByLabel("Поиск товара").fill("Рубашка льняная");
   await page
     .getByRole("button", {
@@ -264,7 +260,7 @@ test("оружие: обученный лук предлагается осно�
   c.step = 3;
   trained(c, "weapon:compositebow");
   await page.goto("./");
-  await importText(page, exportCharacter(c));
+  await importCharacter(page, c, "inventory.json");
   await page.getByLabel("Поиск товара").fill("Кинжал");
   await page
     .getByRole("button", { name: "Купить Кинжал", exact: true })
@@ -291,7 +287,7 @@ test("животное: preview всадника, лагерь, перенос �
   page,
 }) => {
   await page.goto("./");
-  await importText(page, await readFile(fixture, "utf8"));
+  await uploadJson(page, await readFile(fixture, "utf8"), "inventory.json");
   await openInventory(page);
   const c = await saved(page);
   await page
@@ -362,7 +358,7 @@ test("имущество: обе темы, мобильные размеры, б
   const failures: string[] = [];
   page.on("pageerror", (e) => failures.push(e.message));
   await page.goto("./");
-  await importText(page, await readFile(fixture, "utf8"));
+  await uploadJson(page, await readFile(fixture, "utf8"), "inventory.json");
   await openInventory(page);
   await mkdir(info.outputPath("inventory"), { recursive: true });
   const widths =
@@ -434,7 +430,7 @@ test("болты: комплект 30, быстрый расход до нуля
   const box = c.items.find((x) => x.catalogId === "boltcase")!;
   // Campaign purchase keeps equipment unchanged, but ammunition storage remains explicit.
   await page.goto("./");
-  await importText(page, exportCharacter(c));
+  await importCharacter(page, c, "inventory.json");
   await openInventory(page);
   expect(containerCount(await saved(page), box.id)).toBe(30);
   await page
@@ -451,7 +447,7 @@ test("болты: комплект 30, быстрый расход до нуля
   const empty = createCharacter(true);
   empty.identity.name = "Нет стрел";
   empty.items.push({ ...makeItem("arrows"), quantity: 0, status: "used" });
-  await importText(page, exportCharacter(empty));
+  await importCharacter(page, empty, "inventory.json");
   await openInventory(page);
   await expect(
     page.getByRole("button", { name: "Выстрелить стрелой", exact: true }),
@@ -472,7 +468,7 @@ test("разделённые покупки: общий запас, частич
   c.creationStage = "equipment";
   c.step = 3;
   await page.goto("./");
-  await importText(page, exportCharacter(c));
+  await importCharacter(page, c, "inventory.json");
   await page.getByLabel("Поиск товара").fill("Пони");
   await page
     .getByRole("button", { name: "Купить Пони / мул", exact: true })
@@ -527,7 +523,7 @@ test("фактически используемое оружие меняет з
   c.mode = "campaign";
   c.identity.name = "Щит и лук";
   await page.goto("./");
-  await importText(page, exportCharacter(c));
+  await importCharacter(page, c, "inventory.json");
   const hold = async (name: string) => {
     await page
       .locator(".weapon-row")

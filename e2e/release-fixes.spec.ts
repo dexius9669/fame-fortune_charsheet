@@ -1,3 +1,4 @@
+import { importCharacter, savedCharacter as saved } from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { person, trained } from "../tests/helpers";
 import { type Character } from "../src/model/character";
@@ -8,7 +9,7 @@ import {
   containerCount,
 } from "../src/engine/equipment";
 import { setCreationStage } from "../src/engine/character";
-import { exportCharacter, STORAGE_KEY } from "../src/storage";
+
 import { moneyValue } from "../src/engine/core";
 
 const rich = () => {
@@ -20,19 +21,9 @@ const rich = () => {
 };
 async function load(page: Page, c: Character) {
   await page.goto("./");
-  await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
-    name: "release.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(exportCharacter(c)),
-  });
+  await importCharacter(page, c, "release.json");
 }
-async function saved(page: Page): Promise<Character> {
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
-  return page.evaluate((key) => {
-    const r = JSON.parse(localStorage.getItem(key)!);
-    return r.characters.find((c: Character) => c.id === r.activeId);
-  }, STORAGE_KEY);
-}
+
 async function category(page: Page, name: string) {
   await page
     .getByRole("group", { name: "Категории товаров" })
@@ -274,11 +265,7 @@ for (const kind of ["arrows", "bolts"] as const)
     await expect(page.locator(".ammunition-choices > button")).toHaveCount(2);
     await page.getByRole("button", { name: "Отмена", exact: true }).click();
     await page.reload();
-    await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
-      name: "roundtrip.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(exportCharacter(state)),
-    });
+    await importCharacter(page, state, "roundtrip.json");
     expect((await saved(page)).items).toEqual(state.items);
   });
 

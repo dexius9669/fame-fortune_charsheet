@@ -1,6 +1,12 @@
+import {
+  importCharacter,
+  savedCharacter,
+  waitForSaved,
+  uploadJson,
+} from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
-import { createCharacter, newId, makeRecord } from "../src/model/character";
-import { exportCharacter, STORAGE_KEY } from "../src/storage";
+import { newId, makeRecord } from "../src/model/character";
+import { STORAGE_KEY } from "../src/storage";
 import { catalogs } from "../src/data";
 import { person, magician, trained } from "../tests/helpers";
 import { makeItem, buyItem, makePrimary } from "../src/engine/equipment";
@@ -8,16 +14,6 @@ import { arts } from "../src/engine/magic";
 import { finishCreation } from "../src/engine/character";
 import { makeStudy } from "../src/engine/education";
 
-async function importCharacter(
-  page: Page,
-  character: ReturnType<typeof createCharacter>,
-) {
-  await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
-    name: "character.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(exportCharacter(character)),
-  });
-}
 async function openActions(page: Page) {
   await page.locator(".character-menu > summary").click();
 }
@@ -39,7 +35,7 @@ test("применение чужой традиции, отмена и сохр
   c.magic.adjustment = 3;
   const special = catalogs.spells.find((x) => x.name === "Беззаботность")!;
   c.magic.known.push(special.id);
-  await importCharacter(page, c);
+  await importCharacter(page, c, "character.json");
   await page.getByRole("button", { name: "Магия", exact: true }).click();
   await page
     .getByRole("combobox", {
@@ -59,14 +55,9 @@ test("применение чужой традиции, отмена и сохр
     .getByRole("button", { name: "Отменить подготовку", exact: true })
     .click();
   await expect(page.locator(".preparation")).toHaveCount(0);
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
-  expect(
-    await page.evaluate((key) => {
-      const r = JSON.parse(localStorage.getItem(key)!);
-      return r.characters.find((c: { id: string }) => c.id === r.activeId).magic
-        .preparation.status;
-    }, STORAGE_KEY),
-  ).toBe("Отменено добровольно");
+  expect((await savedCharacter(page)).magic.preparation!.status).toBe(
+    "Отменено добровольно",
+  );
   await page.reload();
   await expect(page.locator(".summary-strip")).toContainText("4 / 6");
 });
@@ -81,7 +72,7 @@ test("планшет, ноутбук и узкий телефон: ресурс�
   await page.goto("./");
   const c = person();
   finishCreation(c);
-  await importCharacter(page, c);
+  await importCharacter(page, c, "character.json");
   for (const width of [320, 600, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await assertNoOverflow(page);
@@ -151,7 +142,7 @@ test("полный генератор, восстановление чернов
   if (!(await approval.isVisible()))
     await page.locator(".mobile-selection-disclosure > summary").click();
   await approval.check();
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await waitForSaved(page);
   await page.reload();
   await expect(
     page.getByRole("heading", { name: "Образование", exact: true }),
@@ -159,14 +150,7 @@ test("полный генератор, восстановление чернов
   if (!(await page.locator(".selected-course").first().isVisible()))
     await page.locator(".mobile-selection-disclosure > summary").click();
   await expect(page.locator(".selected-course").first()).toContainText("Егерь");
-  expect(
-    await page.evaluate((key) => {
-      const r = JSON.parse(localStorage.getItem(key)!);
-      return r.characters.find(
-        (x: ReturnType<typeof createCharacter>) => x.id === r.activeId,
-      ).education[0].completed;
-    }, STORAGE_KEY),
-  ).toBe(true);
+  expect((await savedCharacter(page)).education[0].completed).toBe(true);
   await page.getByRole("button", { name: "4 Снаряжение", exact: true }).click();
   await page
     .getByRole("button", { name: "Определить начальный капитал", exact: true })
@@ -187,7 +171,7 @@ test("полный генератор, восстановление чернов
     page.getByRole("navigation", { name: "Разделы листа" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Ранение +1", exact: true }).click();
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await waitForSaved(page);
   await page.reload();
   await expect(
     page.locator(".summary-strip").getByText("1 / 4", { exact: false }),
@@ -286,7 +270,7 @@ test("браузерный сценарий девяти разных персо
     unfinished,
     developed,
   ]) {
-    await importCharacter(page, c);
+    await importCharacter(page, c, "character.json");
     await expect(
       page.getByRole("heading", { name: c.identity.name, exact: true }),
     ).toBeVisible();
@@ -324,8 +308,8 @@ test("JSON, конфликт идентификаторов, поврежден�
   const c = person();
   c.identity.name = "Герой JSON";
   finishCreation(c);
-  await importCharacter(page, c);
-  await importCharacter(page, c);
+  await importCharacter(page, c, "character.json");
+  await importCharacter(page, c, "character.json");
   await page
     .getByRole("combobox", { name: "Действие для Герой JSON", exact: true })
     .selectOption("copy");
@@ -335,11 +319,7 @@ test("JSON, конфликт идентификаторов, поврежден�
   await expect(
     page.getByRole("heading", { name: "Герой JSON (импорт)", exact: true }),
   ).toBeVisible();
-  await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
-    name: "broken.json",
-    mimeType: "application/json",
-    buffer: Buffer.from("{broken"),
-  });
+  await uploadJson(page, "{broken", "broken.json");
   await expect(page.getByRole("alert")).toContainText("повреждённый JSON");
   await page
     .getByRole("button", { name: /Персонажи/ })
@@ -353,7 +333,7 @@ test("JSON, конфликт идентификаторов, поврежден�
     page.getByRole("dialog").getByText("Герой JSON (копия)", { exact: true }),
   ).toBeVisible();
   await page.getByLabel("Закрыть диалог").click();
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await waitForSaved(page);
   await page.reload();
   await expect(
     page.getByRole("heading", { name: "Герой JSON (копия)", exact: true }),
@@ -381,7 +361,7 @@ test("большой лист и длинные русские строки", as
     item.notes = "Подробная заметка с кириллицей и рунами ᚠ ᛏ ᚨ.";
     c.items.push(item);
   }
-  await importCharacter(page, c);
+  await importCharacter(page, c, "character.json");
   await page.getByRole("button", { name: "Имущество", exact: true }).click();
   await assertNoOverflow(page);
   await page

@@ -1,6 +1,11 @@
+import {
+  importCharacter,
+  savedCharacter as saved,
+  waitForSaved,
+} from "./helpers";
 import { test, expect, type Page, type Locator } from "@playwright/test";
 import type { Character } from "../src/model/character";
-import { exportCharacter, STORAGE_KEY } from "../src/storage";
+import { STORAGE_KEY } from "../src/storage";
 import { equip, makeItem, buyItem } from "../src/engine/equipment";
 import { followupCharacter, followupMage } from "../tests/ux-followup-fixtures";
 import { catalogs } from "../src/data";
@@ -15,11 +20,7 @@ async function load(page: Page, c: Character) {
       ).characters.some((x: { id: string }) => x.id === id),
     { key: STORAGE_KEY, id: c.id },
   );
-  await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
-    name: "ix1.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(exportCharacter(c)),
-  });
+  await importCharacter(page, c, "ix1.json");
   if (exists) {
     await page
       .getByRole("combobox", {
@@ -32,13 +33,7 @@ async function load(page: Page, c: Character) {
       .click();
   }
 }
-async function saved(page: Page): Promise<Character> {
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
-  return page.evaluate((key) => {
-    const r = JSON.parse(localStorage.getItem(key)!);
-    return r.characters.find((c: Character) => c.id === r.activeId);
-  }, STORAGE_KEY);
-}
+
 function section(page: Page, name: string) {
   return page
     .locator("section.section")
@@ -147,7 +142,7 @@ for (const [armorId, bonus] of [
       .click();
     await expect(protection).toContainText(`Базовый БЗ +${bonus - 1}`);
     await expect(bow.locator(".weapon-ba")).toHaveText("+1");
-    await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+    await waitForSaved(page);
     await page.reload();
     await expect(
       page.getByRole("button", { name: "Закрыть шлем", exact: true }),

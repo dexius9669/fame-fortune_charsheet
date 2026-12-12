@@ -1,31 +1,19 @@
+import {
+  savedCharacter as saved,
+  waitForSaved,
+  importCharacter,
+} from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { createCharacter, traits } from "../src/model/character";
 import { catalogs } from "../src/data";
 import { makeItem } from "../src/engine/equipment";
 import { setCreationStage, finishCreation } from "../src/engine/character";
-import { exportCharacter, STORAGE_KEY, THEME_KEY } from "../src/storage";
+import { STORAGE_KEY, THEME_KEY } from "../src/storage";
 import { person, trained, magician, randomDice } from "../tests/helpers";
 import { doubleAge, rollOrigin, rollTraits } from "../src/engine/core";
 import { rollInheritance } from "../src/engine/inheritance";
 import { mkdir } from "node:fs/promises";
 
-async function importCharacter(
-  page: Page,
-  c: ReturnType<typeof createCharacter>,
-) {
-  await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
-    name: "ux.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(exportCharacter(c)),
-  });
-}
-async function saved(page: Page) {
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
-  return page.evaluate((key) => {
-    const r = JSON.parse(localStorage.getItem(key)!);
-    return r.characters.find((x: { id: string }) => x.id === r.activeId);
-  }, STORAGE_KEY);
-}
 async function noOverflow(page: Page) {
   expect(
     await page.evaluate(
@@ -123,7 +111,7 @@ test("A и D: создание без ручных полей, припасы и
   expect(
     (await saved(page)).items.find(
       (x: { catalogId: string }) => x.catalogId === "torches",
-    ).quantity,
+    )!.quantity,
   ).toBe(5);
   await page
     .getByRole("button", { name: "Добавить состояние", exact: true })
@@ -137,7 +125,7 @@ test("A и D: создание без ручных полей, припасы и
     .click();
   await page.getByLabel("Закрыть диалог").click();
   await expect(page.locator(".active-conditions")).toContainText("Увечье");
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await waitForSaved(page);
   await page.reload();
   expect((await saved(page)).vitals.wounds).toBe(1);
   await noOverflow(page);
@@ -154,7 +142,7 @@ test("B: возраст, раннее наследство, связанные �
   c.age = 26;
   c.traits.base.strength = 11;
   setCreationStage(c, "origin");
-  await importCharacter(page, c);
+  await importCharacter(page, c, "ux.json");
   await expect(page.locator(".age-comparison")).toContainText("52 года");
   await page
     .getByRole("button", { name: "Удвоить возраст", exact: true })
@@ -209,7 +197,7 @@ test("B: возраст, раннее наследство, связанные �
   expect(
     courses.education.find(
       (x: { courseId: string }) => x.courseId === "weapon:spear",
-    ).studiedDays,
+    )!.studiedDays,
   ).toBe(60);
   if (
     !(await page
@@ -243,7 +231,7 @@ test("C: колдовское ученичество и три доступны�
   const c = person();
   c.traits.base.mind = 10;
   setCreationStage(c, "education");
-  await importCharacter(page, c);
+  await importCharacter(page, c, "ux.json");
   await page
     .getByRole("button", { name: "Добавить: Заклинатель", exact: true })
     .click();
@@ -264,7 +252,7 @@ test("C: колдовское ученичество и три доступны�
       .count(),
   ).toBe(0);
   await approveEducation(page);
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await waitForSaved(page);
   await page.reload();
   expect((await saved(page)).magic.known).toHaveLength(3);
 });
@@ -277,7 +265,7 @@ test("фэйри: условия и независимая последоват�
   c.traits.base.mind = 10;
   trained(c, "craft:певец");
   setCreationStage(c, "education");
-  await importCharacter(page, c);
+  await importCharacter(page, c, "ux.json");
   await page
     .getByRole("button", { name: "Начальное искусство фэйри", exact: true })
     .click();
@@ -318,7 +306,7 @@ test("магазин: количество в строке, наследство
   c.money.silver = 40;
   c.generation.capitalRoll = [2, 2];
   setCreationStage(c, "equipment");
-  await importCharacter(page, c);
+  await importCharacter(page, c, "ux.json");
   await page.getByLabel("Поиск товара").fill("Кинжал");
   await page
     .getByRole("button", { name: "Массовая закупка: Кинжал", exact: true })
@@ -353,7 +341,7 @@ test("журнал: компактная запись, категории и о�
   await page.goto("./");
   const c = person();
   finishCreation(c);
-  await importCharacter(page, c);
+  await importCharacter(page, c, "ux.json");
   await page.getByRole("button", { name: "Журнал", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Журнал", exact: true }),
@@ -384,7 +372,7 @@ test("журнал: компактная запись, категории и о�
     .getByLabel("Общие заметки персонажа")
     .fill("Держать путь на север до заморозков.");
   await page.getByRole("button", { name: "Готово", exact: true }).click();
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await waitForSaved(page);
   await page.reload();
   await page.getByRole("button", { name: "Журнал", exact: true }).click();
   await page
@@ -402,7 +390,7 @@ test("E: после приключения обучение, добыча, эк�
   await page.goto("./");
   const c = person();
   finishCreation(c);
-  await importCharacter(page, c);
+  await importCharacter(page, c, "ux.json");
   await page.getByRole("button", { name: "Образование", exact: true }).click();
   await page.getByLabel("Поиск обучения").fill("Плавание");
   await page
@@ -435,7 +423,7 @@ test("E: после приключения обучение, добыча, эк�
   await page.getByRole("button", { name: "Экспорт JSON", exact: true }).click();
   expect((await download).suggestedFilename()).toContain(".json");
   const after = await saved(page);
-  await importCharacter(page, after);
+  await importCharacter(page, after, "ux.json");
   await page
     .getByRole("combobox", { name: "Действие для Кенхельм", exact: true })
     .selectOption("copy");
@@ -531,7 +519,7 @@ test("UI-03: смена раздела начинает новый экран с
   await page.goto("./");
   const c = magician();
   finishCreation(c);
-  await importCharacter(page, c);
+  await importCharacter(page, c, "ux.json");
   await page.getByRole("button", { name: "Имущество", exact: true }).click();
   await page.evaluate(() =>
     window.scrollTo(0, document.documentElement.scrollHeight),
