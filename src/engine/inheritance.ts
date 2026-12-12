@@ -6,7 +6,7 @@ import {
   type Item,
 } from "../model/character";
 import { die, roll2d6, sum, type Random } from "./core";
-import { makeItem } from "./equipment";
+import { makeItem } from "./equipment/items";
 
 export function inheritanceSeven(age: number): number | null {
   const thresholds: Record<number, number> = {

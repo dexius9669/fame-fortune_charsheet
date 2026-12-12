@@ -13,7 +13,8 @@ import {
   recalculateRemainingCourse,
   type EducationIssueCode,
 } from "./education";
-import { equipmentWarnings, itemDefinition } from "./equipment";
+import { equipmentWarnings } from "./equipment/protection";
+import { itemDefinition } from "./equipment/items";
 import { arts, knownSpells, starterFormulas, syncArts } from "./magic";
 
 export type CreationIssueCode =

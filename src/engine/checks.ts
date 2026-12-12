@@ -1,6 +1,6 @@
 import type { Character } from "../model/character";
-import { healthModifier } from "./core";
-import { activeItems, itemDefinition, scores } from "./equipment";
+import { healthModifier, scores } from "./core";
+import { activeItems, itemDefinition } from "./equipment/items";
 import { savingBonus } from "./magic-items";
 
 /** Base morale/sanity modifier from Courage (source: Мораль, Рассудок). */

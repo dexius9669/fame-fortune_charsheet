@@ -17,17 +17,12 @@ import {
   initialStrainLimit,
   modifiers,
   permanentScores,
+  scores,
   sum,
 } from "./core";
-import {
-  addWounds,
-  activeItems,
-  lifeSavior,
-  movement,
-  owned,
-  scores,
-  healthStatus,
-} from "./equipment";
+import { addWounds, lifeSavior, healthStatus } from "./health";
+import { activeItems, owned } from "./equipment/items";
+import { movement } from "./equipment/load";
 import { educationResult, languageList } from "./education";
 
 export function knownSpells(c: Character) {
