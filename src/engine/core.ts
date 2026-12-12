@@ -140,6 +140,9 @@ export function effectiveScores(c: Character): Record<Trait, number> {
     for (const t of traits) result[t] = Math.max(12, result[t]);
   return result;
 }
+export function scores(c: Character): Record<Trait, number> {
+  return effectiveScores(c);
+}
 export function activeYellow(c: Character) {
   return c.items.some(
     (x) =>

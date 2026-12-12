@@ -1,0 +1,306 @@
+import { type Character, type Item } from "../model/character";
+import { inventoryLoad, encumbrance, movement } from "./equipment/load";
+import {
+  itemDefinition,
+  owned,
+  isAccessible,
+  waterAmount,
+  ammunitionType,
+  containerType,
+  containerCount,
+  containerCapacity,
+} from "./equipment/items";
+import { sum } from "./core";
+
+export function sailSpeedMultiplier(c: Character, id: string) {
+  return c.magic.effects.some(
+    (e) =>
+      e.active &&
+      e.application === "sails" &&
+      e.carrierId === id &&
+      !e.reviewRequired?.length,
+  )
+    ? 2
+    : 1;
+}
+export function carrierLoads(c: Character) {
+  const loads = c.companions.map((carrier) => {
+    const cargo = inventoryLoad(c, carrier.id);
+    const rider = carrier.rider ? 10 + inventoryLoad(c, "self", true).load : 0;
+    const load = cargo.load + rider + carrier.passengers * 10;
+    const state = encumbrance(load, carrier.capacity);
+    return {
+      ...carrier,
+      load,
+      unknown: cargo.unknown,
+      riderLoad: rider,
+      encumbranceName: state.name,
+      rank: state.rank,
+      factor: state.factor,
+      actualSpeed:
+        (carrier.presence ?? "party") !== "party"
+          ? 0
+          : carrier.speed * state.factor,
+      actualRoundSpeed: carrier.roundSpeed * state.factor,
+      run: state.rank >= 2 ? null : carrier.roundSpeed * 2 * state.factor,
+      present: (carrier.presence ?? "party") === "party",
+      unsafe: carrier.kind === "transport" && load > carrier.capacity,
+    };
+  });
+  for (const transport of loads.filter((x) => x.kind === "transport")) {
+    const definition = c.items.find(
+      (x) => x.carrierIds?.includes(transport.id) || x.id === transport.id,
+    );
+    const kind = definition ? itemDefinition(definition).id : "";
+    if (kind === "boat") {
+      transport.actualSpeed = transport.present
+        ? (transport.upstream ? 2 : transport.speed) *
+          transport.factor *
+          sailSpeedMultiplier(c, transport.id)
+        : 0;
+      continue;
+    }
+    const allowed =
+      kind === "cart"
+        ? ["mule", "draft-horse", "warhorse"]
+        : kind === "wagon"
+          ? ["draft-horse", "warhorse"]
+          : null;
+    const draft = loads.filter(
+      (x) =>
+        x.kind === "animal" &&
+        x.present &&
+        !x.rider &&
+        x.draftFor === transport.id &&
+        (!allowed ||
+          c.items.some(
+            (i) =>
+              (i.carrierIds?.includes(x.id) || i.id === x.id) &&
+              allowed.includes(itemDefinition(i).id),
+          )),
+    );
+    const invalid =
+      (kind === "cart" && draft.length !== 1) ||
+      (kind === "wagon" && (draft.length < 1 || draft.length > 2));
+    transport.actualSpeed =
+      !draft.length || invalid
+        ? 0
+        : Math.min(transport.actualSpeed, ...draft.map((x) => x.actualSpeed));
+    transport.actualRoundSpeed =
+      !draft.length || invalid
+        ? 0
+        : Math.min(
+            transport.actualRoundSpeed,
+            ...draft.map((x) => x.actualRoundSpeed),
+          );
+  }
+  return loads;
+}
+export function logistics(c: Character) {
+  const available = owned(c).filter((x) => isAccessible(c, x.location));
+  const food = sum(
+    available
+      .filter((x) => itemDefinition(x).loadGroup === "rations")
+      .map((x) => x.quantity),
+  );
+  const water = sum(
+    available
+      .filter((x) => itemDefinition(x).id === "waterskin")
+      .map((x) => x.quantity * waterAmount(x)),
+  );
+  const animals = c.companions.filter(
+    (x) => x.kind === "animal" && isAccessible(c, x.id),
+  );
+  const personalFood = c.vitals.foodFactor,
+    personalWater = c.vitals.waterFactor;
+  const consumers = [
+    {
+      id: "self",
+      name: c.identity.name || "Персонаж",
+      foodRate: personalFood,
+      waterRate: personalWater,
+      foodDays: Math.floor(food / personalFood),
+    },
+  ];
+  for (const animal of animals) {
+    const feed = sum(
+      available.filter((x) => x.feedFor === animal.id).map((x) => x.quantity),
+    );
+    consumers.push({
+      id: animal.id,
+      name: animal.name,
+      foodRate: animal.feed,
+      waterRate: animal.water * c.vitals.waterFactor,
+      foodDays: animal.feed ? Math.floor(feed / animal.feed) : 0,
+    });
+  }
+  const waterRate = sum(consumers.map((x) => x.waterRate));
+  return {
+    food,
+    water,
+    waterRate,
+    waterDays: Math.floor(water / waterRate),
+    consumers,
+    available,
+  };
+}
+export function logisticsWarnings(c: Character) {
+  return logisticsRecommendations(c).map((x) => x.text);
+}
+export function partyMovement(c: Character) {
+  const loads = carrierLoads(c).filter((x) => x.present);
+  const riding = loads.find((x) => x.rider);
+  const speeds = [riding ? riding.actualSpeed : movement(c).day];
+  const restrictions: string[] = [];
+  for (const carrier of loads) {
+    let speed = carrier.actualSpeed;
+    if (carrier.kind === "transport") {
+      const item = c.items.find((x) => x.carrierIds?.includes(carrier.id));
+      if (itemDefinitionSafe(item)?.id === "boat") {
+        if (carrier.upstream)
+          speed = 2 * carrier.factor * sailSpeedMultiplier(c, carrier.id);
+        restrictions.push("Лодке нужен водный маршрут.");
+      } else {
+        const draft = loads.filter((x) => x.draftFor === carrier.id);
+        if (!draft.length) {
+          speed = 0;
+          restrictions.push(`${carrier.name}: не указана упряжка.`);
+        } else speed = Math.min(speed, ...draft.map((x) => x.actualSpeed));
+        restrictions.push("Транспорту нужен проходимый путь.");
+      }
+      if (carrier.unsafe)
+        restrictions.push(`${carrier.name}: превышена безопасная вместимость.`);
+    }
+    speeds.push(speed);
+  }
+  return { day: Math.min(...speeds), restrictions: [...new Set(restrictions)] };
+}
+function itemDefinitionSafe(item?: Item) {
+  return item ? itemDefinition(item) : undefined;
+}
+
+export interface Recommendation {
+  id: string;
+  context: string;
+  text: string;
+}
+export function logisticsRecommendations(c: Character): Recommendation[] {
+  const out: Recommendation[] = [],
+    items = owned(c),
+    available = items.filter((x) => isAccessible(c, x.location)),
+    l = logistics(c);
+  const add = (id: string, text: string, context = "travel") =>
+    out.push({ id, text, context });
+  const has = (id: string) =>
+    available.some((x) => itemDefinition(x).id === id);
+  const absent = (id: string) =>
+    items.some(
+      (x) => itemDefinition(x).id === id && !isAccessible(c, x.location),
+    );
+  if (!has("torches") && !has("lantern"))
+    add(
+      "light",
+      absent("torches") || absent("lantern")
+        ? "Источники света находятся у отсутствующего носильщика."
+        : "Нет источника света: предусмотрите факел или фонарь.",
+    );
+  if (has("lantern") && !has("oil"))
+    add("oil", "Для фонаря нужен доступный запас масла.");
+  const skins = available.filter((x) => itemDefinition(x).id === "waterskin"),
+    capacity = sum(skins.map((x) => x.quantity));
+  if (!capacity)
+    add("water", "Нет доступных бурдюков: предусмотрите запас воды.");
+  else if (!l.water) add("water", "Бурдюки пусты: наполните их перед дорогой.");
+  else if (l.water < l.waterRate)
+    add(
+      "water",
+      capacity < l.waterRate
+        ? "Вместимость бурдюков меньше суточной потребности отряда."
+        : "Запас воды не покрывает суточную потребность отряда: наполните бурдюки.",
+    );
+  if (!l.food)
+    add(
+      "food",
+      items.some((x) => itemDefinition(x).loadGroup === "rations")
+        ? "Дорожная пища находится у отсутствующего носильщика."
+        : "Нет доступной дорожной пищи.",
+    );
+  for (const kind of ["arrows", "bolts"]) {
+    const weapon = available.some((x) =>
+      kind === "bolts"
+        ? itemDefinition(x).training === "crossbow"
+        : /bow$/.test(itemDefinition(x).training ?? "") &&
+          itemDefinition(x).training !== "crossbow",
+    );
+    const ammo = available.filter((x) => ammunitionType(x) === kind),
+      self = ammo.filter((x) => x.location === "self"),
+      boxes = available.filter((x) => containerType(x) === kind);
+    if (weapon && !ammo.length)
+      add(
+        "ammo:" + kind,
+        `Нет доступных ${kind === "arrows" ? "стрел" : "болтов"}${items.some((x) => ammunitionType(x) === kind) ? ": запас у отсутствующего носильщика" : ""}.`,
+      );
+    else if (weapon && ammo.length && !self.length)
+      add(
+        "combat:" + kind,
+        "Боеприпасы есть в экспедиции; перед схваткой переложите их к Персонажу.",
+        "combat",
+      );
+    if (ammo.length && !boxes.length)
+      add(
+        "container:" + kind,
+        kind === "arrows"
+          ? "Стрелы есть, но нет колчана."
+          : "Болты есть, но нет чехла.",
+      );
+    if (
+      boxes.some(
+        (x) =>
+          x.location === "self" &&
+          containerCount(c, x.id) < containerCapacity(x),
+      ) &&
+      self.some((x) => !x.containerId)
+    )
+      add(
+        "refill:" + kind,
+        kind === "arrows"
+          ? "В колчане есть место: пополните его из запасных стрел."
+          : "В чехле есть место: пополните его из запасных болтов.",
+        "combat",
+      );
+  }
+  for (const a of l.consumers.slice(1))
+    if (!a.foodDays)
+      add(
+        "feed:" + a.id,
+        `${a.name}: нет суточного запаса корма. Выпас определяет Рефери.`,
+      );
+  for (const t of carrierLoads(c).filter(
+    (x) => x.kind === "transport" && x.present,
+  )) {
+    const item = c.items.find(
+      (x) => x.carrierIds?.includes(t.id) || x.id === t.id,
+    );
+    const kind = item ? itemDefinition(item).id : "";
+    if (kind !== "boat" && t.actualSpeed === 0)
+      add(
+        "harness:" + t.id,
+        `${t.name}: не назначена совместимая доступная упряжка.`,
+      );
+  }
+  const personal = movement(c);
+  if (personal.rank)
+    add(
+      "burden:self",
+      personal.rank === 2
+        ? "Персонаж перегружен: перераспределите груз."
+        : "Персонаж обременён: можно перераспределить груз.",
+    );
+  for (const a of carrierLoads(c))
+    if (a.unsafe || a.rank)
+      add(
+        "burden:" + a.id,
+        `${a.name}: ${a.unsafe ? "превышена безопасная вместимость транспорта" : a.encumbranceName}.`,
+      );
+  return out;
+}

@@ -2,17 +2,16 @@ import { releaseHarness } from "./harness";
 export { companionAssignment, releaseHarness } from "./harness";
 import type { Character } from "../model/character";
 import { sum } from "./core";
+import { inventoryLoad } from "./equipment/load";
 import {
-  inventoryLoad,
   isAccessible,
   isCarrierItem,
   itemDefinition,
   owned,
-  setWater,
-  splitItem,
-  transferItem,
   waterAmount,
-} from "./equipment";
+} from "./equipment/items";
+import { setWater } from "./equipment/supplies";
+import { splitItem, transferItem } from "./equipment/inventory";
 
 /** A projection of the load engine, including joint rounding and container attribution. */
 export function loadView(
@@ -259,4 +258,4 @@ export function setCompanionAssignment(
   animal.assignment = assignment;
   animal.rider = assignment === "mount" ? animal.rider : false;
 }
-export { logisticsRecommendations as recommendations } from "./equipment";
+export { logisticsRecommendations as recommendations } from "./logistics";

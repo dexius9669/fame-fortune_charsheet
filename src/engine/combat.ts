@@ -1,6 +1,6 @@
 import type { Character, Item } from "../model/character";
-import { modifiers, strengthCategory } from "./core";
-import { activeItems, itemDefinition, scores } from "./equipment";
+import { modifiers, strengthCategory, scores } from "./core";
+import { activeItems, itemDefinition } from "./equipment/items";
 import { educationResult } from "./education";
 
 export type RangeZone = "close" | "medium" | "far";
