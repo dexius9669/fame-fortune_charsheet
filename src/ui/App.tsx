@@ -1,22 +1,12 @@
-import { reconcileMagicItems } from "../engine/magic";
+import { reconcileMagicItems, arts } from "../engine/magic";
 import {
-  useCallback,
   useEffect,
-  useRef,
   useState,
   useSyncExternalStore,
   type MouseEvent,
 } from "react";
-import { catalogs, type RuleSection } from "../data";
-import {
-  createCharacter,
-  creationStages,
-  newId,
-  origins,
-  traitNames,
-  type Character,
-} from "../model/character";
-import { fmtDays, formatMoney, moneyValue, roll2d6, sum } from "../engine/core";
+import { creationStages, origins, type Character } from "../model/character";
+import { roll2d6, sum } from "../engine/core";
 import {
   characterWarnings,
   creationErrors,
@@ -25,18 +15,15 @@ import {
   setCreationStage,
   finishCreation,
 } from "../engine/character";
-import { educationResult, languageList } from "../engine/education";
-import { arts, knownSpells } from "../engine/magic";
-import { healthStatus, scores } from "../engine/equipment";
+import { educationResult } from "../engine/education";
+import { healthStatus } from "../engine/equipment";
 import {
   STORAGE_KEY,
-  DAMAGED_KEY,
   THEME_KEY,
   download,
   exportBackup,
   exportCharacter,
   filename,
-  importJson,
   type Repository,
 } from "../storage";
 import { RepositorySession } from "../storage/session";
@@ -47,15 +34,20 @@ import { TraitStep, OriginStep, FinalIdentity } from "./Generation";
 import { Summary } from "./Sheet";
 import { Magic } from "./Magic";
 import { Companions, Records } from "./Campaign";
-import {
-  Errors,
-  Field,
-  Modal,
-  Rule,
-  Section,
-  type ScreenProps,
-} from "./shared";
+import { Errors, type ScreenProps } from "./shared";
 import { ageText } from "./text";
+import {
+  CharacterManagerDialog,
+  useCharacterManager,
+} from "./app/CharacterManager";
+import {
+  RepositoryImportInput,
+  RepositoryImportDialog,
+  useRepositoryImport,
+} from "./app/RepositoryImport";
+import { RulesReferenceDialog, useRulesReference } from "./app/RulesReference";
+import { SaveProblem } from "./app/SaveProblem";
+import { CreationReview } from "./app/CreationReview";
 
 const steps = [
   "Черты",
@@ -71,8 +63,6 @@ const tabs = [
   ["magic", "Магия"],
   ["records", "Журнал"],
 ];
-type ImportResult = ReturnType<typeof importJson>;
-type ImportChoice = "replace" | "copy" | "skip";
 function initialTheme() {
   try {
     return localStorage.getItem(THEME_KEY) ?? "dark";
@@ -87,49 +77,29 @@ export function App() {
     session.getSnapshot,
   );
   const repo = savedState.repository;
-  const [ruleSections, setRuleSections] = useState<RuleSection[] | null>(null);
-  const [referenceError, setReferenceError] = useState("");
-  const loadReference = useCallback(() => {
-    setReferenceError("");
-    void import("../data/sections.json")
-      .then((module) => setRuleSections(module.default))
-      .catch(() =>
-        setReferenceError(
-          "Не удалось загрузить справочник. Проверьте соединение и повторите загрузку.",
-        ),
-      );
-  }, []);
-  const [pendingImport, setPendingImport] = useState<ImportResult | null>(null);
-  const [importChoices, setImportChoices] = useState<
-    Record<string, ImportChoice>
-  >({});
   const [error, setError] = useState(""),
     [status, setStatus] = useState(""),
     [theme, setTheme] = useState(initialTheme),
     [tab, setTab] = useState("sheet"),
-    [manage, setManage] = useState(false),
-    [reference, setReference] = useState(false),
-    [search, setSearch] = useState(""),
     [dice, setDice] = useState("");
-  const importRef = useRef<HTMLInputElement>(null),
-    c =
-      repo.characters.find((x) => x.id === repo.activeId) ?? repo.characters[0];
+  const characters = useCharacterManager(session, () => setTab("sheet"));
+  const importer = useRepositoryImport(
+    session,
+    (message) => {
+      characters.close();
+      setTab("sheet");
+      setStatus(message);
+    },
+    setError,
+  );
+  const reference = useRulesReference();
+  const c =
+    repo.characters.find((x) => x.id === repo.activeId) ?? repo.characters[0];
   const step = c ? creationStages.indexOf(c.creationStage) : 0;
   // A new screen starts at its own beginning: never inherit the previous scroll.
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [tab, c?.id, c?.creationStage, c?.mode]);
-  useEffect(() => {
-    if (reference && !ruleSections) loadReference();
-  }, [reference, ruleSections, loadReference]);
-  useEffect(() => {
-    const open = (event: Event) => {
-      setSearch((event as CustomEvent<string>).detail);
-      setReference(true);
-    };
-    window.addEventListener("psiu:reference", open);
-    return () => window.removeEventListener("psiu:reference", open);
-  }, []);
   useEffect(() => {
     const refresh = (event: StorageEvent) => {
       if (event.key === STORAGE_KEY || event.key === null) session.refresh();
@@ -179,116 +149,7 @@ export function App() {
       setError(e instanceof Error ? e.message : String(e));
     }
   };
-  const add = (manual = false) => {
-    const character = createCharacter(manual);
-    session.edit((current) => ({
-      ...current,
-      activeId: character.id,
-      characters: [...current.characters, character],
-    }));
-    setTab("sheet");
-    setManage(false);
-  };
   const props: ScreenProps = { c, change, notice: setStatus };
-  const applyImport = (
-    result: ImportResult,
-    choices: Record<string, ImportChoice> = {},
-  ) => {
-    try {
-      let imported = 0;
-      session.edit((current) => {
-        const characters = [...current.characters];
-        let activeId = current.activeId;
-        for (const source of result.characters) {
-          const index = characters.findIndex((x) => x.id === source.id);
-          const choice = index < 0 ? "copy" : choices[source.id];
-          if (!choice)
-            throw new Error("Выберите действие для совпадающего Персонажа.");
-          if (choice === "skip") continue;
-          const character = structuredClone(source);
-          if (index >= 0 && choice === "copy") {
-            character.id = newId();
-            character.identity.name =
-              (character.identity.name || "Без имени") + " (импорт)";
-          }
-          if (choice === "replace") characters[index] = character;
-          else characters.push(character);
-          if (source.id === result.activeId) activeId = character.id;
-          imported++;
-        }
-        return {
-          ...current,
-          characters,
-          activeId: activeId || characters[0]?.id || "",
-        };
-      }, Object.values(choices).includes("replace"));
-      setPendingImport(null);
-      setManage(false);
-      setTab("sheet");
-      setStatus(
-        imported ? `Данные JSON приняты: ${imported}.` : "Импорт пропущен.",
-      );
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  };
-  const importFile = async (file: File) => {
-    try {
-      if (file.size > 20_000_000)
-        throw new Error("Размер JSON превышает 20 МБ.");
-      const result = importJson(await file.text());
-      if (!result.characters.length && result.format !== "backup")
-        throw new Error("В файле нет персонажей.");
-      const current = session.getSnapshot().repository;
-      if (
-        result.format === "backup" ||
-        result.characters.some((x) =>
-          current.characters.some((c) => c.id === x.id),
-        )
-      ) {
-        setImportChoices({});
-        setPendingImport(result);
-      } else applyImport(result);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  };
-  const downloadDamaged = () => {
-    try {
-      const raw = localStorage.getItem(DAMAGED_KEY);
-      if (!raw) throw new Error("Сохранённой повреждённой записи нет.");
-      download("psiu-damaged.json", raw);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  };
-  const restorePrevious = () => {
-    try {
-      const previous = session.previous();
-      setPendingImport({
-        characters: previous.characters,
-        activeId: previous.activeId,
-        format: "backup",
-      });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  };
-  const conflicts =
-    pendingImport?.characters.filter((x) =>
-      repo.characters.some((c) => c.id === x.id),
-    ) ?? [];
-  const hasDamaged = (() => {
-    try {
-      return !!localStorage.getItem(DAMAGED_KEY);
-    } catch {
-      return false;
-    }
-  })();
-  const dateText = (date: string) =>
-    Number.isNaN(Date.parse(date))
-      ? "дата неизвестна"
-      : new Date(date).toLocaleString("ru-RU");
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
@@ -298,12 +159,6 @@ export function App() {
       /* Theme remains available for this visit. */
     }
   };
-  const refs = (ruleSections ?? []).filter(
-    (x) =>
-      x.depth >= 3 &&
-      x.body &&
-      (!search || x.title.toLowerCase().includes(search.toLowerCase())),
-  );
   const appScreen = !c
     ? "sheet"
     : c.mode === "creation"
@@ -348,8 +203,8 @@ export function App() {
             </span>
           </a>
           <div className="header-actions">
-            <button onClick={() => setReference(true)}>Справочник</button>
-            <button onClick={() => setManage(true)}>
+            <button onClick={reference.show}>Справочник</button>
+            <button onClick={characters.show}>
               Персонажи <span className="count">{repo.characters.length}</span>
             </button>
             <button
@@ -372,55 +227,11 @@ export function App() {
             </button>
           </div>
         )}
-        {(savedState.state === "error" || savedState.state === "conflict") && (
-          <div className="warning save-problem" role="alert">
-            <p>{savedState.message}</p>
-            <div className="toolbar">
-              {savedState.state === "error" && savedState.dirty && (
-                <button onClick={() => void session.retry()}>
-                  Повторить сохранение
-                </button>
-              )}
-              <button
-                onClick={() =>
-                  download(
-                    "psiu-unsaved.json",
-                    exportBackup(session.getSnapshot().repository),
-                  )
-                }
-              >
-                Скачать актуальный JSON
-              </button>
-              <button
-                onClick={() => {
-                  if (
-                    !savedState.dirty ||
-                    confirm(
-                      "Загрузить актуальное сохранение? Несохранённые изменения этой вкладки будут заменены. Сначала скачайте их JSON.",
-                    )
-                  )
-                    session.reload();
-                }}
-              >
-                Загрузить актуальное сохранение
-              </button>
-              {savedState.recoveryRaw && (
-                <>
-                  <button
-                    onClick={() =>
-                      download("psiu-recovery.json", savedState.recoveryRaw)
-                    }
-                  >
-                    Скачать исходную запись
-                  </button>
-                  <button onClick={restorePrevious}>
-                    Восстановить предыдущую копию
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-        )}
+        <SaveProblem
+          state={savedState}
+          session={session}
+          restorePrevious={importer.restorePrevious}
+        />
         {!c ? (
           <main id="workspace" className="welcome">
             <div className="welcome-title">
@@ -431,15 +242,14 @@ export function App() {
                 отправьте его навстречу неизвестному.
               </p>
               <div className="toolbar">
-                <button className="primary" onClick={() => add()}>
+                <button className="primary" onClick={() => characters.add()}>
                   Создать персонажа
                 </button>
-                <button onClick={() => add(true)}>Пустой лист</button>
+                <button onClick={() => characters.add(true)}>
+                  Пустой лист
+                </button>
               </div>
-              <button
-                className="text-button"
-                onClick={() => importRef.current?.click()}
-              >
+              <button className="text-button" onClick={importer.openFile}>
                 Открыть персонажа из JSON
               </button>
             </div>
@@ -565,7 +375,7 @@ export function App() {
                   {step === 4 && (
                     <>
                       <FinalIdentity {...props} />
-                      <CreationReview {...props} />
+                      <CreationReview {...props} steps={steps} />
                       <Errors
                         errors={characterWarnings(c)}
                         title="Рекомендации по снаряжению"
@@ -714,317 +524,18 @@ export function App() {
             </a>
           </p>
         </footer>
-        <input
-          ref={importRef}
-          className="visually-hidden"
-          type="file"
-          accept="application/json,.json"
-          aria-label="Импорт JSON"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) void importFile(file);
-            e.target.value = "";
-          }}
+        <RepositoryImportInput controller={importer} />
+        <RulesReferenceDialog reference={reference} />
+        <RepositoryImportDialog controller={importer} />
+        <CharacterManagerDialog
+          session={session}
+          repo={repo}
+          manager={characters}
+          hidden={!!importer.pendingImport}
+          importActions={importer}
+          onActivate={() => setTab("sheet")}
         />
-        {reference && (
-          <Modal
-            title="Справочник правил 3.3.16"
-            close={() => setReference(false)}
-          >
-            <Field
-              label="Поиск раздела правил"
-              value={search}
-              onChange={setSearch}
-            />
-            {!ruleSections && (
-              <p role="status">{referenceError || "Загрузка справочника…"}</p>
-            )}
-            {referenceError && (
-              <button onClick={loadReference}>
-                Повторить загрузку справочника
-              </button>
-            )}
-            {refs.map((x) => (
-              <Rule key={x.line} title={x.title} body={x.body} line={x.line} />
-            ))}
-          </Modal>
-        )}
-        {pendingImport && (
-          <Modal
-            title={
-              pendingImport.format === "backup"
-                ? "Импорт резервной копии"
-                : "Персонаж уже существует"
-            }
-            close={() => setPendingImport(null)}
-          >
-            {conflicts.map((incoming) => {
-              const existing = repo.characters.find(
-                (c) => c.id === incoming.id,
-              )!;
-              return (
-                <article className="saved-character" key={incoming.id}>
-                  <div>
-                    <strong>{incoming.identity.name || "Без имени"}</strong>
-                    <p>
-                      В браузере: {existing.identity.name || "Без имени"} ·{" "}
-                      {dateText(existing.updatedAt)}
-                    </p>
-                    <p>В файле: {dateText(incoming.updatedAt)}</p>
-                    <label>
-                      Действие для {incoming.identity.name || "Персонажа"}
-                      <select
-                        value={importChoices[incoming.id] ?? ""}
-                        onChange={(event) =>
-                          setImportChoices({
-                            ...importChoices,
-                            [incoming.id]: event.target.value as ImportChoice,
-                          })
-                        }
-                      >
-                        <option value="" disabled>
-                          Выберите действие
-                        </option>
-                        <option value="replace">
-                          Заменить существующего Персонажа
-                        </option>
-                        <option value="copy">
-                          Импортировать отдельную копию
-                        </option>
-                        <option value="skip">Пропустить</option>
-                      </select>
-                    </label>
-                  </div>
-                </article>
-              );
-            })}
-            <div className="toolbar">
-              <button
-                disabled={conflicts.some((c) => !importChoices[c.id])}
-                onClick={() => applyImport(pendingImport, importChoices)}
-              >
-                Импортировать выбранных
-              </button>
-              <button onClick={() => setPendingImport(null)}>
-                Пропустить файл
-              </button>
-            </div>
-            {pendingImport.format === "backup" && (
-              <>
-                <p>
-                  Полное восстановление заменит текущий набор (
-                  {repo.characters.length}) Персонажами из копии (
-                  {pendingImport.characters.length}), сохранив её активного
-                  Персонажа. Предыдущее состояние останется доступно для
-                  восстановления.
-                </p>
-                <div className="toolbar">
-                  <button
-                    onClick={() =>
-                      download(
-                        "psiu-before-restore.json",
-                        exportBackup(session.getSnapshot().repository),
-                      )
-                    }
-                  >
-                    Скачать текущий набор перед заменой
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (
-                        !confirm(
-                          "Заменить весь текущий набор Персонажей этой резервной копией?",
-                        )
-                      )
-                        return;
-                      session.restore(
-                        pendingImport.characters,
-                        pendingImport.activeId,
-                      );
-                      setPendingImport(null);
-                      setManage(false);
-                      setTab("sheet");
-                      setStatus("Данные резервной копии приняты.");
-                    }}
-                  >
-                    Восстановить всю копию
-                  </button>
-                </div>
-              </>
-            )}
-          </Modal>
-        )}
-        {manage && !pendingImport && (
-          <Modal title="Ваши персонажи" close={() => setManage(false)}>
-            <div className="toolbar">
-              <button className="primary" onClick={() => add()}>
-                Создать персонажа
-              </button>
-              <button onClick={() => add(true)}>Пустой лист</button>
-              <button onClick={() => importRef.current?.click()}>
-                Импорт JSON
-              </button>
-            </div>
-            <details>
-              <summary>Резервная копия и восстановление</summary>
-              <div className="toolbar">
-                <button
-                  onClick={() =>
-                    download("psiu-backup.json", exportBackup(repo))
-                  }
-                >
-                  Скачать всех Персонажей
-                </button>
-                <button onClick={restorePrevious}>
-                  Восстановить предыдущую копию
-                </button>
-                {hasDamaged && (
-                  <button onClick={downloadDamaged}>
-                    Скачать повреждённую исходную запись
-                  </button>
-                )}
-              </div>
-            </details>
-            {!repo.characters.length && <p>Сохранённых персонажей пока нет.</p>}
-            {repo.characters.map((x) => (
-              <article key={x.id} className="saved-character">
-                <button
-                  className="text-button"
-                  onClick={() => {
-                    persist({ ...repo, activeId: x.id });
-                    setManage(false);
-                    setTab("sheet");
-                  }}
-                >
-                  <strong>{x.identity.name || "Без имени"}</strong>
-                  <small>
-                    {x.mode === "creation"
-                      ? `Создание · шаг ${x.step + 1}`
-                      : "Кампания"}{" "}
-                    · {ageText(x.age)}
-                  </small>
-                </button>
-                <div className="toolbar">
-                  <button
-                    aria-label={`Копировать ${x.identity.name || "персонажа"}`}
-                    onClick={() => {
-                      const copy = structuredClone(x);
-                      copy.id = newId();
-                      copy.identity.name =
-                        (x.identity.name || "Без имени") + " (копия)";
-                      copy.createdAt = new Date().toISOString();
-                      copy.updatedAt = copy.createdAt;
-                      copy.revision = 0;
-                      persist({
-                        ...repo,
-                        characters: [...repo.characters, copy],
-                        activeId: copy.id,
-                      });
-                    }}
-                  >
-                    Копия
-                  </button>
-                  <button
-                    aria-label={`Удалить ${x.identity.name || "персонажа"}`}
-                    onClick={() => {
-                      if (
-                        confirm(
-                          `Удалить «${x.identity.name || "Без имени"}»? Предыдущее состояние можно восстановить из резервной записи.`,
-                        )
-                      ) {
-                        const rest = repo.characters.filter(
-                          (y) => y.id !== x.id,
-                        );
-                        persist(
-                          {
-                            ...repo,
-                            characters: rest,
-                            activeId:
-                              repo.activeId === x.id
-                                ? (rest[0]?.id ?? "")
-                                : repo.activeId,
-                          },
-                          true,
-                        );
-                      }
-                    }}
-                  >
-                    Удалить
-                  </button>
-                </div>
-              </article>
-            ))}
-          </Modal>
-        )}
       </div>
     </>
-  );
-}
-function CreationReview({ c, change }: ScreenProps) {
-  const edu = educationResult(c);
-  return (
-    <Section title="Проверьте готового персонажа">
-      <div className="toolbar">
-        {steps.slice(0, 4).map((label, i) => (
-          <button
-            key={label}
-            onClick={() =>
-              change((d) => setCreationStage(d, creationStages[i]))
-            }
-          >
-            Изменить: {label}
-          </button>
-        ))}
-      </div>
-      <dl className="review">
-        <dt>Черты</dt>
-        <dd>
-          {Object.entries(scores(c))
-            .map(
-              ([key, v]) =>
-                `${traitNames[key as keyof typeof traitNames]} ${v}`,
-            )
-            .join(" · ")}
-        </dd>
-        <dt>Профессии и подготовка</dt>
-        <dd>
-          {edu.entries
-            .map((x) => x.course.name + (x.complete ? "" : " (не завершено)"))
-            .join("; ") || "Нет законченных курсов"}
-        </dd>
-        <dt>Образование</dt>
-        <dd>
-          Использовано: {fmtDays(edu.spent)}. Всего: {fmtDays(edu.budget.total)}
-          . Остаток {fmtDays(Math.max(0, edu.remaining))} после завершения
-          теряется.
-        </dd>
-        <dt>Языки</dt>
-        <dd>
-          {languageList(c)
-            .map((x) => x.name + (x.literate ? " (письмо)" : ""))
-            .join(", ")}
-        </dd>
-        <dt>Магические формулы</dt>
-        <dd>{knownSpells(c).length}</dd>
-        <dt>Оружейная подготовка</dt>
-        <dd>
-          {Object.entries(edu.weaponModifiers)
-            .map(
-              ([key, v]) =>
-                `${catalogs.courses.find((x) => x.weapon === key)?.name ?? key}: ${v > 0 ? "+" : ""}${v}`,
-            )
-            .join("; ") || "Без подготовки: −1"}
-        </dd>
-        <dt>Имущество</dt>
-        <dd>
-          {c.items
-            .filter((x) => x.status === "owned")
-            .map((x) => `${x.name} ×${x.quantity}`)
-            .join("; ") || "Нет"}
-        </dd>
-        <dt>Остаток денег</dt>
-        <dd>{formatMoney(moneyValue(c.money))}</dd>
-      </dl>
-    </Section>
   );
 }
