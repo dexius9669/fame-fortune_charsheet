@@ -1,6 +1,7 @@
+import { importCharacter, waitForSaved } from "./helpers";
 import { test, expect } from "@playwright/test";
 import { person } from "../tests/helpers";
-import { exportCharacter, STORAGE_KEY } from "../src/storage";
+import { STORAGE_KEY } from "../src/storage";
 import { mkdirSync } from "node:fs";
 
 test("изменённые сообщения сохранения и импорта: обе темы", async ({
@@ -13,13 +14,7 @@ test("изменённые сообщения сохранения и импор
   const c = person();
   c.mode = "campaign";
   await page.goto("./");
-  await page
-    .getByLabel("Импорт JSON", { exact: true })
-    .setInputFiles({
-      name: "visual.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(exportCharacter(c)),
-    });
+  await importCharacter(page, c, "visual.json");
   mkdirSync("docs/campaign-readiness", { recursive: true });
   for (const theme of ["dark", "light"]) {
     if ((await page.locator("html").getAttribute("data-theme")) !== theme)
@@ -53,14 +48,8 @@ test("изменённые сообщения сохранения и импор
       (window as unknown as { restoreStorage: () => void }).restoreStorage(),
     );
     await page.getByRole("button", { name: "Повторить сохранение" }).click();
-    await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
-    await page
-      .getByLabel("Импорт JSON", { exact: true })
-      .setInputFiles({
-        name: "visual.json",
-        mimeType: "application/json",
-        buffer: Buffer.from(exportCharacter(c)),
-      });
+    await waitForSaved(page);
+    await importCharacter(page, c, "visual.json");
     await expect(
       page.getByRole("dialog", { name: "Персонаж уже существует" }),
     ).toBeVisible();

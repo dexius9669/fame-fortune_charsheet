@@ -1,3 +1,10 @@
+import {
+  importCharacter,
+  savedRepository,
+  savedCharacter,
+  uploadJson,
+  waitForSaved,
+} from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { person } from "../tests/helpers";
@@ -12,36 +19,14 @@ import {
   STORAGE_KEY,
   emptyRepository,
   exportBackup,
-  exportCharacter,
   importJson,
 } from "../src/storage";
 
-export async function upload(page: Page, content: string) {
-  await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
-    name: "campaign.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(content),
-  });
-}
-export async function settled(page: Page) {
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
-}
-export async function savedRepository(page: Page) {
-  await settled(page);
-  return page.evaluate(
-    (key) => JSON.parse(localStorage.getItem(key)!),
-    STORAGE_KEY,
-  ) as Promise<ReturnType<typeof emptyRepository>>;
-}
-export async function savedCharacter(page: Page) {
-  const r = await savedRepository(page);
-  return r.characters.find((c) => c.id === r.activeId)!;
-}
 async function load(page: Page, c = person()) {
   c.mode = "campaign";
   await page.goto("./");
-  await upload(page, exportCharacter(c));
-  await settled(page);
+  await importCharacter(page, c, "campaign.json");
+  await waitForSaved(page);
   return c;
 }
 async function failWrites(page: Page, fail = true) {
@@ -198,7 +183,7 @@ test("реальное переполнение localStorage и предупре
       .forEach((k) => localStorage.removeItem(k)),
   );
   await page.getByRole("button", { name: "Повторить сохранение" }).click();
-  await settled(page);
+  await waitForSaved(page);
   expect(
     await page.evaluate(() =>
       window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
@@ -343,7 +328,7 @@ test("ошибка удаления и удаление в конфликтую�
     before = await savedRepository(page);
   const other = await context.newPage();
   await other.goto(page.url());
-  await settled(other);
+  await waitForSaved(other);
   await failWrites(other);
   await other.getByRole("button", { name: /^Персонажи/ }).click();
   other.once("dialog", (d) => d.accept());
@@ -354,7 +339,7 @@ test("ошибка удаления и удаление в конфликтую�
   await expect(other.locator('[data-save-state="error"]')).toBeVisible();
   expect(await savedRepository(page)).toEqual(before);
   await page.getByRole("button", { name: "Ранение +1", exact: true }).click();
-  await settled(page);
+  await waitForSaved(page);
   await expect(other.locator('[data-save-state="conflict"]')).toBeVisible();
   expect((await savedCharacter(page)).vitals.wounds).toBe(1);
   expect(
@@ -370,7 +355,7 @@ test("повторный импорт: замена, отдельная копи
   const older = structuredClone(original);
   older.identity.name = "Старая версия";
   older.updatedAt = "2020-01-02T10:00:00Z";
-  await upload(page, exportCharacter(older));
+  await importCharacter(page, older, "campaign.json");
   await expect(page.getByRole("dialog")).toContainText("2020");
   await expect(
     page.getByRole("button", { name: "Импортировать выбранных" }),
@@ -380,7 +365,7 @@ test("повторный импорт: замена, отдельная копи
     .selectOption("skip");
   await page.getByRole("button", { name: "Импортировать выбранных" }).click();
   expect((await savedRepository(page)).characters).toEqual([original]);
-  await upload(page, exportCharacter(older));
+  await importCharacter(page, older, "campaign.json");
   await page
     .getByRole("combobox", { name: "Действие для Старая версия" })
     .selectOption("replace");
@@ -392,7 +377,7 @@ test("повторный импорт: замена, отдельная копи
   );
   expect(point.characters).toEqual([original]);
   await page.getByRole("button", { name: "Ранение +1", exact: true }).click();
-  await settled(page);
+  await waitForSaved(page);
   await page.reload();
   expect(
     await page.evaluate(
@@ -400,7 +385,7 @@ test("повторный импорт: замена, отдельная копи
       BACKUP_KEY,
     ),
   ).toEqual([original]);
-  await upload(page, exportCharacter(c));
+  await importCharacter(page, c, "campaign.json");
   await page
     .getByRole("combobox", { name: `Действие для ${c.identity.name}` })
     .selectOption("copy");
@@ -421,9 +406,9 @@ test("вся резервная копия сохраняет активного
   const backup = { ...emptyRepository(), characters: [a, b], activeId: b.id };
   const broken = JSON.parse(exportBackup(backup));
   broken.characters[1].items = [{ id: "broken" }];
-  await upload(page, JSON.stringify(broken));
+  await uploadJson(page, JSON.stringify(broken), "campaign.json");
   expect(await savedRepository(page)).toEqual(before);
-  await upload(page, exportBackup(backup));
+  await uploadJson(page, exportBackup(backup), "campaign.json");
   await expect(
     page.getByRole("button", { name: "Скачать текущий набор перед заменой" }),
   ).toBeVisible();
@@ -448,7 +433,7 @@ test("ошибка записи после импорта и восстанов�
   const extra = person();
   extra.mode = "campaign";
   await failWrites(page);
-  await upload(page, exportCharacter(extra));
+  await importCharacter(page, extra, "campaign.json");
   await expect(page.locator('[data-save-state="error"]')).toBeVisible();
   expect(
     await page.evaluate(
@@ -463,13 +448,14 @@ test("ошибка записи после импорта и восстанов�
   await page.getByRole("button", { name: "Повторить сохранение" }).click();
   expect((await savedRepository(page)).characters).toHaveLength(2);
   await failWrites(page);
-  await upload(
+  await uploadJson(
     page,
     exportBackup({
       ...emptyRepository(),
       characters: [extra],
       activeId: extra.id,
     }),
+    "campaign.json",
   );
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Восстановить всю копию" }).click();
@@ -489,14 +475,14 @@ test("две вкладки: грязная экспортирует работ�
   await load(page);
   const other = await context.newPage();
   await other.goto("./");
-  await settled(other);
+  await waitForSaved(other);
   await failWrites(other);
   await other.getByRole("button", { name: "Ранение +1", exact: true }).click();
   await expect(other.locator('[data-save-state="error"]')).toBeVisible();
   await page
     .getByRole("button", { name: "Начать схватку", exact: true })
     .click();
-  await settled(page);
+  await waitForSaved(page);
   await expect(other.locator('[data-save-state="conflict"]')).toBeVisible();
   const work = importJson(await downloadJson(other, "Скачать актуальный JSON"))
     .characters[0];
@@ -510,7 +496,7 @@ test("две вкладки: грязная экспортирует работ�
   await page
     .getByRole("button", { name: "Завершить схватку", exact: true })
     .click();
-  await settled(page);
+  await waitForSaved(page);
   await expect(
     other.getByRole("button", { name: "Начать схватку", exact: true }),
   ).toBeVisible();
@@ -523,7 +509,7 @@ test("одновременные записи двух вкладок под Web
   await load(page);
   const other = await context.newPage();
   await other.goto("./");
-  await settled(other);
+  await waitForSaved(other);
   // Hold the origin's shared lock so both tabs prepare against the same baseline.
   await page.evaluate((key) => {
     const w = window as unknown as { releaseLock: () => void };
@@ -584,8 +570,8 @@ test("удаление активного, неактивного и после�
     b = person();
   b.mode = "campaign";
   b.identity.name = "Другой";
-  await upload(page, exportCharacter(b));
-  await settled(page);
+  await importCharacter(page, b, "campaign.json");
+  await waitForSaved(page);
   const active = b.id;
   await page.getByRole("button", { name: /^Персонажи/ }).click();
   page.once("dialog", (d) => d.accept());
@@ -704,8 +690,8 @@ test("контрольные сохранения схем 2/3 пережива�
     const source = readFileSync(`tests/fixtures/${name}`, "utf8"),
       expected = importJson(source).characters[0];
     await page.goto("./");
-    await upload(page, source);
-    await settled(page);
+    await uploadJson(page, source, "campaign.json");
+    await waitForSaved(page);
     const before = await savedCharacter(page);
     expect(before).toEqual(expected);
     await page.reload();
@@ -713,7 +699,7 @@ test("контрольные сохранения схем 2/3 пережива�
     const clean = await browser.newContext();
     const target = await clean.newPage();
     await target.goto(page.url());
-    await upload(target, exportCharacter(before));
+    await importCharacter(target, before, "campaign.json");
     expect(await savedCharacter(target)).toEqual(before);
     await clean.close();
   }

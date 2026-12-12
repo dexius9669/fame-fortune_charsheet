@@ -1,7 +1,8 @@
+import { importCharacter } from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { makeItem } from "../src/engine/equipment";
 import { setCreationStage } from "../src/engine/character";
-import { exportCharacter } from "../src/storage";
+
 import type { Character } from "../src/model/character";
 import { creationStages } from "../src/model/character";
 import { person } from "../tests/helpers";
@@ -10,11 +11,7 @@ import { uxCharacter } from "../tests/ux-fixtures";
 
 async function load(page: Page, c: Character) {
   await page.goto("./");
-  await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
-    name: "ux.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(exportCharacter(c)),
-  });
+  await importCharacter(page, c, "ux.json");
 }
 
 function creationAtEducation() {
@@ -74,11 +71,9 @@ test("UX-02 защита: только БЗ, источники и фактич�
 }) => {
   const c = uxCharacter();
   await load(page, c);
-  const defense = page
-    .locator("section.section")
-    .filter({
-      has: page.getByRole("heading", { name: "Защита", exact: true }),
-    });
+  const defense = page.locator("section.section").filter({
+    has: page.getByRole("heading", { name: "Защита", exact: true }),
+  });
   await expect(defense).toContainText("Базовый БЗ +3");
   await expect(defense).toContainText("2к6 на 9+");
   await expect(defense).toContainText("Средний доспех +2");

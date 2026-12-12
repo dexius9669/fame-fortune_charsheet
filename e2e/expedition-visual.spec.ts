@@ -1,6 +1,7 @@
+import { importCharacter } from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { importJson, exportCharacter } from "../src/storage";
+import { importJson } from "../src/storage";
 import { setCreationStage } from "../src/engine/character";
 import type { Character } from "../src/model/character";
 const capture = process.env.VII_VISUAL === "1",
@@ -25,13 +26,7 @@ const sizes = [
 ];
 async function load(page: Page, c: Character, theme: string) {
   await page.goto(process.env.VII_BASE_URL ?? "./");
-  await page
-    .getByLabel("Импорт JSON", { exact: true })
-    .setInputFiles({
-      name: "visual.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(exportCharacter(c)),
-    });
+  await importCharacter(page, c, "visual.json");
   const toggle = page.getByRole("button", {
     name: theme === "light" ? "Включить светлую тему" : "Включить тёмную тему",
     exact: true,

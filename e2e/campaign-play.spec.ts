@@ -1,12 +1,11 @@
+import {
+  importCharacter,
+  savedCharacter as saved,
+  uploadJson,
+} from "./helpers";
 import { test, expect, type Page, type Browser } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import type { Character } from "../src/model/character";
-import {
-  exportCharacter,
-  importJson,
-  STORAGE_KEY,
-  type Repository,
-} from "../src/storage";
+import { importJson } from "../src/storage";
 import { movement } from "../src/engine/equipment";
 import { moneyValue } from "../src/engine/core";
 import { gearById } from "../src/data";
@@ -18,20 +17,7 @@ test.beforeEach(({ page }) => {
 const control = (name: string) =>
   importJson(readFileSync(`tests/fixtures/${name}-v3.json`, "utf8"))
     .characters[0];
-async function upload(page: Page, content: string) {
-  await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
-    name: "campaign.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(content),
-  });
-}
-async function saved(page: Page): Promise<Character> {
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
-  return page.evaluate((key) => {
-    const r = JSON.parse(localStorage.getItem(key)!) as Repository;
-    return r.characters.find((c) => c.id === r.activeId)!;
-  }, STORAGE_KEY);
-}
+
 async function tab(page: Page, name: string) {
   await page
     .getByRole("navigation", { name: "Разделы листа" })
@@ -51,7 +37,7 @@ async function checkpoint(page: Page, browser: Browser) {
   const clean = await browser.newContext(),
     target = await clean.newPage();
   await target.goto(page.url());
-  await upload(target, json);
+  await uploadJson(target, json, "campaign.json");
   expect(await saved(target)).toEqual(before);
   await clean.close();
   return before;
@@ -86,7 +72,7 @@ test("C/D: Альберт — оружие, щит, боеприпасы, Тур
   test.setTimeout(120_000);
   const c = control("albert");
   await page.goto("./");
-  await upload(page, exportCharacter(c));
+  await importCharacter(page, c, "campaign.json");
   await tab(page, "Имущество");
   await page
     .getByText("Магазин · приобрести снаряжение", { exact: true })
@@ -281,7 +267,7 @@ test("B/C/E: Ержан — запасы, схватка, обучение, 30 �
     readFileSync("tests/fixtures/erzhan-v2.json", "utf8"),
   ).characters[0];
   await page.goto("./");
-  await upload(page, exportCharacter(original));
+  await importCharacter(page, original, "campaign.json");
   await tab(page, "Имущество");
   await page
     .getByText("Магазин · приобрести снаряжение", { exact: true })
@@ -446,7 +432,7 @@ test("B/D: Магусс — вода, упряжка, прерывание, со
     cart = c.companions.find((x) => x.kind === "transport")!,
     mule = c.companions.find((x) => x.kind === "animal")!;
   await page.goto("./");
-  await upload(page, exportCharacter(c));
+  await importCharacter(page, c, "campaign.json");
   await tab(page, "Имущество");
   const card = page.locator(`[data-carrier="${cart.id}"]`);
   await card.getByRole("button", { name: "Запрячь", exact: true }).click();

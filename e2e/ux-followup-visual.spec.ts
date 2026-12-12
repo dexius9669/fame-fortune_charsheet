@@ -1,6 +1,7 @@
+import { importCharacter } from "./helpers";
 import { makeItem, equip } from "../src/engine/equipment";
 import { test, expect } from "@playwright/test";
-import { exportCharacter, THEME_KEY } from "../src/storage";
+import { THEME_KEY } from "../src/storage";
 import { followupCharacter, followupMage } from "../tests/ux-followup-fixtures";
 
 const phase = process.env.IX1_PHASE ?? "after";
@@ -16,11 +17,7 @@ for (const theme of ["dark", "light"]) {
     }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("./");
-      await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
-        name: "followup.json",
-        mimeType: "application/json",
-        buffer: Buffer.from(exportCharacter(followupCharacter())),
-      });
+      await importCharacter(page, followupCharacter(), "followup.json");
       await page.evaluate(
         ([key, value]) => localStorage.setItem(key, value),
         [THEME_KEY, theme],
@@ -63,20 +60,14 @@ for (const theme of ["dark", "light"]) {
         .locator(".tab-bar")
         .getByRole("button", { name: "Образование", exact: true })
         .click();
-      const education = page
-        .locator("details.section")
-        .filter({
-          has: page.locator("summary", {
-            hasText: "Дополнительно: свои курсы",
-          }),
-        });
+      const education = page.locator("details.section").filter({
+        has: page.locator("summary", {
+          hasText: "Дополнительно: свои курсы",
+        }),
+      });
       await education.locator(":scope > summary").click();
       await education.screenshot({ path: `${path}-education-editor.png` });
-      await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
-        name: "mage.json",
-        mimeType: "application/json",
-        buffer: Buffer.from(exportCharacter(followupMage(true))),
-      });
+      await importCharacter(page, followupMage(true), "mage.json");
       await page.locator("main").screenshot({ path: `${path}-effects.png` });
       if (phase === "after") {
         const checksLabels = ["Яды и болезни", "Против Чар"];
@@ -96,11 +87,7 @@ for (const theme of ["dark", "light"]) {
         const armor = makeItem("armor-heavy");
         heavy.items.push(armor);
         equip(heavy, armor.id, true);
-        await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
-          name: "heavy.json",
-          mimeType: "application/json",
-          buffer: Buffer.from(exportCharacter(heavy)),
-        });
+        await importCharacter(page, heavy, "heavy.json");
         const defense = page.locator("section.section").filter({
           has: page.getByRole("heading", { name: "Защита", exact: true }),
         });

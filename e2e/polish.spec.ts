@@ -1,10 +1,10 @@
+import { importCharacter, savedCharacter as saved } from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { person, trained } from "../tests/helpers";
 import { gearById } from "../src/data";
 import { type Character } from "../src/model/character";
 import { buyItem, makeItem, containerCount } from "../src/engine/equipment";
 import { setCreationStage } from "../src/engine/character";
-import { exportCharacter, STORAGE_KEY } from "../src/storage";
 
 const rich = () => {
   const c = person();
@@ -15,19 +15,9 @@ const rich = () => {
 };
 async function load(page: Page, c: Character) {
   await page.goto("./");
-  await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
-    name: "polish.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(exportCharacter(c)),
-  });
+  await importCharacter(page, c, "polish.json");
 }
-async function saved(page: Page): Promise<Character> {
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
-  return page.evaluate((key) => {
-    const r = JSON.parse(localStorage.getItem(key)!);
-    return r.characters.find((x: Character) => x.id === r.activeId);
-  }, STORAGE_KEY);
-}
+
 async function category(page: Page, name: string) {
   await page
     .getByRole("group", { name: "Категории товаров" })

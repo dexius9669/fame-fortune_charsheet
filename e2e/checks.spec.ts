@@ -1,15 +1,12 @@
+import { importCharacter } from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { makeItem } from "../src/engine/equipment";
-import { exportCharacter } from "../src/storage";
+
 import { person, trained } from "../tests/helpers";
 
 async function load(page: Page, character: ReturnType<typeof person>) {
   await page.goto("./");
-  await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
-    name: "checks.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(exportCharacter(character)),
-  });
+  await importCharacter(page, character, "checks.json");
 }
 
 function campaign() {

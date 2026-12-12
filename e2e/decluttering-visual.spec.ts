@@ -1,5 +1,6 @@
+import { importCharacter } from "./helpers";
 import { test, type Page } from "@playwright/test";
-import { exportCharacter, THEME_KEY } from "../src/storage";
+import { THEME_KEY } from "../src/storage";
 import { uxCharacter } from "../tests/ux-fixtures";
 import { caster, cast, charm } from "../tests/viii-1-helpers";
 
@@ -7,11 +8,7 @@ const phase = process.env.UX_SHOT_PHASE ?? "after";
 
 async function load(page: Page, theme: "dark" | "light") {
   await page.goto("./");
-  await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
-    name: "ux.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(exportCharacter(uxCharacter())),
-  });
+  await importCharacter(page, uxCharacter(), "ux.json");
   await page.evaluate(
     ([key, value]) => localStorage.setItem(key, value),
     [THEME_KEY, theme],
@@ -54,18 +51,14 @@ test("UX-аудит: основные экраны на пяти ширинах"
         await shot(checks, `checks-${suffix}`, width);
         await checks.locator(":scope > summary").click();
       }
-      const armament = page
-        .locator("section.section")
-        .filter({
-          has: page.getByRole("heading", { name: "Вооружение", exact: true }),
-        });
+      const armament = page.locator("section.section").filter({
+        has: page.getByRole("heading", { name: "Вооружение", exact: true }),
+      });
       if (await armament.count()) {
         await shot(armament.first(), `armament-${suffix}`, width);
-        const defense = page
-          .locator("section.section")
-          .filter({
-            has: page.getByRole("heading", { name: "Защита", exact: true }),
-          });
+        const defense = page.locator("section.section").filter({
+          has: page.getByRole("heading", { name: "Защита", exact: true }),
+        });
         if (await defense.count())
           await shot(defense.first(), `defense-${suffix}`, width);
       }
@@ -93,11 +86,7 @@ test("UX-аудит: магия и магические предметы", async
   c.items.push(charm("Жемчужина"));
   for (const theme of ["dark", "light"] as const) {
     await page.goto("./");
-    await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
-      name: "mage.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(exportCharacter(c)),
-    });
+    await importCharacter(page, c, "mage.json");
     await page.evaluate(
       ([key, value]) => localStorage.setItem(key, value),
       [THEME_KEY, theme],

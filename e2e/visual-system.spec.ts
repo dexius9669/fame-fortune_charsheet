@@ -1,24 +1,18 @@
-import { test, expect, type Page } from "@playwright/test";
+import { importCharacter, uploadJson } from "./helpers";
+import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { magician } from "../tests/helpers";
 import { finishCreation } from "../src/engine/character";
-import { exportCharacter } from "../src/storage";
 
 const fixture = new URL("../tests/fixtures/erzhan-v2.json", import.meta.url);
-async function importText(page: Page, text: string) {
-  await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
-    name: "character.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(text),
-  });
-}
+
 const px = (value: string) => Number.parseFloat(value);
 
 test("дизайн-система: ширина, типографика, действия и масштабирование", async ({
   page,
 }) => {
   await page.goto("./");
-  await importText(page, await readFile(fixture, "utf8"));
+  await uploadJson(page, await readFile(fixture, "utf8"), "character.json");
   await page.setViewportSize({ width: 1920, height: 1080 });
   const shell = await page.locator(".app-shell").boundingBox();
   expect(shell!.width).toBeLessThanOrEqual(832);
@@ -90,7 +84,7 @@ test("клавиатура и обе темы: фокус, переключат�
   await page.goto("./");
   const c = magician();
   finishCreation(c);
-  await importText(page, exportCharacter(c));
+  await importCharacter(page, c, "character.json");
   await page.locator(".skip-link").focus();
   await expect(page.locator(".skip-link")).toBeFocused();
   await page.keyboard.press("Enter");
