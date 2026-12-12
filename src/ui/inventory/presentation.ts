@@ -1,0 +1,36 @@
+import { type Item, type Character } from "../../model/character";
+import {
+  ammunitionType,
+  canEquip,
+  isAccessible,
+  itemDefinition,
+} from "../../engine/equipment";
+
+export const burdenName = (rank: number, name: string) =>
+  rank ? name : "Не обременён";
+export const inventoryLocations = (c: Character) => [
+  { value: "self", label: "При себе" },
+  { value: "stashed", label: "Хранилище" },
+  ...c.companions.map((x) => ({
+    value: x.id,
+    label: x.name + (isAccessible(c, x.id) ? "" : " · вне отряда"),
+  })),
+];
+export const inventorySections = [
+  { id: "worn", name: "Надето" },
+  { id: "weapons", name: "Вооружение" },
+  { id: "self", name: "При себе" },
+  { id: "supplies", name: "Расходные материалы" },
+];
+export const inventoryGroupFor = (item: Item) =>
+  item.location !== "self"
+    ? item.location
+    : ["weapon", "shield"].includes(itemDefinition(item).category)
+      ? "weapons"
+      : item.equipped && canEquip(item)
+        ? "worn"
+        : ammunitionType(item) ||
+            ["provisions"].includes(itemDefinition(item).category) ||
+            ["waterskin", "torches", "oil"].includes(itemDefinition(item).id)
+          ? "supplies"
+          : "self";

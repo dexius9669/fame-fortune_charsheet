@@ -3,7 +3,7 @@ import { MagicItemCard } from "./MagicItems";
 import { inheritanceMoney, rollInheritance } from "../engine/inheritance";
 import { formatMoney } from "../engine/core";
 import { Field, Section, type ScreenProps } from "./shared";
-import { MagicItemEditor } from "./Inventory";
+import { MagicItemEditor } from "./inventory/MagicItemEditor";
 
 export function Inheritance(props: ScreenProps) {
   const { c, change } = props;

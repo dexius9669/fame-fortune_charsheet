@@ -25,7 +25,7 @@ import { Checks } from "./Checks";
 import { combatConditions, Derived, Health } from "./Sheet";
 import { Armament } from "./Armament";
 import { Errors, Modal, Section, type ScreenProps } from "./shared";
-import { LogisticsSummary } from "./Inventory";
+import { LogisticsSummary } from "./inventory/LogisticsSummary";
 import { characterWarnings } from "../engine/character";
 import { ReceiveStockButton } from "./StockControls";
 
