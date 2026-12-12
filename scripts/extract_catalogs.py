@@ -270,12 +270,18 @@ for title in ['Дварф','Тролль','Фея','Эльф']:
 result=dict(version='3.3.16',sourceHeader='3.3.16; 11.12.2026',sourceSha256=hashlib.sha256(SOURCE.read_bytes()).hexdigest(),
             spells=spells,gear=gear,courses=courses,magicItems=magic,traditions=traditions,sections=sections)
 output=ROOT/'src/data/catalogs.json'
-serialized=json.dumps(result,ensure_ascii=False,indent=2)+'\n'
+runtime = {k: v for k, v in result.items() if k != 'sections'}
+runtime['inheritanceSwordBody'] = next(x['body'] for x in sections if x['title'] == 'Мечи' and x['depth'] == 3)
+serialized=json.dumps(runtime,ensure_ascii=False,indent=2)+'\n'
+reference_output=ROOT/'src/data/sections.json'
+reference_serialized=json.dumps(sections,ensure_ascii=False,indent=2)+'\n'
 parser=argparse.ArgumentParser()
 parser.add_argument('--check',action='store_true')
 args=parser.parse_args()
 if args.check:
     assert output.read_text()==serialized,'Catalogs differ: run python3 scripts/extract_catalogs.py'
+    assert reference_output.read_text()==reference_serialized,'Reference differs: run python3 scripts/extract_catalogs.py'
 else:
     output.write_text(serialized)
+    reference_output.write_text(reference_serialized)
 print(json.dumps({k:len(result[k]) for k in ['spells','gear','courses','magicItems','traditions','sections']},ensure_ascii=False))

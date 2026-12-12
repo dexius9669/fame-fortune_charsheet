@@ -17,6 +17,12 @@ import {
 import { makeItem } from "../src/engine/equipment";
 import { person, magician, trained } from "./helpers";
 
+const sections = JSON.parse(readFileSync("src/data/sections.json", "utf8")) as {
+  id: string;
+  title: string;
+  body: string;
+}[];
+
 function memory() {
   const data = new Map<string, string>();
   return {
@@ -76,11 +82,11 @@ describe("Хранение и JSON", () => {
     saveRepository(saved, 1, store);
     expect(store.getItem(BACKUP_KEY)).toBe(raw);
   });
-  it("не перезаписывает персонажа при совпадении идентификатора", () => {
+  it("проверка JSON сохраняет идентификатор; решение о замене/копии принимает Игрок", () => {
     const c = person(),
-      result = importJson(exportCharacter(c), [c]);
-    expect(result.copies).toBe(1);
-    expect(result.characters[0].id).not.toBe(c.id);
+      result = importJson(exportCharacter(c));
+    expect(result.characters[0].id).toBe(c.id);
+    expect(result.characters[0]).not.toBe(c);
     expect(c.identity.name).toBe("Кенхельм");
   });
   it("восстанавливает все записи резервной копии", () => {
@@ -218,9 +224,7 @@ describe("Полнота и нормативные значения катало
     expect(gearById["ration-tinned"].packSize).toBe(7);
   });
   it("содержит новую классификацию доспехов без лат", () => {
-    const armor = catalogs.sections.find(
-      (x) => x.title === "Доспехи / Одежда",
-    )!;
+    const armor = sections.find((x) => x.title === "Доспехи / Одежда")!;
     expect(armor.body).toContain("усиленный кольчужный доспех");
     expect(armor.body).toContain("полный кольчужный доспех");
     expect(armor.body).toContain("кольчужный хауберк");
@@ -228,14 +232,10 @@ describe("Полнота и нормативные значения катало
     expect(armor.body).not.toContain("|Латы|");
   });
   it("сохраняет все разделы исходника и руническую письменность", () => {
-    expect(catalogs.sections).toHaveLength(484);
+    expect(sections).toHaveLength(484);
+    expect(sections.some((x) => x.id === "контрзаклинание")).toBe(false);
     expect(
-      catalogs.sections.some(
-        (x) => x.id === "контрзаклинание",
-      ),
-    ).toBe(false);
-    expect(
-      catalogs.sections.some(
+      sections.some(
         (x) =>
           x.title === "Магическая письменность" &&
           x.body.includes("ᚠ") &&

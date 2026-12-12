@@ -569,12 +569,15 @@ function LegacyPreparation({ change }: ScreenProps) {
 }
 export function ActiveEffects(props: ScreenProps) {
   const { c, change } = props;
+  const [endedOpen, setEndedOpen] = useState(false);
+  const [endedLimit, setEndedLimit] = useState(50);
   const effects = c.magic.effects,
     active = effects.filter(
       (e) =>
         e.active || ["pending", "suspended", "due"].includes(e.status ?? ""),
     ),
-    ended = effects.filter((e) => !active.includes(e)),
+    activeSet = new Set(active),
+    ended = effects.filter((e) => !activeSet.has(e)),
     oldPrep = c.magic.preparation?.reviewRequired;
   if (!effects.length && !oldPrep) return null;
   const content = (
@@ -590,11 +593,20 @@ export function ActiveEffects(props: ScreenProps) {
         <EffectRow {...props} key={e.id} e={e} />
       ))}
       {!!ended.length && (
-        <details>
+        <details onToggle={(event) => setEndedOpen(event.currentTarget.open)}>
           <summary>Окончившиеся воздействия · {ended.length}</summary>
-          {ended.map((e) => (
-            <EffectRow {...props} key={e.id} e={e} />
-          ))}
+          {endedOpen && (
+            <>
+              {ended.slice(0, endedLimit).map((e) => (
+                <EffectRow {...props} key={e.id} e={e} />
+              ))}
+              {ended.length > endedLimit && (
+                <button onClick={() => setEndedLimit((n) => n + 50)}>
+                  Показать ещё 50 воздействий
+                </button>
+              )}
+            </>
+          )}
         </details>
       )}
       <details>

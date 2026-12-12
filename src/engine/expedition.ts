@@ -15,10 +15,16 @@ import {
 } from "./equipment";
 
 /** A projection of the load engine, including joint rounding and container attribution. */
-export function loadView(c: Character, ids: string[], location?: string) {
+export function loadView(
+  c: Character,
+  ids: string[],
+  location?: string,
+  projection?: ReturnType<typeof inventoryLoad>,
+) {
   const selected = new Set(ids),
     rows = c.items.filter((x) => selected.has(x.id));
-  const result = inventoryLoad(c, location ?? rows[0]?.location ?? "self");
+  const result =
+    projection ?? inventoryLoad(c, location ?? rows[0]?.location ?? "self");
   let load = 0,
     shared = false,
     included = false;

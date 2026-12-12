@@ -1,0 +1,521 @@
+{
+  "base": "4d9b5ca55c03ef9c7ba1be75235afd7ba98534bf",
+  "buildBytes": 2288251,
+  "jsBytes": 1946996,
+  "jsGzip": 458654,
+  "desktopCPU": 1,
+  "mobileCPU": 4,
+  "networkMbps": {
+    "desktop": 20,
+    "mobile": 1.6
+  },
+  "latencyMs": {
+    "desktop": 20,
+    "mobile": 100
+  },
+  "samples": [
+    {
+      "profile": "desktop",
+      "characters": 1,
+      "items": 15,
+      "run": 0,
+      "timings": {
+        "ready": 501,
+        "load": 280,
+        "jsBytes": 458654,
+        "Имущество": 235,
+        "Журнал": 91,
+        "Магия": 185,
+        "Персонаж": 82,
+        "serializeNode": 0.1821390000000065,
+        "saveBrowser": 0
+      }
+    },
+    {
+      "profile": "desktop",
+      "characters": 1,
+      "items": 15,
+      "run": 1,
+      "timings": {
+        "ready": 411,
+        "load": 277.79999999993015,
+        "jsBytes": 458654,
+        "Имущество": 214,
+        "Журнал": 76,
+        "Магия": 302,
+        "Персонаж": 63,
+        "serializeNode": 0.18409199999996417,
+        "saveBrowser": 0.10000000009313226
+      }
+    },
+    {
+      "profile": "desktop",
+      "characters": 1,
+      "items": 15,
+      "run": 2,
+      "timings": {
+        "ready": 421,
+        "load": 264.4000000000233,
+        "jsBytes": 458654,
+        "Имущество": 135,
+        "Журнал": 118,
+        "Магия": 272,
+        "Персонаж": 73,
+        "serializeNode": 0.1819789999999557,
+        "saveBrowser": 0.09999999997671694
+      }
+    },
+    {
+      "profile": "desktop",
+      "characters": 10,
+      "items": 15,
+      "run": 0,
+      "timings": {
+        "ready": 391,
+        "load": 259.89999999990687,
+        "jsBytes": 458654,
+        "Имущество": 173,
+        "Журнал": 89,
+        "Магия": 283,
+        "Персонаж": 51,
+        "serializeNode": 4.504256000000169,
+        "saveBrowser": 0.5999999999767169
+      }
+    },
+    {
+      "profile": "desktop",
+      "characters": 10,
+      "items": 15,
+      "run": 1,
+      "timings": {
+        "ready": 363,
+        "load": 258,
+        "jsBytes": 458654,
+        "Имущество": 312,
+        "Журнал": 92,
+        "Магия": 186,
+        "Персонаж": 72,
+        "serializeNode": 2.4138760000005277,
+        "saveBrowser": 1.5
+      }
+    },
+    {
+      "profile": "desktop",
+      "characters": 10,
+      "items": 15,
+      "run": 2,
+      "timings": {
+        "ready": 452,
+        "load": 267.9000000000233,
+        "jsBytes": 458654,
+        "Имущество": 209,
+        "Журнал": 78,
+        "Магия": 285,
+        "Персонаж": 85,
+        "serializeNode": 0.9879000000000815,
+        "saveBrowser": 0.6999999999534339
+      }
+    },
+    {
+      "profile": "desktop",
+      "characters": 50,
+      "items": 15,
+      "run": 0,
+      "timings": {
+        "ready": 375,
+        "load": 293.69999999995343,
+        "jsBytes": 458654,
+        "Имущество": 225,
+        "Журнал": 76,
+        "Магия": 262,
+        "Персонаж": 36,
+        "serializeNode": 4.5742170000012266,
+        "saveBrowser": 4.099999999976717
+      }
+    },
+    {
+      "profile": "desktop",
+      "characters": 50,
+      "items": 15,
+      "run": 1,
+      "timings": {
+        "ready": 389,
+        "load": 300.4000000000233,
+        "jsBytes": 458654,
+        "Имущество": 172,
+        "Журнал": 89,
+        "Магия": 159,
+        "Персонаж": 41,
+        "serializeNode": 4.15214399999968,
+        "saveBrowser": 3.800000000046566
+      }
+    },
+    {
+      "profile": "desktop",
+      "characters": 50,
+      "items": 15,
+      "run": 2,
+      "timings": {
+        "ready": 376,
+        "load": 289.69999999995343,
+        "jsBytes": 458654,
+        "Имущество": 185,
+        "Журнал": 100,
+        "Магия": 273,
+        "Персонаж": 42,
+        "serializeNode": 4.304357999999411,
+        "saveBrowser": 3.5
+      }
+    },
+    {
+      "profile": "desktop",
+      "characters": 1,
+      "items": 100,
+      "run": 0,
+      "timings": {
+        "ready": 6396,
+        "load": 266.70000000006985,
+        "jsBytes": 458654,
+        "Имущество": 336,
+        "Журнал": 155,
+        "Магия": 4271,
+        "Персонаж": 4049,
+        "serializeNode": 4.170307999997021,
+        "saveBrowser": 2.300000000046566
+      }
+    },
+    {
+      "profile": "desktop",
+      "characters": 1,
+      "items": 100,
+      "run": 1,
+      "timings": {
+        "ready": 5923,
+        "load": 297.29999999993015,
+        "jsBytes": 458654,
+        "Имущество": 380,
+        "Журнал": 62,
+        "Магия": 5180,
+        "Персонаж": 4990,
+        "serializeNode": 2.52042299999448,
+        "saveBrowser": 2.299999999930151
+      }
+    },
+    {
+      "profile": "desktop",
+      "characters": 1,
+      "items": 100,
+      "run": 2,
+      "timings": {
+        "ready": 8471,
+        "load": 302.69999999995343,
+        "jsBytes": 458654,
+        "Имущество": 464,
+        "Журнал": 87,
+        "Магия": 5031,
+        "Персонаж": 4996,
+        "serializeNode": 6.535205000000133,
+        "saveBrowser": 4
+      }
+    },
+    {
+      "profile": "desktop",
+      "characters": 1,
+      "items": 500,
+      "run": 0,
+      "timings": {
+        "ready": 6467,
+        "load": 312.5999999999767,
+        "jsBytes": 458654,
+        "Имущество": 623,
+        "Журнал": 99,
+        "Магия": 5322,
+        "Персонаж": 4142,
+        "serializeNode": 4.903153999999631,
+        "saveBrowser": 3.299999999930151
+      }
+    },
+    {
+      "profile": "desktop",
+      "characters": 1,
+      "items": 500,
+      "run": 1,
+      "timings": {
+        "ready": 6690,
+        "load": 326.0999999999767,
+        "jsBytes": 458654,
+        "Имущество": 687,
+        "Журнал": 153,
+        "Магия": 4773,
+        "Персонаж": 7985,
+        "serializeNode": 15.945823000001837,
+        "saveBrowser": 3.5
+      }
+    },
+    {
+      "profile": "desktop",
+      "characters": 1,
+      "items": 500,
+      "run": 2,
+      "timings": {
+        "ready": 13117,
+        "load": 373.80000000004657,
+        "jsBytes": 458654,
+        "Имущество": 820,
+        "Журнал": 125,
+        "Магия": 7018,
+        "Персонаж": 8769,
+        "serializeNode": 9.724463999998989,
+        "saveBrowser": 3.900000000023283
+      }
+    },
+    {
+      "profile": "desktop",
+      "characters": 1,
+      "items": 1000,
+      "run": 0,
+      "timings": {
+        "ready": 7512,
+        "load": 320.29999999993015,
+        "jsBytes": 458654,
+        "Имущество": 1070,
+        "Журнал": 195,
+        "Магия": 4581,
+        "Персонаж": 4314,
+        "serializeNode": 21.419764999998733,
+        "saveBrowser": 5.799999999930151
+      }
+    },
+    {
+      "profile": "desktop",
+      "characters": 1,
+      "items": 1000,
+      "run": 1,
+      "timings": {
+        "ready": 6704,
+        "load": 318.19999999995343,
+        "jsBytes": 458654,
+        "Имущество": 1052,
+        "Журнал": 198,
+        "Магия": 4735,
+        "Персонаж": 5799,
+        "serializeNode": 8.599094000004698,
+        "saveBrowser": 8.900000000023283
+      }
+    },
+    {
+      "profile": "desktop",
+      "characters": 1,
+      "items": 1000,
+      "run": 2,
+      "timings": {
+        "ready": 8968,
+        "load": 339.4000000000233,
+        "jsBytes": 458654,
+        "Имущество": 1224,
+        "Журнал": 192,
+        "Магия": 4426,
+        "Персонаж": 4771,
+        "serializeNode": 10.061000999994576,
+        "saveBrowser": 12
+      }
+    },
+    {
+      "profile": "mobile",
+      "characters": 1,
+      "items": 15,
+      "run": 0,
+      "timings": {
+        "ready": 3344,
+        "load": 2638.29999999993,
+        "jsBytes": 458654,
+        "Имущество": 769,
+        "Журнал": 435,
+        "Магия": 260,
+        "Персонаж": 433,
+        "serializeNode": 0.20016500000019732,
+        "saveBrowser": 1.5
+      }
+    },
+    {
+      "profile": "mobile",
+      "characters": 1,
+      "items": 15,
+      "run": 1,
+      "timings": {
+        "ready": 2894,
+        "load": 2552.8000000000466,
+        "jsBytes": 458654,
+        "Имущество": 764,
+        "Журнал": 675,
+        "Магия": 246,
+        "Персонаж": 193,
+        "serializeNode": 0.1369219999996858,
+        "saveBrowser": 0.5999999998603016
+      }
+    },
+    {
+      "profile": "mobile",
+      "characters": 1,
+      "items": 15,
+      "run": 2,
+      "timings": {
+        "ready": 2999,
+        "load": 2552.6999999999534,
+        "jsBytes": 458654,
+        "Имущество": 789,
+        "Журнал": 407,
+        "Магия": 217,
+        "Персонаж": 212,
+        "serializeNode": 0.12791899999865564,
+        "saveBrowser": 0.10000000009313226
+      }
+    },
+    {
+      "profile": "mobile",
+      "characters": 10,
+      "items": 15,
+      "run": 0,
+      "timings": {
+        "ready": 3131,
+        "load": 2642.5999999998603,
+        "jsBytes": 458654,
+        "Имущество": 774,
+        "Журнал": 454,
+        "Магия": 264,
+        "Персонаж": 224,
+        "serializeNode": 1.0057459999989078,
+        "saveBrowser": 6.600000000093132
+      }
+    },
+    {
+      "profile": "mobile",
+      "characters": 10,
+      "items": 15,
+      "run": 1,
+      "timings": {
+        "ready": 2995,
+        "load": 2579.600000000093,
+        "jsBytes": 458654,
+        "Имущество": 801,
+        "Журнал": 205,
+        "Магия": 204,
+        "Персонаж": 210,
+        "serializeNode": 0.9832030000034138,
+        "saveBrowser": 3
+      }
+    },
+    {
+      "profile": "mobile",
+      "characters": 10,
+      "items": 15,
+      "run": 2,
+      "timings": {
+        "ready": 2915,
+        "load": 2565.9000000001397,
+        "jsBytes": 458654,
+        "Имущество": 801,
+        "Журнал": 392,
+        "Магия": 216,
+        "Персонаж": 165,
+        "serializeNode": 0.8322489999991376,
+        "saveBrowser": 3.7000000001862645
+      }
+    },
+    {
+      "profile": "mobile",
+      "characters": 50,
+      "items": 15,
+      "run": 0,
+      "timings": {
+        "ready": 3155,
+        "load": 2788.2000000001863,
+        "jsBytes": 458654,
+        "Имущество": 1077,
+        "Журнал": 583,
+        "Магия": 345,
+        "Персонаж": 219,
+        "serializeNode": 4.027750000001106,
+        "saveBrowser": 16.399999999906868
+      }
+    },
+    {
+      "profile": "mobile",
+      "characters": 50,
+      "items": 15,
+      "run": 1,
+      "timings": {
+        "ready": 3008,
+        "load": 2603.1999999999534,
+        "jsBytes": 458654,
+        "Имущество": 854,
+        "Журнал": 483,
+        "Магия": 233,
+        "Персонаж": 253,
+        "serializeNode": 5.635225000005448,
+        "saveBrowser": 19.399999999906868
+      }
+    },
+    {
+      "profile": "mobile",
+      "characters": 50,
+      "items": 15,
+      "run": 2,
+      "timings": {
+        "ready": 3098,
+        "load": 2672.8000000000466,
+        "jsBytes": 458654,
+        "Имущество": 1221,
+        "Журнал": 186,
+        "Магия": 265,
+        "Персонаж": 165,
+        "serializeNode": 10.560464000001957,
+        "saveBrowser": 17
+      }
+    },
+    {
+      "profile": "mobile",
+      "characters": 1,
+      "items": 100,
+      "run": 0,
+      "timings": {
+        "ready": 62065,
+        "load": 2668.4000000001397,
+        "jsBytes": 458654,
+        "Имущество": 1714,
+        "Журнал": 257,
+        "Магия": 46295,
+        "Персонаж": 50617,
+        "serializeNode": 2.8271660000027623,
+        "saveBrowser": 5.899999999906868
+      }
+    },
+    {
+      "profile": "mobile",
+      "characters": 1,
+      "items": 500,
+      "run": 0,
+      "timings": {
+        "ready": 51112,
+        "load": 2790.600000000093,
+        "jsBytes": 458654,
+        "Имущество": 2678,
+        "shopSearch": 1177,
+        "inventorySave": 2323,
+        "Журнал": 651,
+        "journal1000": 1292,
+        "Магия": 39613,
+        "Персонаж": 40395,
+        "serializeNode": 17.06016299998737,
+        "saveBrowser": 26
+      }
+    }
+  ],
+  "incomplete": [
+    {
+      "profile": "mobile",
+      "items": 1000,
+      "result": "Renderer crashed during the large history navigation; no completed timing. Concurrent functional runs shared the container; reproduced baseline slowdown, not a physical-device claim."
+    }
+  ]
+}

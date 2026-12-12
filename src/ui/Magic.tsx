@@ -478,6 +478,12 @@ export function Magic({ c, change }: ScreenProps) {
           >
             Начать подготовку и накопить Напряжение
           </button>
+          {prepared?.status.startsWith("Прервано") && (
+            <p role="status">
+              {prepared.status}. Накопленное Напряжение сохраняется; новую
+              подготовку начинают заново.
+            </p>
+          )}
           {prepared?.status === "preparing" && !prepared.reviewRequired && (
             <div className="preparation">
               <h3>

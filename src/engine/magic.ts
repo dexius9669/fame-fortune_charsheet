@@ -383,7 +383,13 @@ export function interruptCast(c: Character, reason = "Прервано попа�
     }
   }
 }
+/** A prohibiting state is an interruption, never a pause; accumulated strain stays spent. */
+export function reconcilePreparation(c: Character) {
+  if (c.magic.preparation?.status === "preparing" && modifiers(c).blocksMagic)
+    interruptCast(c, "Прервано: состояние препятствует подготовке магии");
+}
 export function advancePreparation(c: Character) {
+  reconcilePreparation(c);
   const prep = c.magic.preparation;
   if (!prep || prep.status !== "preparing") return;
   if (prep.reviewRequired)
@@ -947,6 +953,8 @@ export function useScroll(
   cost: number,
 ) {
   requireResolvedEvents(c);
+  if (modifiers(c).blocksMagic)
+    throw new Error("Текущее состояние препятствует подготовке магии.");
   const item = owned(c).find((x) => x.id === itemId),
     formula = spellById[formulaId];
   if (!item || !formula)
@@ -1051,6 +1059,8 @@ export function activateRenewable(
   baseCost: number,
 ) {
   requireResolvedEvents(c);
+  if (modifiers(c).blocksMagic)
+    throw new Error("Текущее состояние препятствует подготовке магии.");
   const item = owned(c).find((x) => x.id === itemId && x.location === "self"),
     formula = spellById[formulaId];
   if (!item || !formula || !item.magic.formulaIds.includes(formulaId))
@@ -1436,6 +1446,15 @@ function elapseMagic(c: Character, hours: number) {
   if (healthStatus(c) === "Погиб") c.vitals.dead = true;
 }
 export function reconcileMagicItems(c: Character) {
+  reconcilePreparation(c);
+  const contactSources = new Set(
+    c.magic.effects
+      .filter(
+        (x) => (x.active || x.status === "pending") && x.contact !== false,
+      )
+      .map((x) => x.sourceItemId),
+  );
+  const itemIds = new Set(c.items.map((x) => x.id));
   for (const item of c.items)
     if (
       item.status !== "owned" ||
@@ -1443,15 +1462,7 @@ export function reconcileMagicItems(c: Character) {
       item.location !== "self" ||
       !item.equipped
     ) {
-      if (
-        item.magic.activeMode ||
-        c.magic.effects.some(
-          (x) =>
-            x.sourceItemId === item.id &&
-            (x.active || x.status === "pending") &&
-            x.contact !== false,
-        )
-      )
+      if (item.magic.activeMode || contactSources.has(item.id))
         stopItemEffect(c, item.id, "Утрачен контакт с предметом");
       if (
         c.magic.preparation?.itemId === item.id &&
@@ -1462,7 +1473,7 @@ export function reconcileMagicItems(c: Character) {
   for (const e of c.magic.effects)
     if (
       e.sourceItemId &&
-      !c.items.some((x) => x.id === e.sourceItemId) &&
+      !itemIds.has(e.sourceItemId) &&
       e.contact !== false &&
       (e.active || e.status === "pending")
     )

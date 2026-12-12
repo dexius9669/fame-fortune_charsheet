@@ -33,7 +33,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run dev -- --port 4173 --strictPort",
+    command: process.env.CAMPAIGN_PERF
+      ? "npm run preview -- --port 4173 --strictPort"
+      : "npm run dev -- --port 4173 --strictPort",
     url: "http://127.0.0.1:4173/fame-fortune_charsheet/",
     reuseExistingServer: !process.env.CI,
   },

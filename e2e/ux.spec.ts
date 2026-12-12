@@ -432,6 +432,12 @@ test("E: после приключения обучение, добыча, эк�
   expect((await download).suggestedFilename()).toContain(".json");
   const after = await saved(page);
   await importCharacter(page, after);
+  await page
+    .getByRole("combobox", { name: "Действие для Кенхельм", exact: true })
+    .selectOption("copy");
+  await page
+    .getByRole("button", { name: "Импортировать выбранных", exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { name: /Кенхельм \(импорт\)/ }),
   ).toBeVisible();

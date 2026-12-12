@@ -58,8 +58,15 @@ export function purchaseReceipts(c: Character, catalogId?: string) {
         .map(purchaseKey),
     ),
   ];
+  const byKey = new Map<string, Character["items"]>();
+  for (const item of c.items) {
+    const key = purchaseKey(item);
+    const parts = byKey.get(key) ?? [];
+    if (!byKey.has(key)) byKey.set(key, parts);
+    parts.push(item);
+  }
   return keys.map((key) => {
-    const parts = c.items.filter((x) => purchaseKey(x) === key);
+    const parts = byKey.get(key)!;
     return {
       id: parts[0].id,
       parts,

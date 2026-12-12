@@ -323,6 +323,12 @@ test("JSON, конфликт идентификаторов, поврежден�
   finishCreation(c);
   await importCharacter(page, c);
   await importCharacter(page, c);
+  await page
+    .getByRole("combobox", { name: "Действие для Герой JSON", exact: true })
+    .selectOption("copy");
+  await page
+    .getByRole("button", { name: "Импортировать выбранных", exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Герой JSON (импорт)", exact: true }),
   ).toBeVisible();

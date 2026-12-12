@@ -130,6 +130,8 @@ export function Inventory(props: ScreenProps) {
   const [batch, setBatch] = useState(false),
     [waterIds, setWaterIds] = useState<string[]>([]),
     [harness, setHarness] = useState("");
+  const [openStock, setOpenStock] = useState<string[]>([]);
+  const [stockLimits, setStockLimits] = useState<Record<string, number>>({});
   const [expanded, setExpanded] = useState(""),
     [custom, setCustom] = useState(false),
     [sale, setSale] = useState(""),
@@ -185,6 +187,14 @@ export function Inventory(props: ScreenProps) {
       : "";
     change((d) => setItemStatus(d, item.id, status, reason));
   };
+  // One normative load projection per carrier and render, shared by item/group rows.
+  const loadProjections = new Map<string, ReturnType<typeof inventoryLoad>>();
+  const viewLoad = (ids: string[]) => {
+    const location = c.items.find((x) => x.id === ids[0])?.location ?? "self";
+    if (!loadProjections.has(location))
+      loadProjections.set(location, inventoryLoad(c, location));
+    return loadView(c, ids, location, loadProjections.get(location));
+  };
   const renderItem = (item: Item) => {
     const def = itemDefinition(item),
       displayName = inventoryName(item),
@@ -196,7 +206,7 @@ export function Inventory(props: ScreenProps) {
         c.combat.activeWeaponId === undefined
           ? item.primary
           : c.combat.activeWeaponId === item.id,
-      details = loadView(c, [item.id]);
+      details = viewLoad([item.id]);
     return (
       <article
         className="inventory-row"
@@ -680,7 +690,7 @@ export function Inventory(props: ScreenProps) {
           ["torches", "ration", "ration-tinned", "oil"].includes(
             groupDefinition.id,
           ) || !!first.feedFor;
-      const details = loadView(c, ids),
+      const details = viewLoad(ids),
         water = groupDefinition.id === "waterskin",
         stock = water ? waterStock(c, ids) : null;
       return (
@@ -740,9 +750,35 @@ export function Inventory(props: ScreenProps) {
               </>
             )}
           </div>
-          <details className="inventory-expand">
+          <details
+            className="inventory-expand"
+            onToggle={(event) => {
+              const open = event.currentTarget.open;
+              setOpenStock((current) =>
+                open
+                  ? [...new Set([...current, first.id])]
+                  : current.filter((id) => id !== first.id),
+              );
+            }}
+          >
             <summary>Части запаса и история · {group.length}</summary>
-            {group.map(renderItem)}
+            {openStock.includes(first.id) && (
+              <>
+                {group.slice(0, stockLimits[first.id] ?? 100).map(renderItem)}
+                {group.length > (stockLimits[first.id] ?? 100) && (
+                  <button
+                    onClick={() =>
+                      setStockLimits((current) => ({
+                        ...current,
+                        [first.id]: (current[first.id] ?? 100) + 100,
+                      }))
+                    }
+                  >
+                    Показать ещё 100 предметов
+                  </button>
+                )}
+              </>
+            )}
           </details>
         </article>
       );

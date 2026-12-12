@@ -8,11 +8,29 @@ import { charm } from "../tests/viii-1-helpers";
 
 async function load(page: Page, c: Character) {
   await page.goto("./");
+  const exists = await page.evaluate(
+    ({ key, id }) =>
+      JSON.parse(
+        localStorage.getItem(key) ?? '{"characters":[]}',
+      ).characters.some((x: { id: string }) => x.id === id),
+    { key: STORAGE_KEY, id: c.id },
+  );
   await page.getByLabel("Импорт JSON", { exact: true }).setInputFiles({
     name: "ix1.json",
     mimeType: "application/json",
     buffer: Buffer.from(exportCharacter(c)),
   });
+  if (exists) {
+    await page
+      .getByRole("combobox", {
+        name: `Действие для ${c.identity.name || "Без имени"}`,
+        exact: true,
+      })
+      .selectOption("replace");
+    await page
+      .getByRole("button", { name: "Импортировать выбранных", exact: true })
+      .click();
+  }
 }
 async function saved(page: Page): Promise<Character> {
   return page.evaluate((key) => {

@@ -5,6 +5,8 @@ import base from "./playwright.config";
 export default defineConfig({
   ...base,
   testMatch: [
+    "campaign-data.spec.ts",
+    "campaign-play.spec.ts",
     "polish.spec.ts",
     "polish-visual.spec.ts",
     "release-fixes.spec.ts",
