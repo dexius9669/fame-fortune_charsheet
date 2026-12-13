@@ -1,3 +1,4 @@
+import { preparationState } from "../model/preparation";
 import { z } from "zod";
 import { characterSchema, type Character } from "../model/character";
 import { courseById, gearById, spellById } from "../data";
@@ -146,7 +147,7 @@ export function validateCharacter(input: unknown): Character {
   if (c.companions.some((x) => ["self", "stashed"].includes(x.id)))
     throw new Error("Недопустимый идентификатор носильщика.");
   const prep = c.magic.preparation;
-  if (prep?.status === "preparing") {
+  if (prep && preparationState(prep) === "preparing") {
     if (prep.formulaId && !Object.hasOwn(spellById, prep.formulaId))
       throw new Error("Неизвестная формула подготовки.");
     if (prep.itemId && !c.items.some((x) => x.id === prep.itemId))

@@ -264,9 +264,9 @@ describe("Накопление, подготовка, отмена и отдых
     const c = magician();
     const f = formula("Создание плодов");
     startCast(c, f.id, 1);
-    expect(c.magic.preparation?.status).toBe("preparing");
+    expect(c.magic.preparation?.state).toBe("preparing");
     advancePreparation(c);
-    expect(c.magic.preparation?.status).toBe("Завершено");
+    expect(c.magic.preparation?.state).toBe("completed");
   });
 });
 describe("Наследство", () => {

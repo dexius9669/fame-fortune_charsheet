@@ -46,14 +46,14 @@ describe("прерывание подготовки состоянием на г
       if (boundary === "advance") advancePreparation(c);
       if (boundary === "import")
         c = importJson(exportCharacter(c)).characters[0];
-      expect(c.magic.preparation!.status).toContain("Прервано");
+      expect(c.magic.preparation!.state).toBe("interrupted");
       expect(c.magic.strain).toBe(strain);
       expect(c.magic.effects).toHaveLength(1);
       expect(c.magic.effects[0]).toEqual(active);
       c.combat.paralyzed = false;
       for (let i = 0; i < 10; i++) advancePreparation(c);
       expect(c.magic.effects).toHaveLength(1);
-      expect(c.magic.preparation!.status).toContain("Прервано");
+      expect(c.magic.preparation!.state).toBe("interrupted");
     },
   );
   it("особое запрещающее состояние прерывает, штраф или замедление сами по себе не прерывают", () => {
@@ -64,10 +64,10 @@ describe("прерывание подготовки состоянием на г
     c.vitals.conditions[0].speed = 0.5;
     c.vitals.conditions[0].action = -2;
     reconcileMagicItems(c);
-    expect(c.magic.preparation!.status).toBe("preparing");
+    expect(c.magic.preparation!.state).toBe("preparing");
     c.vitals.conditions[0].blocksMagic = true;
     reconcileMagicItems(c);
-    expect(c.magic.preparation!.status).toContain("Прервано");
+    expect(c.magic.preparation!.state).toBe("interrupted");
   });
   it("пробуждение талисмана также прерывается без появления свойства", () => {
     const c = caster(),
@@ -77,7 +77,7 @@ describe("прерывание подготовки состоянием на г
     activateTalisman(c, item.id, "protection");
     block(c);
     advancePreparation(c);
-    expect(c.magic.preparation!.status).toContain("Прервано");
+    expect(c.magic.preparation!.state).toBe("interrupted");
     expect(item.magic.activeMode).toBe("");
     expect(c.magic.effects).toHaveLength(0);
   });
@@ -94,7 +94,7 @@ describe("прерывание подготовки состоянием на г
     expect(effect.linkState).toBe("suspended");
     expect(effect.active).toBe(false);
     expect(c.magic.strain).toBe(strain);
-    expect(c.magic.preparation!.status).toContain("Прервано");
+    expect(c.magic.preparation!.state).toBe("interrupted");
   });
   it("попадание без ранений прерывает отдельно от изменения числа ранений", () => {
     const c = caster();
@@ -131,7 +131,7 @@ describe("прерывание подготовки состоянием на г
     activateRenewable(c, item.id, f.id, 1);
     block(c);
     advancePreparation(c);
-    expect(c.magic.preparation!.status).toContain("Прервано");
+    expect(c.magic.preparation!.state).toBe("interrupted");
     expect(c.magic.effects).toHaveLength(0);
     expect(item.magic.lastUsedHour).toBeNull();
   });

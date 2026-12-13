@@ -618,15 +618,15 @@ test("подготовка прерывается Параличом через 
   await page.getByLabel("Закрыть диалог").click();
   await page.getByRole("button", { name: "Магия", exact: true }).click();
   const saved = await savedCharacter(page);
-  expect(saved.magic.preparation!.status).toContain("Прервано");
+  expect(saved.magic.preparation!.state).toBe("interrupted");
   expect(saved.magic.strain).toBe(c.magic.strain);
   expect(saved.magic.effects).toHaveLength(0);
   await expect(
     page.getByText(/Прервано: состояние препятствует/),
   ).toBeVisible();
   await page.reload();
-  expect((await savedCharacter(page)).magic.preparation!.status).toContain(
-    "Прервано",
+  expect((await savedCharacter(page)).magic.preparation!.state).toBe(
+    "interrupted",
   );
   const owner = person();
   owner.mode = "campaign";

@@ -27,7 +27,7 @@ export function caster(limit = 40) {
   return c;
 }
 export function finish(c: Character) {
-  while (c.magic.preparation?.status === "preparing") advancePreparation(c);
+  while (c.magic.preparation?.state === "preparing") advancePreparation(c);
 }
 export function cast(
   c: Character,

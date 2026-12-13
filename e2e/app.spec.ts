@@ -55,8 +55,8 @@ test("применение чужой традиции, отмена и сохр
     .getByRole("button", { name: "Отменить подготовку", exact: true })
     .click();
   await expect(page.locator(".preparation")).toHaveCount(0);
-  expect((await savedCharacter(page)).magic.preparation!.status).toBe(
-    "Отменено добровольно",
+  expect((await savedCharacter(page)).magic.preparation!.state).toBe(
+    "cancelled",
   );
   await page.reload();
   await expect(page.locator(".summary-strip")).toContainText("4 / 6");

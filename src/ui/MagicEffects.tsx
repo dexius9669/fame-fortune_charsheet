@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { preparationStatus } from "../model/preparation";
+import { preparationStatusText } from "../presentation/preparation";
 import { magicDefinition, type DurationKind } from "../engine/magic-items";
 import {
   advanceTime,
@@ -528,10 +530,55 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
     </article>
   );
 }
-function LegacyPreparation({ change }: ScreenProps) {
+function LegacyPreparation({ c, change }: ScreenProps) {
   const [reason, setReason] = useState(""),
     [amount, setAmount] = useState(0),
-    [kind, setKind] = useState<DurationKind>("minutes");
+    [kind, setKind] = useState<DurationKind>("minutes"),
+    [decision, setDecision] = useState<"" | "interrupted" | "cancelled">("");
+  const unknown =
+    preparationStatus(c.magic.preparation)?.reason === "unknown-status";
+  if (unknown)
+    return (
+      <details>
+        <summary>Уточнить старую подготовку · решение Рефери</summary>
+        <p>{preparationStatusText(c.magic.preparation)}.</p>
+        <p>
+          Уточните окончание этой записи. Напряжение, предметы, оставшееся время
+          и журнал воздействий сохранятся.
+        </p>
+        <Select
+          label="Состояние прежней подготовки"
+          value={decision}
+          onChange={(v) => setDecision(v as typeof decision)}
+          options={[
+            { value: "", label: "Выберите состояние" },
+            { value: "interrupted", label: "Подготовка была прервана" },
+            { value: "cancelled", label: "Подготовка была отменена" },
+          ]}
+        />
+        <Field
+          label="Основание решения Рефери"
+          value={reason}
+          onChange={setReason}
+        />
+        <button
+          disabled={!reason.trim() || !decision}
+          onClick={() =>
+            change((d) =>
+              reviewLegacyPreparation(
+                d,
+                reason,
+                undefined,
+                undefined,
+                decision || undefined,
+              ),
+            )
+          }
+        >
+          Зафиксировать состояние записи
+        </button>
+      </details>
+    );
   return (
     <details>
       <summary>Уточнить старую подготовку · решение Рефери</summary>

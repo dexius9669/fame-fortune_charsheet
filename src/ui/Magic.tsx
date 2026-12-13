@@ -1,3 +1,5 @@
+import { preparationState } from "../model/preparation";
+import { preparationStatusText } from "../presentation/preparation";
 import { ActiveEffects } from "./MagicEffects";
 import { formulaText, roundText } from "./text";
 import { useState } from "react";
@@ -478,50 +480,55 @@ export function Magic({ c, change }: ScreenProps) {
           >
             Начать подготовку и накопить Напряжение
           </button>
-          {prepared?.status.startsWith("Прервано") && (
+          {prepared && preparationState(prepared) === "interrupted" && (
             <p role="status">
-              {prepared.status}. Накопленное Напряжение сохраняется; новую
-              подготовку начинают заново.
+              {preparationStatusText(prepared)}. Накопленное Напряжение
+              сохраняется; новую подготовку начинают заново.
             </p>
           )}
-          {prepared?.status === "preparing" && !prepared.reviewRequired && (
-            <div className="preparation">
-              <h3>
-                {spellById[prepared.formulaId]?.name ?? "Пробуждение предмета"}{" "}
-                ·{" "}
-                {prepared.status === "preparing"
-                  ? "подготовка"
-                  : prepared.status}
-              </h3>
-              <p>
-                Осталось {prepared.remaining} из{" "}
-                {count(prepared.rounds, "раунда", "раундов", "раундов")}.
-                Собственного Напряжения оплачено {prepared.ownCost}; цель:{" "}
-                {prepared.target || "не указана"}.
-              </p>
-              {prepared.status === "preparing" && (
-                <div className="toolbar">
-                  <button onClick={() => change((d) => advancePreparation(d))}>
-                    Завершить раунд подготовки
-                  </button>
-                  <button onClick={() => change((d) => interruptCast(d))}>
-                    Попадание / прерывание
-                  </button>
-                  <button
-                    onClick={() =>
-                      change((d) => interruptCast(d, "Отменено добровольно"))
-                    }
-                  >
-                    Отменить подготовку
-                  </button>
-                </div>
-              )}
-              <p className="hint">
-                При прерывании или отмене Напряжение и возможности предмета не
-                возвращаются.
-              </p>
-            </div>
-          )}
+          {prepared &&
+            preparationState(prepared) === "preparing" &&
+            !prepared.reviewRequired && (
+              <div className="preparation">
+                <h3>
+                  {spellById[prepared.formulaId]?.name ??
+                    "Пробуждение предмета"}{" "}
+                  ·{" "}
+                  {preparationState(prepared) === "preparing"
+                    ? "подготовка"
+                    : preparationStatusText(prepared)}
+                </h3>
+                <p>
+                  Осталось {prepared.remaining} из{" "}
+                  {count(prepared.rounds, "раунда", "раундов", "раундов")}.
+                  Собственного Напряжения оплачено {prepared.ownCost}; цель:{" "}
+                  {prepared.target || "не указана"}.
+                </p>
+                {preparationState(prepared) === "preparing" && (
+                  <div className="toolbar">
+                    <button
+                      onClick={() => change((d) => advancePreparation(d))}
+                    >
+                      Завершить раунд подготовки
+                    </button>
+                    <button onClick={() => change((d) => interruptCast(d))}>
+                      Попадание / прерывание
+                    </button>
+                    <button
+                      onClick={() =>
+                        change((d) => interruptCast(d, "voluntary"))
+                      }
+                    >
+                      Отменить подготовку
+                    </button>
+                  </div>
+                )}
+                <p className="hint">
+                  При прерывании или отмене Напряжение и возможности предмета не
+                  возвращаются.
+                </p>
+              </div>
+            )}
         </Section>
       )}
       {c.mode === "campaign" && (

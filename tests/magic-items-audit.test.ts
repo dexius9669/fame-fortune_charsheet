@@ -80,7 +80,7 @@ describe.each(catalogs.magicItems)("$name: карта реализации", (d)
           activateTalisman(c, item.id, p.id, caster, "Цель определена");
           if (caster) advancePreparation(c);
           else complete(c);
-          expect(c.magic.preparation?.status).toBe("Завершено");
+          expect(c.magic.preparation?.state).toBe("completed");
           const effect = c.magic.effects.at(-1)!;
           expect(effect.property).toBe(p.id);
           expect(effect.durationKind).toBe(p.duration);

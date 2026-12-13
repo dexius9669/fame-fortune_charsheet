@@ -1,3 +1,9 @@
+import {
+  preparationState,
+  setPreparationState,
+  normalizePreparationState,
+  interruptionStatus,
+} from "../../model/preparation";
 import type { Character } from "../../model/character";
 import {
   requireResolvedEvents,
@@ -32,7 +38,7 @@ export function startCast(
   const formula = spellById[formulaId];
   if (!formula || !knownSpells(c).includes(formulaId))
     throw new Error("Формула не изучена.");
-  if (c.magic.preparation?.status === "preparing")
+  if (preparationState(c.magic.preparation) === "preparing")
     throw new Error(
       "Сначала завершите, отмените или прервите текущую подготовку.",
     );
@@ -120,19 +126,20 @@ export function startCast(
     rounds,
     remaining: rounds,
     target,
-    status: "preparing",
+    state: "preparing",
     kind: "formula",
     application,
     carrierId,
     timingVersion: 1,
   };
 }
-export function interruptCast(c: Character, reason = "Прервано попаданием") {
-  if (!c.magic.preparation || c.magic.preparation.status !== "preparing")
-    return;
-  c.magic.preparation.status = reason;
-  if (c.magic.preparation.itemId && c.magic.preparation.kind === "scroll") {
-    const item = c.items.find((x) => x.id === c.magic.preparation!.itemId);
+export function interruptCast(c: Character, reason = "hit") {
+  const prep = c.magic.preparation;
+  if (!prep || preparationState(prep) !== "preparing") return;
+  const next = interruptionStatus(reason);
+  setPreparationState(prep, next.state, next.reason, next.reasonText);
+  if (prep.itemId && prep.kind === "scroll") {
+    const item = c.items.find((x) => x.id === prep.itemId);
     if (item) {
       item.quantity = Math.max(0, item.quantity - 1);
       if (!item.quantity) item.status = "used";
@@ -141,19 +148,23 @@ export function interruptCast(c: Character, reason = "Прервано попа�
 }
 /** A prohibiting state is an interruption, never a pause; accumulated strain stays spent. */
 export function reconcilePreparation(c: Character) {
-  if (c.magic.preparation?.status === "preparing" && modifiers(c).blocksMagic)
-    interruptCast(c, "Прервано: состояние препятствует подготовке магии");
+  normalizePreparationState(c.magic.preparation);
+  if (
+    preparationState(c.magic.preparation) === "preparing" &&
+    modifiers(c).blocksMagic
+  )
+    interruptCast(c, "blocked-condition");
 }
 export function advancePreparation(c: Character) {
   reconcilePreparation(c);
   const prep = c.magic.preparation;
-  if (!prep || prep.status !== "preparing") return;
+  if (!prep || preparationState(prep) !== "preparing") return;
   if (prep.reviewRequired)
     throw new Error("Уточните старую подготовку по решению Рефери.");
   if (prep.kind === "restoration") {
     const e = c.magic.effects.find((x) => x.id === prep.restoreEffectId);
     if (!e || e.linkState === "broken") {
-      prep.status = "Прервано: связь разрушена";
+      setPreparationState(prep, "interrupted", "broken-link");
       return;
     }
     if (
@@ -166,7 +177,7 @@ export function advancePreparation(c: Character) {
   }
   prep.remaining = Math.max(0, prep.remaining - 1);
   if (!prep.remaining) {
-    prep.status = "Завершено";
+    setPreparationState(prep, "completed");
     prep.completedHour = c.magic.timeHours;
     if (prep.kind === "restoration") {
       const e = c.magic.effects.find((x) => x.id === prep.restoreEffectId)!;
@@ -191,7 +202,7 @@ export function advancePreparation(c: Character) {
           item.status !== "owned" ||
           !item.equipped
         ) {
-          prep.status = "Прервано: утрачен контакт с предметом";
+          setPreparationState(prep, "interrupted", "lost-contact");
           return;
         }
         for (const other of c.items)
@@ -201,7 +212,7 @@ export function advancePreparation(c: Character) {
           (x) => x.id === (prep.property ?? prep.target),
         );
         if (!property) {
-          prep.status = "Свойство требует решения Рефери";
+          setPreparationState(prep, "requires-review", "missing-property");
           return;
         }
         item.magic.activeMode = property.id;
@@ -269,7 +280,7 @@ export function restoreMindControl(
     ticks(e.resistance.nextDueHour) <= ticks(c.magic.timeHours)
   )
     throw new Error("Сначала разрешите еженедельный спасбросок.");
-  if (c.magic.preparation?.status === "preparing")
+  if (preparationState(c.magic.preparation) === "preparing")
     throw new Error("Сначала завершите текущую подготовку.");
   if (modifiers(c).blocksMagic)
     throw new Error("Текущее состояние препятствует подготовке магии.");
@@ -311,7 +322,7 @@ export function restoreMindControl(
     rounds,
     remaining: rounds,
     target: e.target ?? "",
-    status: "preparing",
+    state: "preparing",
     kind: "restoration",
     restoreEffectId: id,
     timingVersion: 1,
