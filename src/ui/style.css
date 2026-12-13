@@ -237,16 +237,6 @@ button.icon-button {
   font-size: var(--text-lg);
 }
 
-button.ghost-button {
-  border-color: transparent;
-  color: var(--text-2);
-}
-
-button.ghost-button:hover:not(:disabled) {
-  color: var(--text);
-  border-color: var(--border);
-}
-
 a {
   color: var(--accent);
   text-underline-offset: 3px;
@@ -1693,11 +1683,6 @@ dl.trait-table {
   vertical-align: middle;
 }
 
-.badge.accent {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
 /* ============================================================
    Генератор: Черты, возраст, завершение
    ============================================================ */
@@ -2201,10 +2186,7 @@ progress {
   border-top: var(--border-w) solid var(--border);
 }
 
-.mobile-education-budget {
-  display: none;
-}
-
+.mobile-education-budget,
 .mobile-selection-disclosure > summary {
   display: none;
 }

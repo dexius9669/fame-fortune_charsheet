@@ -1,4 +1,4 @@
-import { TraitRollHistory } from "./Generation";
+import { TraitRollHistory } from "./TraitRollHistory";
 import { monthText } from "./text";
 import {
   origins,
