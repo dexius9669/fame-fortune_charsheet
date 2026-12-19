@@ -92,7 +92,7 @@ npm run test:e2e
 
 Актуальные изменения и проверки итерации VII: [логистика экспедиции, магические предметы и действующие Чары](docs/EXPEDITION_MAGIC_REPORT.md).
 
-Актуальные изменения 3.3.22 / XVIII: [этап 0 — источник и каталоги](docs/RELEASE_3.3.22_STAGE0_REPORT.md) · [этап 1 — расчёты и создание](docs/RELEASE_3.3.22_STAGE1_REPORT.md) · [этап 2 — магия, обереги и материалы](docs/RELEASE_3.3.22_STAGE2_REPORT.md) · [правки по код-ревью](docs/RELEASE_3.3.22_REVIEW_FIXES_REPORT.md) · [этап 3 — чистка справочника и документации](docs/RELEASE_3.3.22_STAGE3_REPORT.md).
+Актуальные изменения 3.3.22 / XVIII: [итоговый отчёт](docs/RELEASE_3.3.22_REPORT.md) · [этап 0 — источник и каталоги](docs/RELEASE_3.3.22_STAGE0_REPORT.md) · [этап 1 — расчёты и создание](docs/RELEASE_3.3.22_STAGE1_REPORT.md) · [этап 2 — магия, обереги и материалы](docs/RELEASE_3.3.22_STAGE2_REPORT.md) · [правки по код-ревью](docs/RELEASE_3.3.22_REVIEW_FIXES_REPORT.md) · [этап 3 — чистка справочника и документации](docs/RELEASE_3.3.22_STAGE3_REPORT.md).
 
 История: изменения 3.3.16 / 2.1.2 — [классификация доспехов, проверки и дистанция](docs/RELEASE_3.3.16_REPORT.md).
 

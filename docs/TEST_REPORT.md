@@ -1,6 +1,6 @@
 # Актуальный результат 3.3.22 XVIII
 
-19 декабря 2026 года. Ветка `feat/rules-3.3.22-xviii`, схема персонажа **3**, приложение **2.2.0**, правила **3.3.22 (редакция XVIII)**. Сокращённый регресс `npm run regression` без Playwright, визуальных сценариев и скриншотов. Подробности правок код-ревью — в [RELEASE_3.3.22_REVIEW_FIXES_REPORT.md](RELEASE_3.3.22_REVIEW_FIXES_REPORT.md), этапы — в отчётах `RELEASE_3.3.22_STAGE0_REPORT.md`, `STAGE1_REPORT.md`, `STAGE2_REPORT.md`, `STAGE3_REPORT.md`.
+19 декабря 2026 года. Ветка `feat/rules-3.3.22-xviii`, схема персонажа **3**, приложение **2.2.0**, правила **3.3.22 (редакция XVIII)**. Сокращённый регресс `npm run regression` без Playwright, визуальных сценариев и скриншотов. Итоговая сводка — [RELEASE_3.3.22_REPORT.md](RELEASE_3.3.22_REPORT.md); подробности правок код-ревью — в [RELEASE_3.3.22_REVIEW_FIXES_REPORT.md](RELEASE_3.3.22_REVIEW_FIXES_REPORT.md), этапы — в отчётах `RELEASE_3.3.22_STAGE0_REPORT.md`, `STAGE1_REPORT.md`, `STAGE2_REPORT.md`, `STAGE3_REPORT.md`.
 
 | Проверка | Результат |
 |---|---|
@@ -11,7 +11,7 @@
 | `build` | пройдено |
 | Playwright / скриншоты | в этом блоке не запускались; PNG не добавлялись |
 
-Подтверждено: `schemaVersion` остаётся **3**, старые фикстуры и `rulesVersion` не переписываются; `sections.json` отсутствует, `poleaxe` удалён из `gear` (курс `weapon:poleaxe` сохранён), `legacy-poleaxe` и старые 125/70/36 ID сохранены, `armorLoad` бронированного слона учтён. Старая история отчётов ниже сохранена без изменений.
+Подтверждено: `schemaVersion` остаётся **3**, старые фикстуры и `rulesVersion` не переписываются; `sections.json` отсутствует, `poleaxe` удалён из `gear` (курс `weapon:poleaxe` сохранён), `legacy-poleaxe` и старые 125/70/36 ID сохранены, `armorLoad` бронированного слона учтён. После этапа 3 пройден финальный регресс этапа 4: сборка JS 1 294,22 КБ (gzip 313,82 КБ), CSS 50,18 КБ (gzip 8,84 КБ); E2E-сценарии проверены статически и не запускались. Старая история отчётов ниже сохранена без изменений.
 
 ---
 
