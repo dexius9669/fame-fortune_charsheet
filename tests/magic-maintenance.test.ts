@@ -14,6 +14,7 @@ import {
   planMaintenance,
   declineMaintenance,
   restoreMindControl,
+  setUndeadControlCount,
   resolveResistance,
   rest,
   normalizeMagicEffects,
@@ -813,6 +814,33 @@ describe("3.3.22: Управление мёртвыми, Оживление мё
     expect(a.active).toBe(false);
     expect(a.status).toBe("ended");
     expect(b.active).toBe(true);
+  });
+  it("одно сотворение подчиняет нескольких мертвецов с оплатой за каждого", () => {
+    const c = caster(100);
+    c.magic.path = "dark";
+    const f = formula("Управление мёртвыми", "dark");
+    c.magic.known.push(f.id);
+    startCast(c, f.id, f.modes[0].cost, "", "Кладбище", undefined, "", 3);
+    finish(c);
+    const e = c.magic.effects.at(-1)!;
+    resolveMagicEffect(c, e.id, true);
+    expect(c.magic.strain).toBe(3);
+    expect(e.targetCount).toBe(3);
+    expect(e.maintenance?.cost).toBe(3);
+    expect(maintenanceCost(c, e)).toBe(3);
+    planMaintenance(c, e.id, "continue");
+    advanceTime(c, 24);
+    expect(c.magic.strain).toBe(6);
+    setUndeadControlCount(c, e.id, 2);
+    expect(e.targetCount).toBe(2);
+    expect(e.maintenance?.cost).toBe(2);
+    planMaintenance(c, e.id, "continue");
+    advanceTime(c, 24);
+    expect(c.magic.strain).toBe(8);
+    setUndeadControlCount(c, e.id, 0);
+    expect(e.active).toBe(false);
+    expect(e.status).toBe("ended");
+    expect(e.result).toBe("Контроль над мертвецами прекращён");
   });
   it("Оживление мёртвых длится ровно 48 часов, без поддержания", () => {
     const c = caster(40);

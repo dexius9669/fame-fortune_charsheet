@@ -3,6 +3,9 @@ import {
   weaponUse,
   setWeaponMode,
   setWeaponRange,
+  type AttackProfileOptions,
+  type DedicationContext,
+  type DefenseContext,
   type RangeZone,
 } from "../engine/combat";
 import { plus } from "../engine/core";
@@ -71,9 +74,36 @@ function groupedWeapons(c: ScreenProps["c"], weapons: Item[]) {
   return [...groups.values()];
 }
 
+const armorOptions = [
+  { value: "", label: "Без особого доспеха" },
+  { value: "light", label: "Лёгкий доспех" },
+  { value: "medium", label: "Средний доспех" },
+  { value: "heavy", label: "Тяжёлый доспех" },
+  { value: "superheavy", label: "Сверхтяжёлый доспех" },
+] as const;
+const dedicationOptions = [
+  { value: "base", label: "Обычная Б" },
+  { value: "favored", label: "Против избранного противника" },
+  { value: "other", label: "Против остальных" },
+] as const;
+const defenseOptions: { value: DefenseContext; label: string }[] = [
+  { value: "melee", label: "Обычная ближняя атака" },
+  { value: "heavy", label: "Тяжёлое оружие (−1)" },
+  { value: "ranged", label: "Дальняя атака" },
+  { value: "piercing-close", label: "Бронебойный выстрел вблизи" },
+  { value: "special-piercing", label: "Особое пробитие (только М)" },
+];
+
 export function Armament(props: ScreenProps) {
   const { c, change } = props;
   const [selected, setSelected] = useState("");
+  const [targetArmor, setTargetArmor] = useState<"" | "light" | "medium" | "heavy" | "superheavy">("");
+  const [dedication, setDedication] = useState<DedicationContext>("base");
+  const [defenseContext, setDefenseContext] = useState<DefenseContext>("melee");
+  const attackContext: AttackProfileOptions = {
+    targetArmor: targetArmor || null,
+    dedication,
+  };
   const weapons = owned(c).filter(
     (x) => x.location === "self" && itemDefinition(x).category === "weapon",
   );
@@ -81,7 +111,7 @@ export function Armament(props: ScreenProps) {
     (x) => x.location === "self" && itemDefinition(x).category === "shield",
   );
   const groups = groupedWeapons(c, weapons);
-  const protection = defense(c);
+  const protection = defense(c, defenseContext);
   const armor = activeItems(c).find(
     (x) => itemDefinition(x).category === "armor",
   );
@@ -90,6 +120,26 @@ export function Armament(props: ScreenProps) {
   return (
     <>
       <Section title="Вооружение">
+        {groups.length > 0 && (
+          <div className="fields two">
+            <Select
+              label="Доспех цели для профиля атаки"
+              value={targetArmor}
+              options={[...armorOptions]}
+              onChange={(v) =>
+                setTargetArmor(
+                  v as "" | "light" | "medium" | "heavy" | "superheavy",
+                )
+              }
+            />
+            <Select
+              label="Контекст посвящения оружия"
+              value={dedication}
+              options={[...dedicationOptions]}
+              onChange={(v) => setDedication(v as DedicationContext)}
+            />
+          </div>
+        )}
         {groups.length > 0 ? (
           <table className="weapon-table" aria-label="Вооружение">
             <thead>
@@ -101,7 +151,7 @@ export function Armament(props: ScreenProps) {
             </thead>
             <tbody>
               {groups.map(({ item, quantity, held }) => {
-                const { profile } = weaponUse(c, item);
+                const { profile } = weaponUse(c, item, attackContext);
                 const def = itemDefinition(item);
                 const open = selected === item.id;
                 const grip =
@@ -148,7 +198,12 @@ export function Armament(props: ScreenProps) {
                     {open && (
                       <tr className="weapon-detail-row">
                         <td colSpan={3}>
-                          <WeaponActions {...props} item={item} held={held} />
+                          <WeaponActions
+                            {...props}
+                            item={item}
+                            held={held}
+                            context={attackContext}
+                          />
                         </td>
                       </tr>
                     )}
@@ -163,6 +218,12 @@ export function Armament(props: ScreenProps) {
       </Section>
 
       <Section title="Защита">
+        <Select
+          label="Контекст защиты"
+          value={defenseContext}
+          options={defenseOptions}
+          onChange={(v) => setDefenseContext(v as DefenseContext)}
+        />
         <p className="defense-value">
           <strong>
             {protection.right
@@ -253,11 +314,16 @@ function WeaponActions({
   notice,
   item,
   held,
-}: ScreenProps & { item: Item; held: boolean }) {
+  context,
+}: ScreenProps & {
+  item: Item;
+  held: boolean;
+  context: AttackProfileOptions;
+}) {
   const [received, setReceived] = useState(false);
   const [spend, setSpend] = useState(false);
   const def = itemDefinition(item);
-  const use = weaponUse(c, item);
+  const use = weaponUse(c, item, context);
   const dedication = weaponDedicationSummary(item);
   const kind = !def.ranged
     ? null

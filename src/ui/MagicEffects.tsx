@@ -16,6 +16,7 @@ import {
   recordEmeraldProfit,
   resolveResistance,
   restoreMindControl,
+  setUndeadControlCount,
   reviewLegacyEffect,
   reviewLegacyPreparation,
   type MagicEffect,
@@ -130,6 +131,15 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
                       ? "Не подействовало"
                       : `Воздействие окончено${e.result ? ": " + e.result : ""}`}
       </p>
+      {!needsReview && live && m && formulaName === "Управление мёртвыми" && (
+        <Num
+          label="Мертвецов под контролем (0 — отпустить всех)"
+          min={0}
+          max={1000}
+          value={e.targetCount ?? m.cost}
+          onChange={(n) => change((d) => setUndeadControlCount(d, e.id, n))}
+        />
+      )}
       {!needsReview && live && m && (
         <div className="maintenance">
           <p>

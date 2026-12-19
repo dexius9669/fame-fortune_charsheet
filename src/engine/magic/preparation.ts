@@ -33,6 +33,7 @@ export function startCast(
   target = "",
   application?: "combat" | "sails",
   carrierId = "",
+  targetCount = 1,
 ) {
   requireResolvedEvents(c);
   const formula = spellById[formulaId];
@@ -67,6 +68,10 @@ export function startCast(
     application = undefined;
     carrierId = "";
   }
+  if (formula.name === "Управление мёртвыми") {
+    if (!Number.isSafeInteger(targetCount) || targetCount < 1 || targetCount > 1000)
+      throw new Error("Укажите целое число подчинённых мертвецов от 1 до 1000.");
+  } else targetCount = 1;
   const actualCost = baseCost * multiplier;
   const support = supportId
     ? owned(c).find((x) => x.id === supportId)
@@ -130,6 +135,7 @@ export function startCast(
     kind: "formula",
     application,
     carrierId,
+    ...(formula.name === "Управление мёртвыми" ? { targetCount } : {}),
     timingVersion: 1,
   };
 }

@@ -189,6 +189,34 @@ it("defenseAgainst применяет условную тяжесть булав
   expect(defenseAgainst(c, crossbow, { range: "medium" }).right).toBe(true);
 });
 
+it("профиль атаки учитывает контекст посвящения и доспех цели", () => {
+  const c = person();
+  c.mode = "campaign";
+  const sword = makeItem("shortsword");
+  sword.magic.enchanted = true;
+  sword.magic.B = 3;
+  sword.magic.dedicationTarget = "Нежить";
+  const mace = makeItem("mace");
+  c.items.push(sword, mace);
+  expect(attackProfile(c, sword).wounds).toBe(4);
+  expect(
+    attackProfile(c, sword, false, "close", { dedication: "favored" }).wounds,
+  ).toBe(7);
+  expect(
+    attackProfile(c, sword, false, "close", { dedication: "other" }).wounds,
+  ).toBe(3);
+  expect(weaponUse(c, sword, { dedication: "favored" }).profile.wounds).toBe(7);
+  expect(attackProfile(c, mace).heavy).toBe(false);
+  const superheavy = attackProfile(c, mace, false, "close", {
+    targetArmor: "superheavy",
+  });
+  expect(superheavy.heavy).toBe(true);
+  expect(superheavy.defenseContext).toBe("heavy");
+  expect(
+    weaponUse(c, mace, { targetArmor: "superheavy" }).profile.heavy,
+  ).toBe(true);
+});
+
 it("разбивка БЗ называет доспех и щит; отсутствующий двуручный топор не создаёт нулевой строки", async () => {
   const { defense, equip } = await import("../src/engine/equipment");
   const c = person(),

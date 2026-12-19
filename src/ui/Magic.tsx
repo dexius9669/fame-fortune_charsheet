@@ -135,6 +135,7 @@ export function Magic({ c, change }: ScreenProps) {
     [application, setApplication] = useState<"combat" | "sails">("combat"),
     [support, setSupport] = useState(""),
     [target, setTarget] = useState(""),
+    [undeadCount, setUndeadCount] = useState(1),
     [increaseReason, setIncreaseReason] = useState("");
   const [enchantName, setEnchantName] = useState(""),
     [enchantCost, setEnchantCost] = useState(1),
@@ -553,11 +554,21 @@ export function Magic({ c, change }: ScreenProps) {
             </p>
           )}
           {formula?.name === "Управление мёртвыми" && (
-            <p className="hint">
-              Поддержание стоит 1 Напряжение за каждого подчинённого мертвеца
-              каждые 24 часа. Для нескольких целей создайте отдельную запись на
-              каждого мертвеца; отказ от поддержания освобождает его от власти.
-            </p>
+            <>
+              <Num
+                label="Мертвецов под контролем при сотворении"
+                value={undeadCount}
+                min={1}
+                max={1000}
+                onChange={setUndeadCount}
+              />
+              <p className="hint">
+                Один каст подчиняет всех указанных мертвецов за одну базовую
+                стоимость. Поддержание стоит 1 Напряжение за каждого
+                подчинённого мертвеца каждые 24 часа; число целей можно изменить
+                у действующего воздействия.
+              </p>
+            </>
           )}
           <button
             className="primary"
@@ -572,6 +583,7 @@ export function Magic({ c, change }: ScreenProps) {
                   target,
                   application,
                   windCarrier,
+                  formula.name === "Управление мёртвыми" ? undeadCount : 1,
                 ),
               )
             }

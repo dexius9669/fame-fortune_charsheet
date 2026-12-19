@@ -3,8 +3,14 @@ import type { Gear } from "../data";
 import { modifiers, strengthCategory, scores } from "./core";
 import { activeItems, itemDefinition } from "./equipment/items";
 import { educationResult } from "./education";
+import { dedicatedWeaponBonus } from "./magic/inscription";
 
 export type RangeZone = "close" | "medium" | "far";
+export type DedicationContext = "base" | "favored" | "other";
+export interface AttackProfileOptions {
+  targetArmor?: "light" | "medium" | "heavy" | "superheavy" | null;
+  dedication?: DedicationContext;
+}
 export type DefenseContext =
   | "melee"
   | "heavy"
@@ -67,6 +73,7 @@ export function attackProfile(
   item: Item,
   throwing = false,
   range: RangeZone = "close",
+  options: AttackProfileOptions = {},
 ) {
   const d = itemDefinition(item),
     training = educationResult(c).weaponModifiers;
@@ -129,13 +136,29 @@ export function attackProfile(
       : range === "medium"
         ? "средняя (−1)"
         : "предельная (−2)";
+  const dedicated =
+    !!item.magic.dedicationTarget?.trim() && item.magic.B > 0;
+  const dedication = options.dedication ?? "base";
+  const woundsB =
+    dedicated && dedication !== "base"
+      ? dedicatedWeaponBonus(item.magic.B, dedication === "favored")
+      : item.magic.B;
   return {
     skill,
     training: trained,
     strengthPenalty,
-    heavy: countsAsHeavyMelee(d, { throwing, twoHands }),
+    heavy: countsAsHeavyMelee(d, {
+      throwing,
+      twoHands,
+      targetArmor: options.targetArmor,
+    }),
     piercing: isPiercingRanged(d, { throwing }),
-    defenseContext: weaponDefenseContext(d, { throwing, range, twoHands }),
+    defenseContext: weaponDefenseContext(d, {
+      throwing,
+      range,
+      twoHands,
+      targetArmor: options.targetArmor,
+    }),
     helmet,
     magic,
     rangePenalty,
@@ -143,16 +166,27 @@ export function attackProfile(
     wounds:
       d.id === "club" || d.id === "staff"
         ? 0
-        : (berserk && !d.ranged && !throwing ? 2 : 1) + item.magic.B,
+        : (berserk && !d.ranged && !throwing ? 2 : 1) + woundsB,
+    dedication: {
+      dedicated,
+      context: dedication,
+      baseB: item.magic.B,
+      favored: dedicated ? dedicatedWeaponBonus(item.magic.B, true) : 0,
+      other: dedicated ? dedicatedWeaponBonus(item.magic.B, false) : 0,
+    },
     canAttack:
       !c.combat.blind && !c.combat.paralyzed && !item.magic.profilePending,
     advantages: trained === 1 && strengthPenalty === 0,
-    detail: `Владение ${trained}; сила ${strengthPenalty}; магия ${magic}; состояние ${state.physical}; закрытый шлем ${helmet}; дистанция ${rangeText} (${rangePenalty}). Б ${item.magic.B} прибавляется к ранениям.`,
+    detail: `Владение ${trained}; сила ${strengthPenalty}; магия ${magic}; состояние ${state.physical}; закрытый шлем ${helmet}; дистанция ${rangeText} (${rangePenalty}). Б ${woundsB} прибавляется к ранениям.`,
   };
 }
 
 /** Modes belong to one physical weapon, never to the entire character. */
-export function weaponUse(c: Character, item: Item) {
+export function weaponUse(
+  c: Character,
+  item: Item,
+  options: AttackProfileOptions = {},
+) {
   const d = itemDefinition(item),
     throwable = !d.ranged && !!d.ranges?.length;
   const training = educationResult(c).weaponModifiers;
@@ -175,7 +209,7 @@ export function weaponUse(c: Character, item: Item) {
     range,
     throwable,
     ranged: mode !== "melee",
-    profile: attackProfile(c, item, mode === "throw", range),
+    profile: attackProfile(c, item, mode === "throw", range, options),
   };
 }
 export function setWeaponMode(

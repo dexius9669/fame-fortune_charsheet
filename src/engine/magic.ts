@@ -34,6 +34,7 @@ export {
   resolveMagicEffect,
   endMagicEffect,
   stopItemEffect,
+  setUndeadControlCount,
 } from "./magic/effects";
 export {
   advanceTime,

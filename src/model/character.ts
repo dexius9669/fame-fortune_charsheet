@@ -456,6 +456,7 @@ export const characterSchema = z
             timingVersion: z.literal(1).optional(),
             reviewRequired: z.boolean().optional(),
             restoreEffectId: string.optional(),
+            targetCount: integer.min(1).optional(),
             kind: z
               .enum([
                 "formula",
@@ -538,6 +539,8 @@ export const characterSchema = z
               reviewRequired: z.array(string).optional(),
               /** "Управление мёртвыми" ends with the linked "Оживление мёртвых". */
               animationEffectId: string.optional(),
+              /** Number of undead under one "Управление мёртвыми" effect. */
+              targetCount: integer.min(1).optional(),
               legacyTiming: z.record(z.unknown()).optional(),
             })
             .passthrough(),

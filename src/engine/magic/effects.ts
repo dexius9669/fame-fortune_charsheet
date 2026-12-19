@@ -139,8 +139,10 @@ export function ensurePreparationEffect(c: Character) {
       choice: "ask",
     };
   } else if (spell.name === "Управление мёртвыми") {
+    const targetCount = Math.max(1, prep.targetCount ?? 1);
+    effect.targetCount = targetCount;
     effect.maintenance = {
-      cost: 1,
+      cost: targetCount,
       intervalHours: 24,
       failure: "end",
       choice: "ask",
@@ -171,6 +173,29 @@ export function ensurePreparationEffect(c: Character) {
   effect.notes = spell.duration + "\n" + spell.body;
   prep.effectCreated = true;
   return effect.id;
+}
+export function setUndeadControlCount(c: Character, id: string, count: number) {
+  const effect = c.magic.effects.find((x) => x.id === id);
+  if (
+    !effect?.maintenance ||
+    spellById[effect.formulaId]?.name !== "Управление мёртвыми"
+  )
+    throw new Error("Воздействие не является Управлением мёртвыми.");
+  if (!Number.isSafeInteger(count) || count < 0 || count > 1000)
+    throw new Error("Укажите целое число мертвецов от 0 до 1000.");
+  if (count === 0) {
+    if (effect.active || effect.status === "due" || effect.status === "suspended")
+      endMagicEffect(c, effect.id, "Контроль над мертвецами прекращён");
+    return;
+  }
+  if (
+    !effect.active &&
+    effect.status !== "due" &&
+    effect.status !== "suspended"
+  )
+    throw new Error("Воздействие уже окончено.");
+  effect.targetCount = count;
+  effect.maintenance.cost = count;
 }
 export function resolveMagicEffect(
   c: Character,
