@@ -6,10 +6,8 @@ import {
   sum,
 } from "../core";
 import { activeItems } from "../equipment/items";
-import { arts, traditionMultiplier } from "./knowledge";
-import { type Spell, spellById } from "../../data";
-import type { MagicEffect } from "./effects";
-import { ticks } from "./clock";
+import { arts } from "./knowledge";
+import type { Spell } from "../../data";
 
 export function strainLimit(c: Character) {
   const recalculated =
@@ -35,6 +33,8 @@ export function itemPool(c: Character, item: Item) {
     p = item.magic;
   if (p.gift === "Меч заклинаний")
     return arts(c).some((x) => x.id === "sorcery") ? Math.ceil(limit / 2) : 0;
+  if (p.effectId === "Жёлтый" && p.activeMode === "yellow")
+    return Math.ceil(limit / 2);
   return p.poolKind === "half"
     ? Math.ceil(limit / 2)
     : p.poolKind === "fifth"
@@ -51,7 +51,7 @@ export function assistanceAvailable(c: Character, item: Item) {
   if (!activeItems(c).some((x) => x.id === item.id)) return 0;
   const effect = item.magic.effectId || item.name;
   if (effect === "Жёлтый" && item.magic.activeMode !== "yellow") return 0;
-  if (effect === "Жемчужина" && !item.magic.activeMode) return 0;
+  if (effect === "Жемчужина" && item.magic.activeMode !== "reserve") return 0;
   if (
     item.magic.gift === "Меч заклинаний" &&
     !arts(c).some((x) => x.id === "sorcery")
@@ -77,83 +77,13 @@ export function spellSaveModifier(c: Character, formula: Spell) {
     ? -1
     : 0;
 }
-export function recoverStrain(c: Character) {
-  c.magic.strain = 0;
-  c.magic.lastRestHour = c.magic.timeHours;
-  for (const increase of c.magic.increases) increase.effective = true;
-  for (const item of c.items)
-    if (item.location === "self" && item.status === "owned") {
-      item.magic.poolUsed = 0;
-      item.magic.usesLeft = item.magic.usesMax;
-    }
-}
-export function maintenanceCost(c: Character, effect: MagicEffect) {
-  if (!effect.maintenance) return 0;
-  if (effect.sourceItemId) return effect.maintenance.cost;
-  const formula = spellById[effect.formulaId];
-  const multiplier = formula ? traditionMultiplier(c, formula.group) : null;
-  const base =
-    spellById[effect.formulaId]?.name === "Управление мёртвыми" &&
-    effect.undeadTargets
-      ? effect.undeadTargets.length
-      : effect.maintenance.cost;
-  return multiplier === null ? null : base * multiplier;
-}
-/** At a boundary only targets whose own due hour arrived are charged. */
-export function maintenanceDueCost(
-  c: Character,
-  effect: MagicEffect,
-): number | null {
-  if (!effect.maintenance) return 0;
-  if (
-    spellById[effect.formulaId]?.name === "Управление мёртвыми" &&
-    effect.undeadTargets
-  ) {
-    const due = effect.undeadTargets.filter(
-      (t) => ticks(t.nextDueHour) <= ticks(c.magic.timeHours),
-    ).length;
-    if (!due) return 0;
-    if (effect.sourceItemId) return due;
-    const formula = spellById[effect.formulaId];
-    const multiplier = formula ? traditionMultiplier(c, formula.group) : null;
-    return multiplier === null ? null : due * multiplier;
-  }
-  return maintenanceCost(c, effect);
-}
-/** Cost of the nearest upcoming payment for one effect. */
-export function maintenanceNextCost(
-  c: Character,
-  effect: MagicEffect,
-): number | null {
-  if (!effect.maintenance) return 0;
-  if (
-    spellById[effect.formulaId]?.name === "Управление мёртвыми" &&
-    effect.undeadTargets?.length
-  ) {
-    const earliest = Math.min(
-      ...effect.undeadTargets.map((t) => ticks(t.nextDueHour)),
-    );
-    const count = effect.undeadTargets.filter(
-      (t) => ticks(t.nextDueHour) === earliest,
-    ).length;
-    if (effect.sourceItemId) return count;
-    const formula = spellById[effect.formulaId];
-    const multiplier = formula ? traditionMultiplier(c, formula.group) : null;
-    return multiplier === null ? null : count * multiplier;
-  }
-  return maintenanceCost(c, effect);
-}
-export function maintenanceSupport(c: Character, effect: MagicEffect) {
-  if (effect.sourceItemId) return [];
-  const group = spellById[effect.formulaId]?.group;
-  return activeItems(c).filter(
-    (item) =>
-      item.magic.effectId !== "Луна" &&
-      assistanceAvailable(c, item) > 0 &&
-      !(
-        item.magic.gift === "Меч заклинаний" &&
-        ["song", "rune"].includes(group ?? "")
-      ),
+export function maintenanceReference(formula: Spell): string {
+  const paragraphs = formula.body
+    .split(/\n\s*\n/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  return (
+    paragraphs.find((x) => /поддержани/iu.test(x)) ?? ""
   );
 }
 export function addStrainIncrease(c: Character, reason: string) {
@@ -169,16 +99,11 @@ export function addStrainIncrease(c: Character, reason: string) {
     at: new Date().toISOString(),
   });
 }
-export function enchantmentUsage(c: Character, day = c.magic.timeHours / 24) {
+export function enchantmentUsage(c: Character) {
   return {
     annual: sum(
       c.magic.enchantments
-        .filter(
-          (x) =>
-            x.kind === "item" &&
-            x.completionDay <= day &&
-            x.completionDay > day - 365,
-        )
+        .filter((x) => x.kind === "item")
         .map((x) => x.cost),
     ),
     focuses: sum(

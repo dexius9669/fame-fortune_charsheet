@@ -11,7 +11,7 @@ import {
   setWeaponMode,
   setWeaponRange,
 } from "../src/engine/combat";
-import { exportCharacter, importJson } from "../src/storage";
+import { exportCharacter, parseCharacterJson } from "../src/storage";
 function armed() {
   const c = person();
   trained(c, "weapon:mace");
@@ -46,7 +46,7 @@ it("режим и дистанция каждого предмета сохра�
   const { c, javelin } = armed();
   setWeaponMode(c, javelin.id, "melee");
   c.combat.weaponRanges = { [javelin.id]: "far" };
-  const d = importJson(exportCharacter(c)).characters[0];
+  const d = parseCharacterJson(exportCharacter(c)).character;
   expect(weaponUse(d, d.items.find((x) => x.id === javelin.id)!).mode).toBe(
     "melee",
   );

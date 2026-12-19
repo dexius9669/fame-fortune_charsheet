@@ -397,16 +397,6 @@ export function fatigueState(c: Character) {
     ),
   );
 }
-export function deprivationDamage(
-  hours: number,
-  kind: "food" | "water",
-  rate: string,
-) {
-  if (rate === "full") return 0;
-  const factor = rate === "half" ? 2 : 1,
-    first = (kind === "food" ? 168 : 72) * factor;
-  return hours < first ? 0 : 1 + Math.floor((hours - first) / (24 * factor));
-}
 export function modifiers(c: Character) {
   const grouped = new Map<string, Character["vitals"]["conditions"][number]>();
   for (const entry of c.vitals.conditions.filter((x) => x.active)) {

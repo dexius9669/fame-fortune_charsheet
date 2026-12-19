@@ -1,14 +1,9 @@
 import { caster } from "./viii-1-helpers";
 import { makeItem } from "../src/engine/equipment";
 import { makeRecord } from "../src/model/character";
-import { emptyRepository } from "../src/storage";
 
 // Reproducible load fixtures, separate from the author's unchanged control saves.
-export function loadFixture(
-  characters: number,
-  items: number,
-  history = false,
-) {
+export function loadFixture(items: number, history = false) {
   const c = caster();
   c.mode = "campaign";
   c.money.gold = 100;
@@ -25,22 +20,10 @@ export function loadFixture(
     c.magic.effects = Array.from({ length: 1000 }, (_, i) => ({
       id: `effect-${i}`,
       name: "Завершившееся воздействие",
-      formulaId: "",
-      baseCost: 0,
-      nextDueHour: 0,
-      active: false,
-      status: "ended" as const,
-      notes: "История кампании",
       target: "Персонаж",
-      durationKind: "instant" as const,
-      timingVersion: 1 as const,
+      notes: "История кампании",
+      active: false,
     }));
   }
-  const repository = emptyRepository();
-  repository.characters = Array.from({ length: characters }, (_, i) => ({
-    ...structuredClone(c),
-    id: `person-${i}`,
-  }));
-  repository.activeId = repository.characters[0].id;
-  return repository;
+  return c;
 }

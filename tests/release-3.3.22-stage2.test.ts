@@ -55,9 +55,8 @@ import { waterStock } from "../src/engine/expedition";
 import {
   STORAGE_KEY,
   exportCharacter,
-  importJson,
-  loadRepository,
-  saveRepository,
+  loadLocalSave,
+  saveLocalSave,
   validateCharacter,
 } from "../src/storage";
 import { caster, charm } from "./viii-1-helpers";
@@ -65,7 +64,7 @@ import { person } from "./helpers";
 import type { Character } from "../src/model/character";
 
 const roundtrip = (c: Character) =>
-  importJson(exportCharacter(c)).characters[0];
+  validateCharacter(JSON.parse(exportCharacter(c)).character);
 
 describe("3.3.22: каталог формул и обереги", () => {
   it("содержит 131 формулу и шесть новых формул с режимами", () => {
@@ -585,7 +584,7 @@ describe("3.3.22: валидация начальной тренировки С�
     expect(() => validateCharacter(exported(c))).toThrow(/не совпадает/);
     expect(roundtrip(d)).toEqual(d);
   });
-  it("2→3 с последующей постоянной поправкой −1 открывает обоих персонажей из хранилища", () => {
+  it("2→3 с последующей постоянной поправкой −1 сохраняет 60 дней на одном листе", () => {
     const memory = () => {
       const data = new Map<string, string>();
       return {
@@ -593,6 +592,9 @@ describe("3.3.22: валидация начальной тренировки С�
         getItem: (key: string) => data.get(key) ?? null,
         setItem: (key: string, value: string) => {
           data.set(key, value);
+        },
+        removeItem: (key: string) => {
+          data.delete(key);
         },
       };
     };
@@ -607,21 +609,16 @@ describe("3.3.22: валидация начальной тренировки С�
     });
     changeTrait(c, "strength", -1);
     expect(permanentScores(c).strength).toBe(2);
-    const other = person();
-    other.identity.name = "Второй";
-    other.mode = "campaign";
     const store = memory();
-    const saved = saveRepository(
-      { version: 1, revision: 0, activeId: c.id, characters: [c, other] },
-      0,
-      store,
-    );
-    const loaded = loadRepository(store);
-    expect(loaded.error).toBe("");
-    expect(loaded.repository.characters).toHaveLength(2);
-    expect(loaded.repository.characters[0].generation.strengthTraining).toEqual(
-      { levels: 1, days: 60, startStrength: 2 },
-    );
+    const saved = saveLocalSave(c, 0, store);
+    const loaded = loadLocalSave(store);
+    expect(loaded.kind).toBe("saved");
+    if (loaded.kind !== "saved") return;
+    expect(loaded.save.character?.generation.strengthTraining).toEqual({
+      levels: 1,
+      days: 60,
+      startStrength: 2,
+    });
     expect(saved.revision).toBe(1);
     expect(store.data.has(STORAGE_KEY)).toBe(true);
   });

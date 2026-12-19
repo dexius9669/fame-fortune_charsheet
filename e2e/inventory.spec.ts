@@ -1,6 +1,7 @@
 import {
   importCharacter,
   savedCharacter as saved,
+  savedDocument,
   uploadJson,
 } from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
@@ -16,7 +17,7 @@ import {
   owned,
   ammunitionType,
 } from "../src/engine/equipment";
-import { STORAGE_KEY, THEME_KEY } from "../src/storage";
+import { THEME_KEY } from "../src/storage";
 import { person, trained } from "../tests/helpers";
 const fixture = new URL("../tests/fixtures/erzhan-v2.json", import.meta.url);
 
@@ -149,26 +150,20 @@ test("Ержан: отдельная копия 60 → 53, пополнение,
     await readFile((await file.path())!, "utf8"),
     "inventory.json",
   );
-  await page
-    .getByRole("combobox", {
-      name: "Действие для Ержан · 60 стрел, тест",
-      exact: true,
-    })
-    .selectOption("copy");
-  await page
-    .getByRole("button", { name: "Импортировать выбранных", exact: true })
+  const dialog = page.getByRole("dialog", {
+    name: "Заменить текущий лист?",
+    exact: true,
+  });
+  await expect(dialog).toBeVisible();
+  await dialog
+    .getByRole("button", { name: "Заменить лист", exact: true })
     .click();
   await openInventory(page);
   await expectLoads(page, 11, 6);
   expect(total(await saved(page))).toBe(53);
-  const repository = await page.evaluate(
-    (key) => JSON.parse(localStorage.getItem(key)!),
-    STORAGE_KEY,
-  );
-  const original = repository.characters.find(
-    (x: Character) => x.identity.name === "Ержан",
-  );
-  expect(total(original)).toBe(40);
+  const document = await savedDocument(page);
+  expect(document.character?.identity.name).toBe("Ержан · 60 стрел, тест");
+  expect(total(document.character!)).toBe(53);
 });
 
 test("начальная закупка: одежда, запас, пустая вода, два мула, preview и ручное снятие", async ({

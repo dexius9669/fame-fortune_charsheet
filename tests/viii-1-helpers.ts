@@ -1,11 +1,6 @@
 import { catalogs } from "../src/data";
-import { magician, randomDice, formula } from "./helpers";
+import { magician, randomDice } from "./helpers";
 import { generateTrinket } from "../src/engine/inheritance";
-import {
-  advancePreparation,
-  startCast,
-  resolveMagicEffect,
-} from "../src/engine/magic";
 import type { Character } from "../src/model/character";
 export function charm(name: string) {
   const d = catalogs.magicItems.find((x) => x.name === name)!;
@@ -26,20 +21,4 @@ export function caster(limit = 40) {
   ];
   return c;
 }
-export function finish(c: Character) {
-  while (c.magic.preparation?.state === "preparing") advancePreparation(c);
-}
-export function cast(
-  c: Character,
-  name: string,
-  group = "common",
-  target = "Цель",
-) {
-  const f = formula(name, group);
-  c.magic.known.push(f.id);
-  startCast(c, f.id, f.modes[0].cost, "", target);
-  finish(c);
-  const e = c.magic.effects.at(-1)!;
-  resolveMagicEffect(c, e.id, true);
-  return e;
-}
+export type CasterCharacter = Character;

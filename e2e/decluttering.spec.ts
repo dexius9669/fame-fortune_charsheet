@@ -6,7 +6,8 @@ import { setCreationStage } from "../src/engine/character";
 import type { Character } from "../src/model/character";
 import { creationStages } from "../src/model/character";
 import { person } from "../tests/helpers";
-import { caster, cast } from "../tests/viii-1-helpers";
+import { caster } from "../tests/viii-1-helpers";
+import { addMagicEffect } from "../src/engine/magic";
 import { uxCharacter } from "../tests/ux-fixtures";
 
 async function load(page: Page, c: Character) {
@@ -213,11 +214,11 @@ test("UX-06 магия: текущая подготовка и воздейст�
   page,
 }) => {
   const c = caster(40);
-  cast(c, "Зрение Мага");
+  addMagicEffect(c, "Зрение Мага");
   await load(page, c);
   await page.getByRole("button", { name: "Магия", exact: true }).click();
   const main = page.locator("main");
-  await expect(main).toContainText("Подготовка магии");
+  await expect(main).toContainText("Изученные формулы");
   await expect(main).toContainText("Действующие воздействия");
   const text = await main.innerText();
   expect(text.indexOf("Действующие воздействия")).toBeLessThan(

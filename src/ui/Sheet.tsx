@@ -1,4 +1,4 @@
-import { hourText, numberText } from "./text";
+import { numberText } from "./text";
 import { useState } from "react";
 import { newId, recordRuling, type Character } from "../model/character";
 import {
@@ -11,13 +11,7 @@ import {
   woundLimit,
 } from "../engine/core";
 import { healthStatus, movement } from "../engine/equipment";
-import {
-  arts,
-  exertion,
-  advanceTime,
-  rest,
-  strainLimit,
-} from "../engine/magic";
+import { arts, strainLimit } from "../engine/magic";
 import {
   Check,
   Help,
@@ -27,7 +21,6 @@ import {
   Select,
   type ScreenProps,
 } from "./shared";
-import { roundText } from "./text";
 
 export function Summary({ c }: { c: Character }) {
   const pace = movement(c),
@@ -164,19 +157,13 @@ const conditionTemplates: Record<
 export function Health({
   c,
   change,
-  notice,
   view = "rest",
   conditionId,
 }: ScreenProps & {
   view?: "rest" | "conditions";
   conditionId?: string;
 }) {
-  const [hours, setHours] = useState(8),
-    [safe, setSafe] = useState(false),
-    [healer, setHealer] = useState(false),
-    [condition, setCondition] = useState("injury"),
-    [effort, setEffort] = useState(1),
-    [kind, setKind] = useState<"heavy" | "combat">("heavy");
+  const [condition, setCondition] = useState("injury");
   const state = modifiers(c);
   const selectedCondition = combatConditions.some(
     (x) => x.key === condition && c.combat[x.key],
@@ -220,100 +207,14 @@ export function Health({
               {plus(state.physical)}. БЗ от Усталости и Ослабления не
               уменьшается.
             </p>
-            <details>
-              <summary>Непрерывное физическое усилие</summary>
-              <div className="fields two">
-                <Select
-                  label="Вид усилия"
-                  value={kind}
-                  onChange={(s) => setKind(s as typeof kind)}
-                  options={[
-                    {
-                      value: "heavy",
-                      label: "Тяжёлая работа, плавание, карабканье (часы)",
-                    },
-                    {
-                      value: "combat",
-                      label: "Бой, бег, предельное усилие (раунды)",
-                    },
-                  ]}
-                />
-                <Num
-                  label="Продолжительность усилия"
-                  value={effort}
-                  min={0}
-                  step="any"
-                  onChange={setEffort}
-                />
-              </div>
-              <p className="micro">
-                Уже учтено:{" "}
-                {c.vitals.effortKind === "heavy"
-                  ? hourText(c.vitals.effortElapsed)
-                  : roundText(c.vitals.effortElapsed)}
-                . При переноске Нагрузки выше Вместимости интервалы усталости
-                сокращаются вдвое.
-              </p>
-              <button onClick={() => change((d) => exertion(d, kind, effort))}>
-                Учесть продолжение усилия
-              </button>
-            </details>
           </Section>
           <Section title="Отдых и припасы">
-            <div className="fields two">
-              <Num
-                label="Длительность отдыха, часов"
-                value={hours}
-                min={0}
-                step="any"
-                onChange={setHours}
-              />
-              <div>
-                <Check
-                  label="Безопасность, кров и необходимые условия отдыха"
-                  value={safe}
-                  onChange={setSafe}
-                />
-                <Check
-                  label="Уход лекаря"
-                  value={healer}
-                  onChange={setHealer}
-                />
-                <p className="hint">
-                  Уход лекаря и свойство меча «Спаситель жизни» дают
-                  одинаковое заживление ×2 за сутки и не сочетаются друг с
-                  другом.
-                </p>
-              </div>
-            </div>
-            <div className="toolbar">
-              <button
-                className="primary"
-                onClick={() => {
-                  let full = false;
-                  change((d) => {
-                    full = rest(d, hours, safe, healer);
-                  });
-                  notice(
-                    full
-                      ? "Полноценный отдых: Напряжение снято; запас предметов восстановлен."
-                      : "Время отдыха учтено. Для снятия Напряжения нужны 8 часов в безопасности и 24 часа с предыдущего снятия.",
-                  );
-                }}
-              >
-                Учесть отдых
-              </button>
-              <button onClick={() => change((d) => advanceTime(d, hours))}>
-                Пропустить столько часов без отдыха
-              </button>
-            </div>
-            <p className="micro">
-              Личное время: {hourText(c.magic.timeHours)}. Последнее снятие
-              Напряжения:{" "}
-              {c.magic.lastRestHour === null
-                ? "ещё не отмечено"
-                : hourText(c.magic.lastRestHour)}
-              . Суточный вред учитывается перед естественным заживлением.
+            <p className="hint">
+              Полноценный отдых (не менее 8 часов в безопасности, не чаще раза в
+              24 часа) и естественное заживление отмечайте вручную: уменьшайте
+              ранения кнопкой «Лечение −1» на листе и меняйте Напряжение в
+              разделе «Магия». Уход лекаря и свойство «Спаситель жизни» дают
+              однократное ×2 заживление за сутки и не сочетаются.
             </p>
             <div className="fields two">
               <Select
@@ -322,8 +223,7 @@ export function Health({
                 onChange={(s) =>
                   change((d) => {
                     d.vitals.foodRate = s as typeof d.vitals.foodRate;
-                    if (s !== "full")
-                      d.vitals.foodFactor = s === "half" ? 2 : 1;
+                    d.vitals.foodFactor = s === "half" ? 2 : 1;
                   })
                 }
                 options={[
@@ -338,8 +238,7 @@ export function Health({
                 onChange={(s) =>
                   change((d) => {
                     d.vitals.waterRate = s as typeof d.vitals.waterRate;
-                    if (s !== "full")
-                      d.vitals.waterFactor = s === "half" ? 2 : 1;
+                    d.vitals.waterFactor = s === "half" ? 2 : 1;
                   })
                 }
                 options={[
@@ -491,7 +390,7 @@ export function Health({
                     ]}
                   />
                   <Check
-                    label="Не может готовить магию"
+                    label="Магия недоступна по состоянию"
                     value={x.blocksMagic}
                     onChange={(v) =>
                       change((d) => {

@@ -24,7 +24,7 @@ import {
   clearFeedAssignments,
 } from "./inventory";
 import { releaseTransport } from "../harness";
-import { refusesVoluntaryRemoval, releaseMagicContact } from "../magic-items";
+import { refusesVoluntaryRemoval } from "../magic-items";
 
 function autoFill(c: Character, kind: string) {
   for (const target of [...owned(c)])
@@ -332,7 +332,6 @@ export function sellItem(c: Character, id: string, price: number) {
   if (c.combat.activeWeaponId === id) c.combat.activeWeaponId = "";
   for (const contents of containerContents(c, id)) contents.containerId = "";
   creditMoney(c.money, price);
-  releaseMagicContact(c, item.id);
   item.status = "given";
   item.equipped = false;
   item.primary = false;

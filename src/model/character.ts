@@ -1,4 +1,3 @@
-import { preparationStates, preparationReasons } from "./preparation";
 import { z } from "zod";
 
 export const traits = [
@@ -396,7 +395,6 @@ export const characterSchema = z
         weaponModes: z.record(z.enum(["melee", "throw"])).optional(),
         weaponRanges: z.record(z.enum(["close", "medium", "far"])).optional(),
         attackerHasMagic: z.boolean().optional(),
-        inEncounter: z.boolean().optional(),
         closedHelmet: z.boolean(),
         knockedDown: z.boolean(),
         blind: z.boolean(),
@@ -432,131 +430,14 @@ export const characterSchema = z
           }),
         ),
         adjustment: finite,
-        timeHours: nonnegative,
-        lastRestHour: nonnegative.nullable(),
-        preparation: z
-          .object({
-            formulaId: string,
-            baseCost: nonnegative,
-            actualCost: nonnegative,
-            ownCost: nonnegative,
-            saveModifier: finite.default(0),
-            rounds: nonnegative,
-            remaining: nonnegative,
-            target: string,
-            // Retained only as historical input from the old preparation format.
-            status: string.optional(),
-            state: z.enum(preparationStates).optional(),
-            reason: z.enum(preparationReasons).optional(),
-            reasonText: string.optional(),
-            itemId: string.optional(),
-            property: string.optional(),
-            effectCreated: z.boolean().optional(),
-            applicationTarget: string.optional(),
-            application: z.enum(["combat", "sails"]).optional(),
-            carrierId: string.optional(),
-            completedHour: nonnegative.optional(),
-            timingVersion: z.literal(1).optional(),
-            reviewRequired: z.boolean().optional(),
-            restoreEffectId: string.optional(),
-            targetCount: integer.min(1).optional(),
-            /** Concrete "Оживление мёртвых" records selected for subjugation. */
-            animationIds: z.array(string).optional(),
-            kind: z
-              .enum([
-                "formula",
-                "scroll",
-                "talisman",
-                "renewable",
-                "restoration",
-              ])
-              .default("formula"),
-          })
-          .passthrough()
-          .nullable(),
         effects: z.array(
           z
             .object({
               id: string,
               name: string,
-              formulaId: string,
-              baseCost: nonnegative,
-              nextDueHour: nonnegative,
-              active: z.boolean(),
-              notes: string,
-              durationKind: z
-                .enum([
-                  "rounds",
-                  "minutes",
-                  "hours",
-                  "days",
-                  "encounter",
-                  "concentration",
-                  "condition",
-                  "permanent",
-                  "instant",
-                ])
-                .optional(),
-              remaining: nonnegative.optional(),
-              target: string.optional(),
-              sourceItemId: string.optional(),
-              property: string.optional(),
-              status: z
-                .enum([
-                  "pending",
-                  "active",
-                  "ended",
-                  "resisted",
-                  "suspended",
-                  "due",
-                ])
-                .optional(),
-              result: string.optional(),
-              contact: z.boolean().optional(),
-              maintenancePerRound: nonnegative.optional(),
-              canEnd: z.boolean().optional(),
-              timingVersion: z.literal(1).optional(),
-              carrierId: string.optional(),
-              onsetHour: nonnegative.optional(),
-              application: z.enum(["combat", "sails"]).optional(),
-              maintenance: z
-                .object({
-                  cost: nonnegative,
-                  intervalHours: finite.positive(),
-                  failure: z.enum(["end", "suspend"]),
-                  choice: z.enum(["ask", "continue", "stop"]),
-                  pending: z.boolean().optional(),
-                  supportId: string.optional(),
-                  order: finite.optional(),
-                })
-                .optional(),
-              linkState: z.enum(["active", "suspended", "broken"]).optional(),
-              resistance: z
-                .object({
-                  intervalHours: finite.positive(),
-                  nextDueHour: nonnegative,
-                  failures: integer,
-                  permanentAfter: integer,
-                  permanent: z.boolean(),
-                  pending: z.boolean().optional(),
-                })
-                .optional(),
-              reviewRequired: z.array(string).optional(),
-              /** Legacy single animation link; new records use undeadTargets. */
-              animationEffectId: string.optional(),
-              /** Each controlled undead keeps its own animation link and payment due. */
-              undeadTargets: z
-                .array(
-                  z.object({
-                    id: string,
-                    animationEffectId: string.optional(),
-                    nextDueHour: nonnegative,
-                  }),
-                )
-                .optional(),
-              /** Number of undead under one "Управление мёртвыми" effect. */
-              targetCount: integer.min(1).optional(),
-              legacyTiming: z.record(z.unknown()).optional(),
+              target: string.default(""),
+              notes: string.default(""),
+              active: z.boolean().default(true),
             })
             .passthrough(),
         ),
@@ -697,7 +578,6 @@ export function createCharacter(manual = false): Character {
     moneyLocation: "self",
     items: [],
     combat: {
-      inEncounter: false,
       closedHelmet: false,
       knockedDown: false,
       blind: false,
@@ -716,9 +596,6 @@ export function createCharacter(manual = false): Character {
       strain: 0,
       increases: [],
       adjustment: 0,
-      timeHours: 0,
-      lastRestHour: null,
-      preparation: null,
       effects: [],
       methods: [],
       enchantments: [],

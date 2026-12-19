@@ -1,4 +1,3 @@
-import { preparationState, setPreparationState } from "../model/preparation";
 import { catalogs } from "../data";
 import { recordRuling, type Character, type Item } from "../model/character";
 import { naturalMaterialSavingEffect } from "./natural-materials";
@@ -170,7 +169,6 @@ export function releaseGreenTalisman(c: Character, id: string, reason: string) {
   if (!reason.trim())
     throw new Error("Зафиксируйте решение Рефери о принудительном снятии.");
   recordRuling(c, "Принудительное снятие Зелёного талисмана", reason);
-  releaseMagicContact(c, id);
   item.equipped = false;
 }
 export function magicDefinition(item: Item) {
@@ -188,33 +186,7 @@ export function itemProperties(c: Character, item: Item) {
         resolution: true,
       }),
     ];
-  return choices
-    .filter((x) => !x.casterOnly || hasSorcery(c))
-    .map((x) => {
-      if (
-        name === "Луна" &&
-        x.id === "water" &&
-        Math.max(0, ...c.magic.arts.map((a) => a.initialLimit)) +
-          c.magic.adjustment +
-          c.magic.increases
-            .filter((a) => a.effective)
-            .reduce((n, a) => n + a.amount, 0) <=
-          0
-      )
-        return { ...x, duration: "rounds" as const, amount: 1, maintain: 0 };
-      if (
-        x.duration === "encounter" &&
-        x.generalDuration !== false &&
-        c.combat.inEncounter !== true
-      )
-        return {
-          ...x,
-          duration: "minutes" as const,
-          amount: 1,
-          requiresContext: c.combat.inEncounter === undefined,
-        };
-      return x;
-    });
+  return choices.filter((x) => !x.casterOnly || hasSorcery(c));
 }
 export function passiveDescription(c: Character, item: Item) {
   const id = item.magic.effectId;
@@ -394,30 +366,6 @@ export function saveContextSources(
   if (!combinesGeneralMagic(context, source)) return raw.sources;
   const magic = rawSavingBonus(c, "magic");
   return [...new Set([...raw.sources, ...magic.sources])];
-}
-
-/** Losing contact clears the temporary projection; irreversible results stay in the ledger. */
-export function releaseMagicContact(c: Character, id: string) {
-  const item = c.items.find((x) => x.id === id);
-  if (item) {
-    item.magic.activeMode = "";
-    item.magic.remainingRounds = 0;
-  }
-  for (const effect of c.magic.effects)
-    if (
-      effect.sourceItemId === id &&
-      effect.contact !== false &&
-      (effect.active || effect.status === "pending")
-    ) {
-      effect.active = false;
-      effect.status = "ended";
-      effect.result = "Утрачен контакт с предметом";
-    }
-  if (
-    c.magic.preparation?.itemId === id &&
-    preparationState(c.magic.preparation) === "preparing"
-  )
-    setPreparationState(c.magic.preparation, "interrupted", "lost-contact");
 }
 
 export const amuletProperties: Record<string, ItemProperty[]> = {

@@ -446,13 +446,6 @@ a:focus-visible {
   padding-inline: var(--s3);
 }
 
-.count {
-  margin-left: var(--s1);
-  color: var(--text-2);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
 /* Компактное меню редких действий */
 .action-menu {
   position: relative;
@@ -2694,34 +2687,6 @@ dialog::backdrop {
   font-size: var(--text-2xl);
 }
 
-.saved-character {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s3);
-  padding: var(--s2) 0;
-  border-bottom: var(--border-w) solid var(--border);
-}
-
-.saved-character > .text-button {
-  min-width: 0;
-  text-align: left;
-}
-
-.saved-character strong {
-  font-size: var(--text-md);
-}
-
-.saved-character small {
-  margin-top: var(--s1);
-  font-size: var(--text-sm);
-}
-
-.saved-character .toolbar {
-  margin: 0;
-  flex-shrink: 0;
-}
-
 /* ============================================================
    Адаптивность
    ============================================================ */
@@ -2788,10 +2753,6 @@ dialog::backdrop {
     width: 100%;
     justify-content: flex-start;
     gap: var(--s1);
-  }
-
-  .header-actions .count {
-    display: none;
   }
 
   .character-bar {
@@ -2919,10 +2880,6 @@ dialog::backdrop {
     margin-bottom: var(--s2);
   }
 
-  .saved-character {
-    align-items: flex-start;
-    flex-direction: column;
-  }
 }
 
 @media (max-width: 560px) {

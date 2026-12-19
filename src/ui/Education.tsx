@@ -521,8 +521,8 @@ export function Education({ c, change, notice }: ScreenProps) {
     </>
   );
 }
-function StudyBreak({ id, c, change }: ScreenProps & { id: string }) {
-  const [start, setStart] = useState(Math.floor(c.magic.timeHours / 24)),
+function StudyBreak({ id, change }: Pick<ScreenProps, "change"> & { id: string }) {
+  const [start, setStart] = useState(0),
     [days, setDays] = useState(1);
   return (
     <details>

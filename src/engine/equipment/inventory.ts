@@ -19,7 +19,7 @@ import {
   itemDefinition,
   isAccessible,
 } from "./items";
-import { refusesVoluntaryRemoval, releaseMagicContact } from "../magic-items";
+import { refusesVoluntaryRemoval } from "../magic-items";
 import { coinCount, sum } from "../core";
 import { releaseTransport } from "../harness";
 
@@ -128,7 +128,6 @@ export function transferItem(
   moving.containerId = containerId;
   moving.sharedWith = [];
   if (location !== "self") {
-    releaseMagicContact(c, moving.id);
     moving.equipped = false;
     moving.primary = false;
     if (c.combat.activeWeaponId === moving.id) c.combat.activeWeaponId = "";
@@ -158,7 +157,6 @@ export function equip(c: Character, id: string, on: boolean) {
     for (const other of c.items)
       if (other.id !== item.id && equipmentFamily(other) === family)
         other.equipped = false;
-  if (!on) releaseMagicContact(c, item.id);
   item.equipped = on;
   if (itemDefinition(item).category === "armor")
     c.combat.closedHelmet = on && (itemDefinition(item).defense ?? 0) >= 3;
@@ -354,8 +352,6 @@ export function editInventoryItem(
   if (!item) throw new Error("Предмет отсутствует.");
   edit(item);
   validateInventoryTransition(c, draft);
-  if (!item.equipped || item.status !== "owned" || item.quantity <= 0)
-    releaseMagicContact(draft, id);
   Object.assign(c, draft);
 }
 export function setItemStatus(
@@ -380,7 +376,6 @@ export function setItemStatus(
       );
     throw new Error("Сначала удалите носильщика с распределением его груза.");
   }
-  releaseMagicContact(c, id);
   for (const content of containerContents(c, id)) content.containerId = "";
   item.status = status;
   item.equipped = false;

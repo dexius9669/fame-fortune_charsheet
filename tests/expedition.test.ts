@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { importJson, exportCharacter } from "../src/storage";
+import { parseCharacterJson, exportCharacter } from "../src/storage";
 import {
   inventoryLoad,
   movement,
@@ -25,13 +25,13 @@ import {
 import { moneyValue, woundLimit } from "../src/engine/core";
 import { person } from "./helpers";
 const albert = () =>
-  importJson(
+  parseCharacterJson(
     readFileSync(new URL("./fixtures/albert-v3.json", import.meta.url), "utf8"),
-  ).characters[0];
+  ).character;
 const maguss = () =>
-  importJson(
+  parseCharacterJson(
     readFileSync(new URL("./fixtures/maguss-v3.json", import.meta.url), "utf8"),
-  ).characters[0];
+  ).character;
 const rich = () => {
   const c = person();
   c.money.gold = 100;
@@ -110,7 +110,7 @@ it("Альберт: единый перенос 24/11 → 10/11, 9/24 → 23/24 
     expect(next.purchasePacks).toBe(x.purchasePacks);
     expect(next.waterLevel).toBe(x.waterLevel);
   }
-  expect(importJson(exportCharacter(c)).characters[0]).toEqual(c);
+  expect(parseCharacterJson(exportCharacter(c)).character).toEqual(c);
 });
 it("массовый перенос атомарен при ошибке последней позиции", () => {
   const c = albert(),

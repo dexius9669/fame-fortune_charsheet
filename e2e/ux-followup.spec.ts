@@ -5,7 +5,6 @@ import {
 } from "./helpers";
 import { test, expect, type Page, type Locator } from "@playwright/test";
 import type { Character } from "../src/model/character";
-import { STORAGE_KEY } from "../src/storage";
 import { equip, makeItem, buyItem } from "../src/engine/equipment";
 import { followupCharacter, followupMage } from "../tests/ux-followup-fixtures";
 import { catalogs } from "../src/data";
@@ -13,25 +12,7 @@ import { charm } from "../tests/viii-1-helpers";
 
 async function load(page: Page, c: Character) {
   await page.goto("./");
-  const exists = await page.evaluate(
-    ({ key, id }) =>
-      JSON.parse(
-        localStorage.getItem(key) ?? '{"characters":[]}',
-      ).characters.some((x: { id: string }) => x.id === id),
-    { key: STORAGE_KEY, id: c.id },
-  );
   await importCharacter(page, c, "ix1.json");
-  if (exists) {
-    await page
-      .getByRole("combobox", {
-        name: `Действие для ${c.identity.name || "Без имени"}`,
-        exact: true,
-      })
-      .selectOption("replace");
-    await page
-      .getByRole("button", { name: "Импортировать выбранных", exact: true })
-      .click();
-  }
 }
 
 function section(page: Page, name: string) {
@@ -262,57 +243,37 @@ test("IX.1 состояния: один источник, нормативные
   await expect(section(page, "Защита")).toContainText("Базовый БЗ +3");
 });
 
-test("IX.1 схватка: один переключатель, независимый срок и единый список воздействий", async ({
+test("IX.1 ручной список воздействий доступен и на листе, и в магии", async ({
   page,
 }) => {
   const c = followupMage();
-  const diamond = c.items.find((x) => x.magic.effectId === "Алмаз")!;
   await load(page, c);
-  await page
-    .getByRole("button", { name: "Начать схватку", exact: true })
-    .click();
-  await expect(
-    page.getByRole("button", { name: "Начать схватку", exact: true }),
-  ).toHaveCount(0);
-  const card = page.locator(`[data-magic-item="${diamond.id}"]`);
-  await card.getByText("Пробудить талисман", { exact: true }).click();
-  await card.getByLabel("Свойство талисмана: Алмаз").selectOption("protection");
-  await card
-    .getByRole("button", { name: "Пробудить · 3 раунда", exact: true })
-    .click();
-  for (let i = 0; i < 3; i++)
-    await page
-      .getByRole("button", { name: "Завершить раунд подготовки", exact: true })
-      .click();
   const effects = section(page, "Действующие воздействия");
-  await expect(effects.locator("[data-effect]")).toHaveCount(2);
-  await expect(page.locator("[data-effect]")).toHaveCount(2);
+  await expect(effects.locator("[data-effect]")).toHaveCount(1);
   await expand(effects);
-  await expect(
-    page.getByText("Учёт игрового времени", { exact: true }),
-  ).toHaveCount(1);
-  const timed = (await saved(page)).magic.effects.find((e) => !e.sourceItemId)!;
-  await page
-    .getByRole("button", { name: "Завершить схватку", exact: true })
+  await effects
+    .getByRole("button", { name: "Добавить воздействие", exact: true })
     .click();
-  let state = await saved(page);
-  expect(state.magic.effects.find((e) => e.sourceItemId)?.active).toBe(false);
-  expect(state.magic.effects.find((e) => e.id === timed.id)?.active).toBe(true);
-  expect(state.magic.effects.find((e) => e.id === timed.id)?.remaining).toBe(
-    timed.remaining,
-  );
-  await page
-    .getByRole("button", { name: "Начать схватку", exact: true })
-    .click();
-  state = await saved(page);
-  expect(state.magic.effects.find((e) => e.sourceItemId)?.active).toBe(false);
+  await expect(effects.locator("[data-effect]")).toHaveCount(2);
+  const second = effects.locator("[data-effect]").nth(1);
+  await second
+    .getByLabel("Название воздействия", { exact: true })
+    .fill("Управление мёртвыми");
+  await second
+    .getByLabel("Сведения: условия, срок, поддержание и напоминания", {
+      exact: true,
+    })
+    .fill("Подчинено 5 мертвецов. Следующая оплата 17 марта в 14:00.");
+  await second
+    .getByLabel("Воздействие действует", { exact: true })
+    .uncheck();
   await page.getByRole("button", { name: "Магия", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "Магические предметы", exact: true }),
-  ).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: "Действующие воздействия", exact: true }),
   ).toHaveCount(1);
+  await expect(
+    page.getByText("Завершённые воздействия · 1", { exact: true }),
+  ).toBeVisible();
   await clean(page);
 });
 
@@ -490,7 +451,7 @@ test("IX.1 Заклинатель с нуля: пять этапов, покуп
       .getByRole("button", { name: "Магия", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await expect(
-    page.getByRole("heading", { name: "Подготовка магии", exact: true }),
+    page.getByRole("heading", { name: "Изученные формулы", exact: true }),
   ).toHaveCount(1);
 });
 

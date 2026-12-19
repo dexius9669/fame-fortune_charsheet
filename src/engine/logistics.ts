@@ -14,17 +14,6 @@ import {
 } from "./equipment/items";
 import { sum } from "./core";
 
-export function sailSpeedMultiplier(c: Character, id: string) {
-  return c.magic.effects.some(
-    (e) =>
-      e.active &&
-      e.application === "sails" &&
-      e.carrierId === id &&
-      !e.reviewRequired?.length,
-  )
-    ? 2
-    : 1;
-}
 export function carrierLoads(c: Character) {
   const loads = c.companions.map((carrier) => {
     const cargo = inventoryLoad(c, carrier.id);
@@ -60,9 +49,7 @@ export function carrierLoads(c: Character) {
     const kind = definition ? itemDefinition(definition).id : "";
     if (kind === "boat") {
       transport.actualSpeed = transport.present
-        ? (transport.upstream ? 2 : transport.speed) *
-          transport.factor *
-          sailSpeedMultiplier(c, transport.id)
+        ? (transport.upstream ? 2 : transport.speed) * transport.factor
         : 0;
       continue;
     }
@@ -167,7 +154,7 @@ export function partyMovement(c: Character) {
       const item = c.items.find((x) => x.carrierIds?.includes(carrier.id));
       if (itemDefinitionSafe(item)?.id === "boat") {
         if (carrier.upstream)
-          speed = 2 * carrier.factor * sailSpeedMultiplier(c, carrier.id);
+          speed = 2 * carrier.factor;
         restrictions.push("Лодке нужен водный маршрут.");
       } else {
         const draft = loads.filter((x) => x.draftFor === carrier.id);

@@ -424,15 +424,10 @@ test("E: после приключения обучение, добыча, эк�
   expect((await download).suggestedFilename()).toContain(".json");
   const after = await saved(page);
   await importCharacter(page, after, "ux.json");
-  await page
-    .getByRole("combobox", { name: "Действие для Кенхельм", exact: true })
-    .selectOption("copy");
-  await page
-    .getByRole("button", { name: "Импортировать выбранных", exact: true })
-    .click();
   await expect(
-    page.getByRole("heading", { name: /Кенхельм \(импорт\)/ }),
+    page.getByRole("heading", { name: "Кенхельм", exact: true }),
   ).toBeVisible();
+  expect(await saved(page)).toEqual(after);
 });
 
 test("обе темы и восемь размеров: фактические экраны и ресурсы", async ({
@@ -492,10 +487,9 @@ test("обе темы и восемь размеров: фактические �
             localStorage.setItem(
               key,
               JSON.stringify({
-                version: 1,
+                version: 2,
                 revision: 0,
-                activeId: character.id,
-                characters: [character],
+                character,
               }),
             );
             localStorage.setItem(themeKey, theme);

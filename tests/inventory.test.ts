@@ -39,14 +39,14 @@ import {
   changePurchasePacks,
 } from "../src/engine/equipment";
 import { moneyValue, woundLimit } from "../src/engine/core";
-import { importJson, exportCharacter, validateCharacter } from "../src/storage";
+import { parseCharacterJson, exportCharacter, validateCharacter } from "../src/storage";
 import { rollInheritance } from "../src/engine/inheritance";
 import { LoadSummary } from "../src/ui/Inventory";
 const original = readFileSync(
   new URL("./fixtures/erzhan-v2.json", import.meta.url),
   "utf8",
 );
-const erzhan = () => importJson(original).characters[0];
+const erzhan = () => parseCharacterJson(original).character;
 const rich = () => {
   const c = person();
   c.money.gold = 100;
@@ -122,7 +122,7 @@ describe("INV-01/02/03 автоматическая экипировка тол�
       buyItem(c, "rope");
       expect(x.equipped).toBe(false);
       expect(
-        importJson(exportCharacter(c)).characters[0].items.find(
+        parseCharacterJson(exportCharacter(c)).character.items.find(
           (v) => v.id === x.id,
         )!.equipped,
       ).toBe(false);
@@ -342,7 +342,7 @@ describe("INV-04/05/06 боеприпасы поштучно и явные ём�
     c.items.push(extra);
     expect(() => transferItem(c, extra.id, 1, "self", q.id)).toThrow();
     expect(total(c, "arrows")).toBe(21);
-    const copy = importJson(exportCharacter(c)).characters[0];
+    const copy = parseCharacterJson(exportCharacter(c)).character;
     expect(copy.items.find((x) => x.id === special.id)!.magic.B).toBe(2);
   });
   it("совместимые 8+12 дают один комплект; на разных носильщиках два", () => {
@@ -697,7 +697,7 @@ describe("INV-11 Ержан и миграция", () => {
         .quantity,
     ).toBe(13);
     expect(total(c, "arrows")).toBe(53);
-    const copy = importJson(exportCharacter(c)).characters[0];
+    const copy = parseCharacterJson(exportCharacter(c)).character;
     expect(total(copy, "arrows")).toBe(53);
     expect(inventoryLoad(copy).load).toBe(11);
     expect(carrierLoads(copy)[0].load).toBe(6);
@@ -710,7 +710,7 @@ describe("INV-11 Ержан и миграция", () => {
     buyItem(c, "mule", 2);
     buyItem(c, "armor-medium");
     equip(c, stock(c, "armor-medium")[0].id, false);
-    const copy = importJson(exportCharacter(c)).characters[0];
+    const copy = parseCharacterJson(exportCharacter(c)).character;
     expect(copy.mode).toBe("creation");
     expect(copy.companions).toHaveLength(2);
     expect(stock(copy, "armor-medium")[0].equipped).toBe(false);
@@ -748,7 +748,7 @@ describe("монеты между носильщиками и хранилище
     moveCoins(c, "self", "stashed", "bronze", 1);
     expect(inventoryLoad(c).load).toBe(1);
     expect(inventoryLoad(c, "stashed").load).toBe(1);
-    const copy = importJson(exportCharacter(c)).characters[0];
+    const copy = parseCharacterJson(exportCharacter(c)).character;
     expect(copy.coinPiles![0].coins.bronze).toBe(1);
     moveCoins(copy, "stashed", "self", "bronze", 1);
     expect(copy.money.bronze).toBe(201);
@@ -825,7 +825,7 @@ describe("дополнительные проверки сохранности",
     const c = rich();
     buyItem(c, "arrows");
     for (let i = 0; i < 20; i++) spendAmmunition(c, "arrows");
-    const copy = importJson(exportCharacter(c)).characters[0];
+    const copy = parseCharacterJson(exportCharacter(c)).character;
     expect(total(copy, "arrows")).toBe(0);
     expect(copy.items[0].purchasePacks).toBe(1);
     expect(copy.items[0].paidBronze).toBe(300);

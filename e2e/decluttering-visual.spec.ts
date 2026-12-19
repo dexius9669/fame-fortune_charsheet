@@ -2,7 +2,8 @@ import { importCharacter } from "./helpers";
 import { test, type Page } from "@playwright/test";
 import { THEME_KEY } from "../src/storage";
 import { uxCharacter } from "../tests/ux-fixtures";
-import { caster, cast, charm } from "../tests/viii-1-helpers";
+import { caster, charm } from "../tests/viii-1-helpers";
+import { addMagicEffect } from "../src/engine/magic";
 
 const phase = process.env.UX_SHOT_PHASE ?? "after";
 
@@ -82,7 +83,7 @@ test("UX-аудит: основные экраны на пяти ширинах"
 test("UX-аудит: магия и магические предметы", async ({ page }) => {
   test.setTimeout(60_000);
   const c = caster(40);
-  cast(c, "Зрение Мага");
+  addMagicEffect(c, "Зрение Мага");
   c.items.push(charm("Жемчужина"));
   for (const theme of ["dark", "light"] as const) {
     await page.goto("./");

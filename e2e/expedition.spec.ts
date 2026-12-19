@@ -7,12 +7,12 @@ import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { person } from "../tests/helpers";
 import { setCreationStage } from "../src/engine/character";
-import { exportCharacter, importJson } from "../src/storage";
+import { exportCharacter, parseCharacterJson } from "../src/storage";
 import type { Character } from "../src/model/character";
 const fixture = (name: string) =>
-  importJson(
+  parseCharacterJson(
     readFileSync(new URL("../tests/fixtures/" + name, import.meta.url), "utf8"),
-  ).characters[0];
+  ).character;
 async function load(page: Page, c: Character) {
   await page.goto("./");
   await importCharacter(page, c, "control.json");
@@ -90,7 +90,7 @@ test("VII Альберт: один атомарный перенос, прогн
   );
   await page.reload();
   expect((await saved(page)).items).toEqual(after.items);
-  expect(importJson(exportCharacter(after)).characters[0]).toEqual(after);
+  expect(parseCharacterJson(exportCharacter(after)).character).toEqual(after);
 });
 test("VII начальная закупка: место назначения сохраняется между поиском, фильтрами и массовой покупкой", async ({
   page,
@@ -185,7 +185,7 @@ test("VII магусс: назначение упряжки из карточк�
     (await saved(page)).companions.find((x) => x.id === mule.id)?.draftFor,
   ).toBe("");
 });
-test("VII Альберт: магические предметы без колдовства, Колокольчики и три раунда Турмалина", async ({
+test("VII Альберт: магические предметы без колдовства и ручной режим Турмалина", async ({
   page,
 }) => {
   const c = fixture("albert-v3.json");
@@ -211,101 +211,57 @@ test("VII Альберт: магические предметы без колд�
       .last(),
   ).toHaveText("+1");
   const tc = page.locator(`[data-magic-item="${tour.id}"]`);
-  await tc.locator("summary").filter({ hasText: "Пробудить талисман" }).click();
-  await expect(
-    tc.getByRole("button", {
-      name: "Пробудить · 1 раунд и 2 Напряжения",
-      exact: true,
-    }),
-  ).toHaveCount(0);
-  await tc.getByLabel("Цель", { exact: true }).fill("Вокруг Альберта");
   await tc
-    .getByRole("button", { name: "Пробудить · 3 раунда", exact: true })
+    .getByText("Свойства и применение · вручную", { exact: true })
     .click();
-  for (let i = 0; i < 3; i++)
-    await page
-      .getByRole("button", { name: "Завершить раунд подготовки", exact: true })
-      .click();
-  await expect(
-    page.locator("section.section").filter({
-      has: page.getByRole("heading", {
-        name: "Действующие воздействия",
-        exact: true,
-      }),
-    }),
-  ).toContainText(/осталось:?\s*3 раунда/i);
+  await tc
+    .getByLabel("Активное свойство предмета (вручную)", { exact: true })
+    .selectOption("darkness");
+  await tc
+    .getByLabel(`Свойство предмета: ${tour.name}`, { exact: true })
+    .selectOption("darkness");
+  await tc
+    .getByRole("button", { name: "Записать воздействие вручную", exact: true })
+    .click();
   await waitForSaved(page);
   await page.reload();
-  for (let i = 0; i < 3; i++) {
-    const time = page
-      .locator("section.section")
-      .filter({
-        has: page.getByRole("heading", {
-          name: "Действующие воздействия",
-          exact: true,
-        }),
-      })
-      .locator("summary")
-      .filter({ hasText: "Учёт игрового времени" });
-    if (
-      (await page
-        .locator("section.section")
-        .filter({
-          has: page.getByRole("heading", {
-            name: "Действующие воздействия",
-            exact: true,
-          }),
-        })
-        .locator("details")
-        .last()
-        .getAttribute("open")) === null
-    )
-      await time.click();
-    await page
-      .getByRole("button", { name: "Учесть игровой раунд", exact: true })
-      .click();
-  }
   expect(
     (await saved(page)).items.find((x) => x.id === tour.id)?.magic.activeMode,
-  ).toBe("");
+  ).toBe("darkness");
   expect((await saved(page)).magic.arts).toHaveLength(0);
+  expect((await saved(page)).magic.effects).toHaveLength(1);
 });
-test("VII магусс: завершённое Зрение Мага становится действующим после разрешения", async ({
+test("VII магусс: старая подготовка не исполняется, воздействие ведётся вручную", async ({
   page,
 }) => {
   await load(page, fixture("maguss-v3.json"));
   await page
-    .getByText("Уточнить старую подготовку · решение Рефери", { exact: true })
+    .getByRole("button", { name: "Магия", exact: true })
+    .click();
+  await expect(
+    page.getByText("Уточнить старую подготовку · решение Рефери", {
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Добавить воздействие", exact: true })
     .click();
   await page
-    .getByLabel("Основание: подтверждено обычное сотворение", { exact: true })
-    .fill("Рефери подтверждает обычное Зрение Мага, осталось 25 минут");
+    .getByLabel("Название воздействия", { exact: true })
+    .fill("Зрение Мага");
   await page
-    .getByLabel("Осталось времени по решению Рефери", { exact: true })
-    .fill("25");
-  await page
-    .getByRole("button", {
-      name: "Подтвердить старое обычное сотворение",
+    .getByLabel("Сведения: условия, срок, поддержание и напоминания", {
       exact: true,
     })
-    .click();
-  const effect = page.locator("[data-effect]");
-  await expect(effect).toContainText("Ожидает разрешения результата");
-  await effect
-    .getByRole("button", { name: "Зафиксировать применение", exact: true })
-    .click();
-  await expect(effect).toContainText("25 минут");
-  await page
-    .locator("summary")
-    .filter({ hasText: "Учёт игрового времени" })
-    .click();
-  await page
-    .getByRole("button", { name: "Учесть игровую минуту", exact: true })
-    .click();
-  await expect(effect).toContainText("24 минуты");
+    .fill("Осталось 25 минут; окончание отмечается вручную.");
   await waitForSaved(page);
   await page.reload();
-  await expect(page.locator("[data-effect]")).toContainText("24 минуты");
+  await page
+    .getByRole("button", { name: "Магия", exact: true })
+    .click();
+  await expect(
+    page.getByLabel("Название воздействия", { exact: true }),
+  ).toHaveValue("Зрение Мага");
 });
 test("VII ручной ввод без причины сохраняет исторические броски отдельно", async ({
   page,

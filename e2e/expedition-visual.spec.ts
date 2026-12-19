@@ -1,15 +1,15 @@
 import { importCharacter } from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { importJson } from "../src/storage";
+import { parseCharacterJson } from "../src/storage";
 import { setCreationStage } from "../src/engine/character";
 import type { Character } from "../src/model/character";
 const capture = process.env.VII_VISUAL === "1",
   phase = process.env.VII_PHASE ?? "after";
 const fixture = (n: string) =>
-  importJson(
+  parseCharacterJson(
     readFileSync(new URL("../tests/fixtures/" + n, import.meta.url), "utf8"),
-  ).characters[0];
+  ).character;
 const sizes = [
   [320, 844],
   [360, 844],
@@ -144,17 +144,16 @@ test("VII: фактические снимки, обе темы и все зад
       await load(page, maguss, theme);
       if (phase !== "before") {
         await page
-          .getByRole("button", {
-            name: "Записать результат завершённого сотворения",
-            exact: true,
-          })
+          .getByRole("button", { name: "Магия", exact: true })
           .click();
         await page
-          .locator("[data-effect]")
-          .getByRole("button", {
-            name: "Зафиксировать применение",
-            exact: true,
-          })
+          .getByRole("button", { name: "Добавить воздействие", exact: true })
+          .click();
+        await page
+          .getByLabel("Название воздействия", { exact: true })
+          .fill("Зрение Мага");
+        await page
+          .getByRole("button", { name: "Персонаж", exact: true })
           .click();
         await shot("active-spell", w, h, theme);
       }

@@ -1,6 +1,6 @@
 import {
   importCharacter,
-  savedRepository,
+  savedDocument,
   savedCharacter,
   uploadJson,
   waitForSaved,
@@ -9,17 +9,13 @@ import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { person } from "../tests/helpers";
 import { loadFixture } from "../tests/campaign-load-fixtures";
-import { caster, charm } from "../tests/viii-1-helpers";
-import { formula } from "../tests/helpers";
-import { startCast, activateTalisman } from "../src/engine/magic";
 import { makeItem } from "../src/engine/equipment";
 import { moneyValue } from "../src/engine/core";
 import {
   BACKUP_KEY,
+  DAMAGED_KEY,
   STORAGE_KEY,
-  emptyRepository,
-  exportBackup,
-  importJson,
+  parseCharacterJson,
 } from "../src/storage";
 
 async function load(page: Page, c = person()) {
@@ -40,7 +36,10 @@ async function failWrites(page: Page, fail = true) {
       if (!w.originalSet) {
         w.originalSet = Storage.prototype.setItem;
         Storage.prototype.setItem = function (k, v) {
-          if (w.failWrites && (k === key || k === key + ":backup"))
+          if (
+            w.failWrites &&
+            (k === key || k === key + ":damaged")
+          )
             throw new DOMException("QuotaExceededError", "QuotaExceededError");
           w.originalSet!.call(this, k, v);
         };
@@ -119,13 +118,13 @@ test("ошибка записи сохраняет работу, повторя�
   expect(
     await page.evaluate(
       (key) =>
-        JSON.parse(localStorage.getItem(key)!).characters[0].vitals.wounds,
+        JSON.parse(localStorage.getItem(key)!).character.vitals.wounds,
       STORAGE_KEY,
     ),
   ).toBe(before.vitals.wounds);
   expect(
-    importJson(await downloadJson(page, "Скачать актуальный JSON"))
-      .characters[0].vitals.wounds,
+    parseCharacterJson(await downloadJson(page, "Скачать актуальный JSON"))
+      .character.vitals.wounds,
   ).toBe(before.vitals.wounds + 2);
   // Ordinary navigation and notices never dismiss a failed save.
   await page.getByRole("button", { name: "Бросить 2к6", exact: true }).click();
@@ -147,7 +146,7 @@ test("реальное переполнение localStorage и предупре
   page,
 }) => {
   await load(page);
-  const before = await savedRepository(page);
+  const before = await savedDocument(page);
   await page.evaluate(() => {
     let i = 0;
     for (const size of [100_000, 10_000, 1000, 100, 1]) {
@@ -172,8 +171,8 @@ test("реальное переполнение localStorage и предупре
     ),
   ).toBe(false);
   expect(
-    importJson(await downloadJson(page, "Скачать актуальный JSON"))
-      .characters[0].vitals.wounds,
+    parseCharacterJson(await downloadJson(page, "Скачать актуальный JSON"))
+      .character.vitals.wounds,
   ).toBe(1);
   await page.evaluate(() =>
     Object.keys(localStorage)
@@ -207,19 +206,20 @@ test("недоступное хранилище при запуске не об�
   await page.getByRole("button", { name: "Пустой лист", exact: true }).click();
   await expect(page.locator('[data-save-state="error"]')).toBeVisible();
   expect(
-    importJson(await downloadJson(page, "Скачать актуальный JSON")).characters,
-  ).toHaveLength(1);
+    parseCharacterJson(await downloadJson(page, "Скачать актуальный JSON"))
+      .character,
+  ).toBeTruthy();
 });
 
 test("длинная история отображается порциями и целиком сохраняется в JSON", async ({
   page,
 }) => {
-  const c = loadFixture(1, 1000, true).characters[0];
+  const c = loadFixture(1000, true);
   await load(page, c);
   expect((await savedCharacter(page)).magic.effects).toHaveLength(1000);
   await expect(page.locator("[data-effect]")).toHaveCount(0);
   await page
-    .getByText("Окончившиеся воздействия · 1000", { exact: true })
+    .getByText("Завершённые воздействия · 1000", { exact: true })
     .click();
   await expect(page.locator("[data-effect]")).toHaveCount(50);
   await page
@@ -247,204 +247,227 @@ test("длинная история отображается порциями и
 });
 
 
-test("повреждённая локальная запись восстанавливается с сохранением исходного содержимого", async ({
+test("повреждённая запись сохраняет байты, скачивается и очищается только явно", async ({
   page,
 }) => {
   await load(page);
-  const before = await savedRepository(page);
+  const before = await savedDocument(page);
+  const legacyBackup = JSON.stringify({
+    version: 1,
+    revision: 1,
+    activeId: before.character!.id,
+    characters: [before.character],
+  });
   await page.evaluate(
-    ({ key, backup, before }) => {
-      localStorage.setItem(backup, JSON.stringify(before));
+    ({ key, backup, raw }) => {
+      localStorage.setItem(backup, raw);
       localStorage.setItem(key, "{damaged");
     },
-    { key: STORAGE_KEY, backup: BACKUP_KEY, before },
+    { key: STORAGE_KEY, backup: BACKUP_KEY, raw: legacyBackup },
   );
   await page.reload();
-  expect(await downloadJson(page, "Скачать исходную запись")).toBe("{damaged");
-  await page
-    .getByRole("button", { name: "Восстановить предыдущую копию", exact: true })
-    .click();
+  expect(await downloadJson(page, "Скачать исходную запись")).toBe(
+    "{damaged",
+  );
+  expect(await downloadJson(page, "Скачать старую резервную копию")).toBe(
+    legacyBackup,
+  );
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY),
+  ).toBe("{damaged");
+  await page.getByRole("button", { name: "Пустой лист", exact: true }).click();
+  await expect(page.locator('[data-save-state="error"]')).toBeVisible();
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY),
+  ).toBe("{damaged");
   page.once("dialog", (d) => d.accept());
   await page
-    .getByRole("button", { name: "Восстановить всю копию", exact: true })
+    .getByRole("button", { name: "Очистить повреждённую запись", exact: true })
     .click();
-  expect((await savedRepository(page)).characters).toEqual(before.characters);
+  await waitForSaved(page);
   expect(
     await page.evaluate(
       (key) => localStorage.getItem(key + ":damaged"),
       STORAGE_KEY,
     ),
   ).toBe("{damaged");
-  const recovered = await savedRepository(page);
-  await page.evaluate(
-    ({ key, value }) => localStorage.setItem(key, JSON.stringify(value)),
-    {
-      key: STORAGE_KEY,
-      value: {
-        ...recovered,
-        characters: [{ schemaVersion: 3, id: "broken-character" }],
-      },
-    },
-  );
-  await page.reload();
-  await page
-    .getByRole("button", { name: "Восстановить предыдущую копию", exact: true })
-    .click();
-  page.once("dialog", (d) => d.accept());
-  await page
-    .getByRole("button", { name: "Восстановить всю копию", exact: true })
-    .click();
-  const restored = await savedRepository(page);
-  expect(restored.characters).toEqual(before.characters);
-  expect(restored.revision).toBe(recovered.revision + 1);
+  expect(
+    await page.evaluate(
+      (key) => localStorage.getItem(key + ":backup"),
+      STORAGE_KEY,
+    ),
+  ).toBeNull();
+  const recovered = await savedDocument(page);
+  expect(recovered.version).toBe(2);
+  expect(recovered.character?.mode).toBe("campaign");
 });
 
-test("ошибка удаления и удаление в конфликтующей вкладке сохраняют исходную запись", async ({
+test("ошибка очистки сохраняет лист, а чистая вкладка следует новой записи", async ({
   page,
   context,
 }) => {
-  const c = await load(page),
-    before = await savedRepository(page);
+  await load(page);
+  const before = await savedDocument(page);
   const other = await context.newPage();
   await other.goto(page.url());
   await waitForSaved(other);
   await failWrites(other);
-  await other.getByRole("button", { name: /^Персонажи/ }).click();
-  other.once("dialog", (d) => d.accept());
-  await other
-    .getByRole("button", { name: `Удалить ${c.identity.name}`, exact: true })
+  await other.locator(".character-menu > summary").click();
+  await other.getByRole("button", { name: "Очистить лист", exact: true }).click();
+  const dialog = other.getByRole("dialog", {
+    name: "Очистить текущий лист?",
+    exact: true,
+  });
+  await expect(dialog).toBeVisible();
+  await dialog
+    .getByRole("button", { name: "Очистить лист", exact: true })
     .click();
-  await other.getByLabel("Закрыть диалог").click();
   await expect(other.locator('[data-save-state="error"]')).toBeVisible();
-  expect(await savedRepository(page)).toEqual(before);
+  expect(await savedDocument(page)).toEqual(before);
+  await dialog.getByRole("button", { name: "Отмена", exact: true }).click();
   await page.getByRole("button", { name: "Ранение +1", exact: true }).click();
   await waitForSaved(page);
-  await expect(other.locator('[data-save-state="conflict"]')).toBeVisible();
-  expect((await savedCharacter(page)).vitals.wounds).toBe(1);
-  expect(
-    importJson(await downloadJson(other, "Скачать актуальный JSON")).characters,
-  ).toHaveLength(0);
+  await other.reload();
+  expect((await savedCharacter(other)).vitals.wounds).toBe(1);
 });
 
-test("повторный импорт: замена, отдельная копия, пропуск, старая дата и защищённое восстановление", async ({
+test("импорт заменяет лист после подтверждения; отмена и отклонённый файл ничего не меняют", async ({
   page,
 }) => {
-  const c = await load(page);
+  await load(page);
   const original = await savedCharacter(page);
   const older = structuredClone(original);
   older.identity.name = "Старая версия";
   older.updatedAt = "2020-01-02T10:00:00Z";
-  await importCharacter(page, older, "campaign.json");
-  await expect(page.getByRole("dialog")).toContainText("2020");
-  await expect(
-    page.getByRole("button", { name: "Импортировать выбранных" }),
-  ).toBeDisabled();
-  await page
-    .getByRole("combobox", { name: "Действие для Старая версия" })
-    .selectOption("skip");
-  await page.getByRole("button", { name: "Импортировать выбранных" }).click();
-  expect((await savedRepository(page)).characters).toEqual([original]);
-  await importCharacter(page, older, "campaign.json");
-  await page
-    .getByRole("combobox", { name: "Действие для Старая версия" })
-    .selectOption("replace");
-  await page.getByRole("button", { name: "Импортировать выбранных" }).click();
-  expect((await savedRepository(page)).characters).toEqual([older]);
-  const point = await page.evaluate(
-    (key) => JSON.parse(localStorage.getItem(key)!),
-    BACKUP_KEY,
-  );
-  expect(point.characters).toEqual([original]);
-  await page.getByRole("button", { name: "Ранение +1", exact: true }).click();
-  await waitForSaved(page);
-  await page.reload();
+  await importCharacter(page, older, "campaign.json", { replace: false });
+  const dialog = page.getByRole("dialog", {
+    name: "Заменить текущий лист?",
+    exact: true,
+  });
+  await expect(dialog).toContainText("2020");
   expect(
-    await page.evaluate(
-      (key) => JSON.parse(localStorage.getItem(key)!).characters,
-      BACKUP_KEY,
-    ),
-  ).toEqual([original]);
-  await importCharacter(page, c, "campaign.json");
-  await page
-    .getByRole("combobox", { name: `Действие для ${c.identity.name}` })
-    .selectOption("copy");
-  await page.getByRole("button", { name: "Импортировать выбранных" }).click();
-  const repo = await savedRepository(page);
-  expect(repo.characters).toHaveLength(2);
-  expect(new Set(repo.characters.map((c) => c.id)).size).toBe(2);
+    parseCharacterJson(
+      await downloadJson(page, "Скачать JSON текущего листа"),
+    ).character,
+  ).toEqual(original);
+  await dialog.getByRole("button", { name: "Отмена", exact: true }).click();
+  expect((await savedDocument(page)).character).toEqual(original);
+  await uploadJson(page, "{broken", "broken.json");
+  await expect(page.getByRole("alert").last()).toContainText(
+    "повреждённый JSON",
+  );
+  expect((await savedDocument(page)).character).toEqual(original);
+  await importCharacter(page, older, "campaign.json");
+  await waitForSaved(page);
+  expect((await savedDocument(page)).character).toEqual(older);
+  expect((await savedDocument(page)).character?.id).toBe(original.id);
+  await page.reload();
+  expect(await savedCharacter(page)).toEqual(older);
+  const other = person();
+  other.mode = "campaign";
+  other.identity.name = "Другой";
+  await importCharacter(page, other, "campaign.json");
+  await waitForSaved(page);
+  expect((await savedDocument(page)).character?.id).toBe(other.id);
 });
 
-test("вся резервная копия сохраняет активного Персонажа; повреждённая копия не импортируется частично", async ({
+test("резервная копия извлекает одного выбранного персонажа и не загружается целиком", async ({
   page,
 }) => {
   await load(page);
-  const before = await savedRepository(page);
+  const before = await savedDocument(page);
   const a = person(),
     b = person();
-  b.identity.name = "Активный из копии";
-  const backup = { ...emptyRepository(), characters: [a, b], activeId: b.id };
-  const broken = JSON.parse(exportBackup(backup));
-  broken.characters[1].items = [{ id: "broken" }];
-  await uploadJson(page, JSON.stringify(broken), "campaign.json");
-  expect(await savedRepository(page)).toEqual(before);
-  await uploadJson(page, exportBackup(backup), "campaign.json");
+  a.identity.name = "А";
+  b.identity.name = "Б";
+  const broken = JSON.stringify({
+    format: "psiu-backup",
+    schemaVersion: 3,
+    characters: [a, { schemaVersion: 3, id: "broken" }],
+    activeId: a.id,
+  });
+  await uploadJson(page, broken, "backup.json");
+  await expect(page.getByRole("alert").last()).toContainText(
+    "Повреждённая запись",
+  );
+  expect(await savedDocument(page)).toEqual(before);
+  const empty = JSON.stringify({
+    format: "psiu-backup",
+    schemaVersion: 3,
+    characters: [],
+    activeId: "",
+  });
+  await uploadJson(page, empty, "backup.json");
+  await expect(page.getByRole("alert").last()).toContainText("не содержит");
+  expect(await savedDocument(page)).toEqual(before);
+  const backup = JSON.stringify({
+    format: "psiu-backup",
+    schemaVersion: 3,
+    characters: [a, b],
+    activeId: "missing",
+  });
+  await uploadJson(page, backup, "backup.json");
+  const choose = page.getByRole("dialog", {
+    name: "Выбор персонажа из резервной копии",
+    exact: true,
+  });
+  await expect(choose).toBeVisible();
+  await expect(choose.getByLabel("Персонаж для загрузки")).toHaveValue("");
   await expect(
-    page.getByRole("button", { name: "Скачать текущий набор перед заменой" }),
-  ).toBeVisible();
-  expect(
-    importJson(await downloadJson(page, "Скачать текущий набор перед заменой"))
-      .characters,
-  ).toEqual(before.characters);
-  page.once("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: "Восстановить всю копию" }).click();
-  const after = await savedRepository(page);
-  expect(after.characters).toEqual([a, b]);
-  expect(after.activeId).toBe(b.id);
-  await page.reload();
-  expect((await savedRepository(page)).activeId).toBe(b.id);
+    choose.getByRole("button", { name: "Выбрать персонажа", exact: true }),
+  ).toBeDisabled();
+  await expect(choose).toContainText(
+    "Активный персонаж старой копии не найден",
+  );
+  expect(await downloadJson(page, "Скачать исходные данные")).toBe(backup);
+  await choose.getByLabel("Персонаж для загрузки").selectOption(b.id);
+  await choose
+    .getByRole("button", { name: "Выбрать персонажа", exact: true })
+    .click();
+  const replace = page.getByRole("dialog", {
+    name: "Заменить текущий лист?",
+    exact: true,
+  });
+  await expect(replace).toBeVisible();
+  await replace
+    .getByRole("button", { name: "Заменить лист", exact: true })
+    .click();
+  await waitForSaved(page);
+  expect((await savedDocument(page)).character?.id).toBe(b.id);
+  expect((await savedDocument(page)).character?.identity.name).toBe("Б");
 });
 
-test("ошибка записи после импорта и восстановления не объявляется сохранением", async ({
+test("ошибка записи при замене оставляет прежний лист; повтор замены сохраняет новый", async ({
   page,
 }) => {
   await load(page);
-  const before = await savedRepository(page);
+  const before = await savedDocument(page);
   const extra = person();
   extra.mode = "campaign";
+  extra.identity.name = "Новый";
   await failWrites(page);
-  await importCharacter(page, extra, "campaign.json");
+  await importCharacter(page, extra, "campaign.json", { replace: false });
+  const dialog = page.getByRole("dialog", {
+    name: "Заменить текущий лист?",
+    exact: true,
+  });
+  await dialog
+    .getByRole("button", { name: "Заменить лист", exact: true })
+    .click();
   await expect(page.locator('[data-save-state="error"]')).toBeVisible();
-  expect(
-    await page.evaluate(
-      (key) => JSON.parse(localStorage.getItem(key)!),
-      STORAGE_KEY,
-    ),
-  ).toEqual(before);
-  expect(
-    importJson(await downloadJson(page, "Скачать актуальный JSON")).characters,
-  ).toHaveLength(2);
-  await failWrites(page, false);
-  await page.getByRole("button", { name: "Повторить сохранение" }).click();
-  expect((await savedRepository(page)).characters).toHaveLength(2);
-  await failWrites(page);
-  await uploadJson(
-    page,
-    exportBackup({
-      ...emptyRepository(),
-      characters: [extra],
-      activeId: extra.id,
+  expect((await savedDocument(page)).character).toEqual(before.character);
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Отмена", exact: true }).click();
+  await expect(
+    page.getByRole("heading", {
+      name: before.character!.identity.name,
+      exact: true,
     }),
-    "campaign.json",
-  );
-  page.once("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: "Восстановить всю копию" }).click();
-  await expect(page.locator('[data-save-state="error"]')).toBeVisible();
-  expect(
-    await page.evaluate(
-      (key) => JSON.parse(localStorage.getItem(key)!).characters.length,
-      STORAGE_KEY,
-    ),
-  ).toBe(2);
+  ).toBeVisible();
+  await failWrites(page, false);
+  await importCharacter(page, extra, "campaign.json");
+  await waitForSaved(page);
+  expect((await savedDocument(page)).character).toEqual(extra);
 });
 
 test("две вкладки: грязная экспортирует работу и явно загружает актуальную; чистая обновляется безопасно", async ({
@@ -458,27 +481,22 @@ test("две вкладки: грязная экспортирует работ�
   await failWrites(other);
   await other.getByRole("button", { name: "Ранение +1", exact: true }).click();
   await expect(other.locator('[data-save-state="error"]')).toBeVisible();
-  await page
-    .getByRole("button", { name: "Начать схватку", exact: true })
-    .click();
+  const wound = page.getByRole("button", { name: "Ранение +1", exact: true });
+  await wound.click();
+  await wound.click();
   await waitForSaved(page);
   await expect(other.locator('[data-save-state="conflict"]')).toBeVisible();
-  const work = importJson(await downloadJson(other, "Скачать актуальный JSON"))
-    .characters[0];
+  const work = parseCharacterJson(
+    await downloadJson(other, "Скачать актуальный JSON"),
+  ).character;
   expect(work.vitals.wounds).toBe(1);
-  expect((await savedCharacter(page)).vitals.wounds).toBe(0);
+  expect((await savedCharacter(page)).vitals.wounds).toBe(2);
   other.once("dialog", (d) => d.accept());
   await other
     .getByRole("button", { name: "Загрузить актуальное сохранение" })
     .click();
-  expect((await savedCharacter(other)).combat.inEncounter).toBe(true);
-  await page
-    .getByRole("button", { name: "Завершить схватку", exact: true })
-    .click();
-  await waitForSaved(page);
-  await expect(
-    other.getByRole("button", { name: "Начать схватку", exact: true }),
-  ).toBeVisible();
+  await waitForSaved(other);
+  expect((await savedCharacter(other)).vitals.wounds).toBe(2);
 });
 
 test("одновременные записи двух вкладок под Web Locks не теряют проигравшую работу", async ({
@@ -512,8 +530,12 @@ test("одновременные записи двух вкладок под Web
     .getByRole("button", { name: "Ранение +1", exact: true })
     .evaluate((el) => (el as HTMLButtonElement).click());
   await other
-    .getByRole("button", { name: "Начать схватку", exact: true })
-    .evaluate((el) => (el as HTMLButtonElement).click());
+    .getByRole("button", { name: "Ранение +1", exact: true })
+    .evaluate((el) => {
+      const button = el as HTMLButtonElement;
+      button.click();
+      button.click();
+    });
   await page.evaluate(() =>
     (window as unknown as { releaseLock: () => void }).releaseLock(),
   );
@@ -528,137 +550,57 @@ test("одновременные записи двух вкладок под Web
     )
     .toEqual(["conflict", "saved"]);
   const disk = await page.evaluate(
-    (key) => JSON.parse(localStorage.getItem(key)!).characters[0],
+    (key) => JSON.parse(localStorage.getItem(key)!).character,
     STORAGE_KEY,
   );
-  expect(disk.vitals.wounds === 1 || disk.combat.inEncounter === true).toBe(
-    true,
-  );
+  expect([1, 2]).toContain(disk.vitals.wounds);
   const loser = (await page.locator('[data-save-state="conflict"]').count())
     ? page
     : other;
   expect(
-    importJson(await downloadJson(loser, "Скачать актуальный JSON")).characters,
-  ).toHaveLength(1);
+    parseCharacterJson(await downloadJson(loser, "Скачать актуальный JSON"))
+      .character,
+  ).toBeTruthy();
 });
 
-test("удаление активного, неактивного и последнего Персонажа с восстановлением", async ({
+test("очистка листа после подтверждения и перезагрузки не возвращает прежнего персонажа", async ({
   page,
 }) => {
-  const a = await load(page),
-    b = person();
-  b.mode = "campaign";
-  b.identity.name = "Другой";
-  await importCharacter(page, b, "campaign.json");
+  const a = await load(page);
+  const menu = page.locator(".character-menu > summary");
+  await menu.click();
+  await page.getByRole("button", { name: "Очистить лист", exact: true }).click();
+  const dialog = page.getByRole("dialog", {
+    name: "Очистить текущий лист?",
+    exact: true,
+  });
+  await expect(dialog).toContainText(a.identity.name);
+  await dialog.getByRole("button", { name: "Отмена", exact: true }).click();
+  expect((await savedDocument(page)).character?.id).toBe(a.id);
+  await menu.click();
+  await page.getByRole("button", { name: "Очистить лист", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: "Очистить лист", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Создать персонажа", exact: true }),
+  ).toBeVisible();
   await waitForSaved(page);
-  const active = b.id;
-  await page.getByRole("button", { name: /^Персонажи/ }).click();
-  page.once("dialog", (d) => d.accept());
-  await page
-    .getByRole("button", { name: `Удалить ${a.identity.name}`, exact: true })
-    .click();
-  expect((await savedRepository(page)).activeId).toBe(active);
-  page.once("dialog", (d) => d.accept());
-  await page
-    .getByRole("button", { name: "Удалить Другой", exact: true })
-    .click();
-  expect((await savedRepository(page)).characters).toHaveLength(0);
-  await page
-    .getByText("Резервная копия и восстановление", { exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Восстановить предыдущую копию" })
-    .click();
-  page.once("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: "Восстановить всю копию" }).click();
-  expect((await savedRepository(page)).characters.map((c) => c.id)).toEqual([
-    b.id,
-  ]);
-});
-
-test("подготовка прерывается Параличом через интерфейс и после импорта", async ({
-  page,
-}) => {
-  const c = caster();
-  const f = formula("Подчинение разума");
-  c.magic.known.push(f.id);
-  startCast(c, f.id, f.modes[0].cost);
-  await load(page, c);
-  await page
-    .getByRole("button", { name: "Добавить состояние", exact: true })
-    .click();
-  await page
-    .getByLabel("Добавляемое состояние", { exact: true })
-    .selectOption("paralyzed");
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Добавить состояние", exact: true })
-    .click();
-  await page.getByLabel("Закрыть диалог").click();
-  await page.getByRole("button", { name: "Магия", exact: true }).click();
-  const saved = await savedCharacter(page);
-  expect(saved.magic.preparation!.state).toBe("interrupted");
-  expect(saved.magic.strain).toBe(c.magic.strain);
-  expect(saved.magic.effects).toHaveLength(0);
-  await expect(
-    page.getByText(/Прервано: состояние препятствует/),
-  ).toBeVisible();
-  await page.reload();
-  expect((await savedCharacter(page)).magic.preparation!.state).toBe(
-    "interrupted",
-  );
-  const owner = person();
-  owner.mode = "campaign";
-  owner.combat.inEncounter = false;
-  const item = charm("Алмаз");
-  owner.items.push(item);
-  activateTalisman(owner, item.id, "protection");
-  await load(page, owner);
-  await expect(
-    page.getByRole("button", {
-      name: "Завершить раунд подготовки",
-      exact: true,
-    }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Добавить состояние", exact: true })
-    .click();
-  await page
-    .getByLabel("Добавляемое состояние", { exact: true })
-    .selectOption("paralyzed");
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Добавить состояние", exact: true })
-    .click();
-  await page.getByLabel("Закрыть диалог").click();
-  await expect(
-    page.getByText(/Прервано: состояние препятствует подготовке магии/),
-  ).toBeVisible();
-  expect((await savedCharacter(page)).magic.effects).toHaveLength(0);
-  await page
-    .getByRole("button", { name: "Завершить состояние: Паралич", exact: true })
-    .click();
-  await expect(
-    page.getByRole("button", {
-      name: "Завершить раунд подготовки",
-      exact: true,
-    }),
-  ).toHaveCount(0);
-  await page.reload();
-  await expect(
-    page.getByText(/Прервано: состояние препятствует подготовке магии/),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Включить светлую тему", exact: true })
-    .click();
-  await expect(
-    page.getByText(/Прервано: состояние препятствует подготовке магии/),
-  ).toBeVisible();
+  const cleared = await savedDocument(page);
+  expect(cleared.version).toBe(2);
+  expect(cleared.character).toBeNull();
+  expect(cleared.revision).toBeGreaterThan(0);
   expect(
     await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
+      (keys) => keys.map((k) => localStorage.getItem(k)),
+      [BACKUP_KEY, DAMAGED_KEY],
     ),
-  ).toBe(true);
+  ).toEqual([null, null]);
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Создать персонажа", exact: true }),
+  ).toBeVisible();
+  expect((await savedDocument(page)).character).toBeNull();
 });
 
 test("контрольные сохранения схем 2/3 переживают замену, перезагрузку и перенос в чистое хранилище", async ({
@@ -667,7 +609,7 @@ test("контрольные сохранения схем 2/3 пережива�
 }) => {
   for (const name of ["erzhan-v2.json", "albert-v3.json", "maguss-v3.json"]) {
     const source = readFileSync(`tests/fixtures/${name}`, "utf8"),
-      expected = importJson(source).characters[0];
+      expected = parseCharacterJson(source).character;
     await page.goto("./");
     await uploadJson(page, source, "campaign.json");
     await waitForSaved(page);

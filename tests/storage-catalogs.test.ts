@@ -4,15 +4,14 @@ import { createHash } from "node:crypto";
 import { catalogs, courseById, gearById } from "../src/data";
 import { newId, makeRecord } from "../src/model/character";
 import {
-  exportCharacter,
-  exportBackup,
-  importJson,
-  validateCharacter,
-  loadRepository,
-  saveRepository,
-  STORAGE_KEY,
   BACKUP_KEY,
-  emptyRepository,
+  STORAGE_KEY,
+  exportCharacter,
+  importJson,
+  parseCharacterJson,
+  validateCharacter,
+  loadLocalSave,
+  saveLocalSave,
 } from "../src/storage";
 import { makeItem } from "../src/engine/equipment";
 import { person, magician, trained } from "./helpers";
@@ -24,6 +23,9 @@ function memory() {
     getItem: (key: string) => data.get(key) ?? null,
     setItem: (key: string, value: string) => {
       data.set(key, value);
+    },
+    removeItem: (key: string) => {
+      data.delete(key);
     },
   };
 }
@@ -46,50 +48,102 @@ describe("Хранение и JSON", () => {
       body: "Собственная вещь",
     };
     c.items.push(item);
-    const [restored] = importJson(exportCharacter(c)).characters;
+    const restored = parseCharacterJson(exportCharacter(c)).character;
     expect(restored).toEqual(c);
     expect(JSON.parse(exportCharacter(restored)).character).toEqual(
       JSON.parse(exportCharacter(c)).character,
     );
   });
-  it("сохраняет несколько персонажей и незавершённый шаг", () => {
+  it("сохраняет один лист и незавершённый шаг", () => {
+    const store = memory(),
+      a = person();
+    a.step = 4;
+    a.creationStage = "review";
+    const saved = saveLocalSave(a, 0, store);
+    const restored = loadLocalSave(store);
+    expect(restored.kind).toBe("saved");
+    if (restored.kind !== "saved") return;
+    expect(restored.save.character?.creationStage).toBe("review");
+    expect(restored.save.character?.step).toBe(4);
+    expect(saved.revision).toBe(1);
+    expect(saved.version).toBe(2);
+  });
+  it("не хранит предыдущего персонажа в резервном ключе", () => {
     const store = memory(),
       a = person(),
       b = person();
-    a.step = 4;
-    b.identity.name = "Альрик";
-    let repo = emptyRepository();
-    repo.characters = [a, b];
-    repo.activeId = a.id;
-    repo = saveRepository(repo, 0, store);
-    const restored = loadRepository(store);
-    expect(restored.error).toBe("");
-    expect(restored.repository.characters).toHaveLength(2);
-    expect(restored.repository.characters[0].step).toBe(4);
-    expect(repo.revision).toBe(1);
+    const first = saveLocalSave(a, 0, store);
+    saveLocalSave(b, first.revision, store);
+    expect(store.getItem(BACKUP_KEY)).toBeNull();
+    const restored = loadLocalSave(store);
+    expect(restored.kind).toBe("saved");
+    if (restored.kind !== "saved") return;
+    expect(restored.save.character?.id).toBe(b.id);
   });
-  it("сохраняет предыдущую копию при успешной записи", () => {
-    const store = memory(),
-      repo = emptyRepository();
-    const saved = saveRepository(repo, 0, store);
-    const raw = store.getItem(STORAGE_KEY);
-    saveRepository(saved, 1, store);
-    expect(store.getItem(BACKUP_KEY)).toBe(raw);
-  });
-  it("проверка JSON сохраняет идентификатор; решение о замене/копии принимает Игрок", () => {
+  it("проверка JSON сохраняет идентификатор; решение о замене принимает Игрок", () => {
     const c = person(),
-      result = importJson(exportCharacter(c));
-    expect(result.characters[0].id).toBe(c.id);
-    expect(result.characters[0]).not.toBe(c);
+      result = parseCharacterJson(exportCharacter(c));
+    expect(result.character.id).toBe(c.id);
+    expect(result.character).not.toBe(c);
     expect(c.identity.name).toBe("Кенхельм");
   });
-  it("восстанавливает все записи резервной копии", () => {
+  it("извлекает одного выбранного персонажа из резервной копии", () => {
     const a = person(),
-      b = person(),
-      repo = emptyRepository();
-    repo.characters = [a, b];
-    repo.activeId = b.id;
-    expect(importJson(exportBackup(repo)).characters).toEqual([a, b]);
+      b = person();
+    a.identity.name = "А";
+    b.identity.name = "Б";
+    const result = importJson(
+      JSON.stringify({
+        format: "psiu-backup",
+        schemaVersion: 3,
+        characters: [a, b],
+        activeId: b.id,
+      }),
+    );
+    expect(result.format).toBe("backup");
+    if (result.format !== "backup") return;
+    expect(result.selection.characters).toHaveLength(2);
+    expect(result.selection.recommendedId).toBe(b.id);
+    expect(result.selection.characters[0].character).toEqual(a);
+  });
+  it("не принимает пустую резервную копию и повторяющиеся ID", () => {
+    expect(() =>
+      importJson(
+        JSON.stringify({
+          format: "psiu-backup",
+          schemaVersion: 3,
+          characters: [],
+          activeId: "",
+        }),
+      ),
+    ).toThrow("не содержит");
+    const a = person(),
+      b = person();
+    expect(() =>
+      importJson(
+        JSON.stringify({
+          format: "psiu-backup",
+          schemaVersion: 3,
+          characters: [a, { ...b, id: a.id }],
+          activeId: a.id,
+        }),
+      ),
+    ).toThrow(/повторяются/i);
+  });
+  it("при неверном activeId в копии не выбирает первого персонажа сам", () => {
+    const a = person(),
+      b = person();
+    const result = importJson(
+      JSON.stringify({
+        format: "psiu-backup",
+        schemaVersion: 3,
+        characters: [a, b],
+        activeId: "missing",
+      }),
+    );
+    expect(result.format).toBe("backup");
+    if (result.format !== "backup") return;
+    expect(result.selection.recommendedId).toBe("");
   });
   it.each([
     "{broken",
@@ -116,31 +170,34 @@ describe("Хранение и JSON", () => {
   it("показывает ошибку повреждения хранилища и сохраняет исходную запись", () => {
     const store = memory();
     store.setItem(STORAGE_KEY, "{broken");
-    const result = loadRepository(store);
+    const result = loadLocalSave(store);
+    expect(result.kind).toBe("error");
+    if (result.kind !== "error") return;
     expect(result.error).toContain("Не удалось");
     expect(result.raw).toBe("{broken");
-    expect(() => saveRepository(emptyRepository(), 0, store)).toThrow();
+    expect(() => saveLocalSave(null, 0, store)).toThrow();
     expect(store.getItem(STORAGE_KEY)).toBe("{broken");
   });
   it("не уничтожает сохранение при переполнении", () => {
-    const store = memory(),
-      repo = saveRepository(emptyRepository(), 0, store),
-      before = store.getItem(STORAGE_KEY);
+    const store = memory();
+    const first = saveLocalSave(person(), 0, store);
+    const before = store.getItem(STORAGE_KEY);
     const full = {
       getItem: store.getItem,
       setItem: () => {
         throw new Error("QuotaExceeded");
       },
+      removeItem: store.removeItem,
     };
-    expect(() => saveRepository(repo, 1, full)).toThrow("хранилище");
+    expect(() => saveLocalSave(person(), first.revision, full)).toThrow(
+      "хранилище",
+    );
     expect(store.getItem(STORAGE_KEY)).toBe(before);
   });
   it("обнаруживает конфликт второй вкладки", () => {
     const store = memory();
-    saveRepository(emptyRepository(), 0, store);
-    expect(() => saveRepository(emptyRepository(), 0, store)).toThrow(
-      "другой вкладке",
-    );
+    saveLocalSave(null, 0, store);
+    expect(() => saveLocalSave(null, 0, store)).toThrow("другой вкладке");
   });
   it("отклоняет неизвестные каталожные записи без собственного определения", () => {
     const c = person(),
@@ -164,7 +221,7 @@ describe("Хранение и JSON", () => {
     const c = person(),
       item = makeItem("dagger");
     c.items.push(item, structuredClone(item));
-    expect(() => validateCharacter(c)).toThrow("повторяются");
+    expect(() => validateCharacter(c)).toThrow(/повторяются/i);
   });
   it("обнаруживает потерянную ссылку на носильщика", () => {
     const c = person(),

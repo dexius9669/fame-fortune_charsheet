@@ -1,56 +1,156 @@
 import {
-  BACKUP_KEY,
   STORAGE_KEY,
   StorageConflict,
-  emptyRepository,
-  loadRepository,
-  saveRepository,
-  type Repository,
-  type SaveOptions,
+  loadLocalSave,
+  readLegacyAuxiliary,
+  saveLocalSave,
+  storedRevision,
+  validateCharacter,
+  legacyCharacter,
+  type LocalLoad,
+  type LegacySelection,
 } from ".";
+import type { Character } from "../model/character";
 
-type LocalStore = Pick<Storage, "getItem" | "setItem">;
-export type SaveState = "saved" | "pending" | "error" | "conflict";
+type LocalStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+export type SaveState =
+  | "saved"
+  | "pending"
+  | "error"
+  | "conflict"
+  | "migration";
 export interface SessionSnapshot {
-  repository: Repository;
+  character: Character | null;
   state: SaveState;
   dirty: boolean;
   message: string;
   recoveryRaw: string;
   warnings: string[];
+  pendingMigration: LegacySelection | null;
+  migrationDismissed: boolean;
+  legacyBackupRaw: string;
+  legacyDamagedRaw: string;
+  sheetEpoch: number;
 }
 type Exclusive = (work: () => void) => Promise<void>;
-// Web Locks serializes read/check/backup/write across tabs of this origin.
+// Web Locks serializes read/check/write across tabs of this origin.
 const browserExclusive: Exclusive = async (work) => {
   if (typeof navigator !== "undefined" && navigator.locks)
     await navigator.locks.request(STORAGE_KEY, work);
   else work(); // Optimistic revision + exact raw comparison; see the report's limitation.
 };
 
+const damagedMessage =
+  "Исходное локальное сохранение повреждено. Скачайте его и явно очистите повреждённую запись. Текущую работу можно экспортировать в JSON.";
+
 /** Memory is authoritative for pending work; the baseline moves only after a successful write. */
-export class RepositorySession {
+export class LocalSession {
   private snapshot: SessionSnapshot;
   private listeners = new Set<() => void>();
   private baseline: string;
   private revision: number;
-  private saving = false;
-  private options: SaveOptions = {};
-  private damaged = false;
+  private damagedSource = false;
+  private writeEpoch = 0;
+  private flushing = false;
+  private queue: Promise<void> = Promise.resolve();
   constructor(
     private storage?: LocalStore,
     private exclusive: Exclusive = browserExclusive,
   ) {
-    const loaded = loadRepository(storage);
-    this.baseline = loaded.raw;
-    this.revision = loaded.repository.revision;
-    this.damaged = !!loaded.error;
+    const loaded = loadLocalSave(storage);
+    const auxiliary = readLegacyAuxiliary(storage);
+    this.baseline = "";
+    this.revision = 0;
+    const initial = this.snapshotFromLoad(loaded, auxiliary, 0);
     this.snapshot = {
-      repository: loaded.repository,
+      ...initial,
+      legacyBackupRaw: auxiliary.backupRaw,
+      legacyDamagedRaw: auxiliary.damagedRaw,
+    };
+    if (loaded.kind === "legacy-auto") void this.flush();
+  }
+  private snapshotFromLoad(
+    loaded: LocalLoad,
+    _auxiliary: { backupRaw: string; damagedRaw: string },
+    sheetEpoch: number,
+  ): SessionSnapshot {
+    const base: Omit<
+      SessionSnapshot,
+      | "character"
+      | "state"
+      | "dirty"
+      | "message"
+      | "recoveryRaw"
+      | "warnings"
+      | "pendingMigration"
+      | "migrationDismissed"
+      | "sheetEpoch"
+    > = { legacyBackupRaw: "", legacyDamagedRaw: "" };
+    if (loaded.kind === "saved") {
+      this.baseline = loaded.raw;
+      this.revision = loaded.save.revision;
+      this.damagedSource = false;
+      return {
+        ...base,
+        character: loaded.save.character,
+        state: "saved",
+        dirty: false,
+        message: "",
+        recoveryRaw: "",
+        warnings: loaded.warnings,
+        pendingMigration: null,
+        migrationDismissed: false,
+        sheetEpoch,
+      };
+    }
+    if (loaded.kind === "legacy-auto") {
+      this.baseline = loaded.raw;
+      this.revision = loaded.legacy.revision;
+      this.damagedSource = false;
+      return {
+        ...base,
+        character: loaded.legacy.characters[0]?.character ?? null,
+        state: "pending",
+        dirty: true,
+        message: "",
+        recoveryRaw: "",
+        warnings: loaded.warnings,
+        pendingMigration: null,
+        migrationDismissed: false,
+        sheetEpoch,
+      };
+    }
+    if (loaded.kind === "legacy-select") {
+      this.baseline = loaded.raw;
+      this.revision = loaded.legacy.revision;
+      this.damagedSource = false;
+      return {
+        ...base,
+        character: null,
+        state: "migration",
+        dirty: false,
+        message: "",
+        recoveryRaw: "",
+        warnings: loaded.warnings,
+        pendingMigration: loaded.legacy,
+        migrationDismissed: false,
+        sheetEpoch,
+      };
+    }
+    this.baseline = loaded.raw;
+    this.revision = loaded.revision;
+    this.damagedSource = loaded.raw !== "";
+    return {
+      ...base,
+      character: null,
+      state: "error",
       dirty: false,
-      state: loaded.error ? "error" : "saved",
       message: loaded.error,
-      recoveryRaw: loaded.error ? loaded.raw : "",
-      warnings: loaded.warnings,
+      recoveryRaw: loaded.raw,
+      warnings: [],
+      pendingMigration: null,
+      migrationDismissed: false,
+      sheetEpoch,
     };
   }
   getSnapshot = () => this.snapshot;
@@ -64,54 +164,66 @@ export class RepositorySession {
     this.snapshot = { ...this.snapshot, ...patch };
     this.listeners.forEach((fn) => fn());
   }
-  edit(update: (current: Repository) => Repository, recoveryPoint = false) {
-    const current = this.snapshot.repository;
+  private enqueue<T>(task: () => T): Promise<T> {
+    let result!: T;
+    const run = this.queue
+      .then(() => this.exclusive(() => {
+        result = task();
+      }))
+      .then(() => result);
+    this.queue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+  edit(update: (current: Character) => Character) {
+    const current = this.snapshot.character;
+    if (!current) throw new Error("Нет текущего персонажа.");
+    if (this.snapshot.pendingMigration)
+      throw new Error("Сначала перенесите старое сохранение.");
     const next = update(current); // Failed game operations leave both memory and storage intact.
-    if (recoveryPoint) this.options.recoveryPoint ??= structuredClone(current);
     this.publish({
-      repository: next,
+      character: next,
       dirty: true,
       state: this.snapshot.state === "saved" ? "pending" : this.snapshot.state,
     });
-    if (!["error", "conflict"].includes(this.snapshot.state)) void this.flush();
+    if (!["error", "conflict", "migration"].includes(this.snapshot.state))
+      void this.flush();
   }
   retry = () => this.flush(true);
   private async flush(retry = false) {
-    if (
-      this.saving ||
-      !this.snapshot.dirty ||
-      (this.snapshot.state === "conflict" && !retry)
-    )
+    if (this.flushing || !this.snapshot.dirty) return;
+    if (this.snapshot.state === "conflict" && !retry) return;
+    if (this.snapshot.pendingMigration) return;
+    if (this.damagedSource) {
+      this.publish({ state: "error", message: damagedMessage });
       return;
-    this.saving = true;
+    }
+    this.flushing = true;
+    const epoch = this.writeEpoch;
     if (retry) this.publish({ state: "pending", message: "" });
     try {
-      await this.exclusive(() => {
-        // Read the latest memory inside the lock, not the snapshot at the start of the request.
-        if (!this.snapshot.dirty) return;
-        if (this.damaged && !this.options.replaceDamaged)
-          throw new Error(
-            "Исходное локальное сохранение повреждено. Скачайте его и явно восстановите резервную копию. Текущую работу можно экспортировать в JSON.",
-          );
-        const saved = saveRepository(
-          this.snapshot.repository,
+      await this.enqueue(() => {
+        if (this.writeEpoch !== epoch) return;
+        if (!this.snapshot.dirty || this.snapshot.state !== "pending")
+          return;
+        const saved = saveLocalSave(
+          this.snapshot.character,
           this.revision,
           this.storage,
-          {
-            ...this.options,
-            expectedRaw: this.baseline,
-          },
+          { expectedRaw: this.baseline, retireBackup: true },
         );
         this.baseline = JSON.stringify(saved);
         this.revision = saved.revision;
-        this.options = {};
-        this.damaged = false;
+        this.damagedSource = false;
         this.publish({
-          repository: saved,
+          character: saved.character,
           dirty: false,
           state: "saved",
           message: "",
           recoveryRaw: "",
+          legacyBackupRaw: "",
         });
       });
     } catch (e) {
@@ -120,9 +232,151 @@ export class RepositorySession {
         message: e instanceof Error ? e.message : String(e),
       });
     } finally {
-      this.saving = false;
+      this.flushing = false;
       if (this.snapshot.dirty && this.snapshot.state === "pending")
         void this.flush();
+    }
+  }
+  private applyOptimistic(character: Character | null) {
+    if (this.snapshot.pendingMigration)
+      throw new Error("Сначала перенесите старое сохранение.");
+    this.publish({
+      character,
+      dirty: true,
+      state: this.snapshot.state === "saved" ? "pending" : this.snapshot.state,
+      sheetEpoch: this.snapshot.sheetEpoch + 1,
+    });
+    if (!["error", "conflict", "migration"].includes(this.snapshot.state))
+      void this.flush();
+  }
+  /** New or imported sheet on an empty slot; replacement of an occupied slot commits only after a successful write. */
+  async replaceCharacter(
+    character: Character,
+    options: { warnings?: string[] } = {},
+  ): Promise<boolean> {
+    if (this.snapshot.pendingMigration) {
+      this.publish({ migrationDismissed: false });
+      return false;
+    }
+    if (this.snapshot.character || this.snapshot.dirty)
+      return this.commit("replace", character, options.warnings);
+    this.applyOptimistic(character);
+    return true;
+  }
+  async clearCharacter(): Promise<boolean> {
+    if (this.snapshot.pendingMigration) {
+      this.publish({ migrationDismissed: false });
+      return false;
+    }
+    if (!this.snapshot.character) return true;
+    return this.commit("clear", null);
+  }
+  private async commit(
+    purpose: "replace" | "clear" | "migrate",
+    target: Character | null,
+    warnings?: string[],
+  ): Promise<boolean> {
+    if (purpose !== "migrate" && this.snapshot.pendingMigration) {
+      this.publish({ migrationDismissed: false });
+      return false;
+    }
+    this.writeEpoch++;
+    this.publish({ state: "pending", message: "" });
+    try {
+      await this.enqueue(() => {
+        const saved = saveLocalSave(target, this.revision, this.storage, {
+          expectedRaw: this.baseline,
+          retireBackup: true,
+        });
+        this.baseline = JSON.stringify(saved);
+        this.revision = saved.revision;
+        this.damagedSource = false;
+        this.publish({
+          character: saved.character,
+          dirty: false,
+          state: "saved",
+          message: "",
+          recoveryRaw: "",
+          warnings: warnings ?? this.snapshot.warnings,
+          pendingMigration:
+            purpose === "migrate" ? null : this.snapshot.pendingMigration,
+          migrationDismissed:
+            purpose === "migrate" ? false : this.snapshot.migrationDismissed,
+          legacyBackupRaw: "",
+          sheetEpoch: this.snapshot.sheetEpoch + 1,
+        });
+      });
+      return true;
+    } catch (e) {
+      this.publish({
+        state: e instanceof StorageConflict ? "conflict" : "error",
+        message: e instanceof Error ? e.message : String(e),
+      });
+      return false;
+    }
+  }
+  dismissMigration() {
+    if (this.snapshot.pendingMigration)
+      this.publish({ migrationDismissed: true });
+  }
+  showMigration() {
+    if (this.snapshot.pendingMigration)
+      this.publish({ migrationDismissed: false });
+  }
+  async confirmMigration(characterId: string): Promise<boolean> {
+    const selection = this.snapshot.pendingMigration;
+    if (!selection) return false;
+    let character: Character;
+    try {
+      character = validateCharacter(
+        structuredClone(legacyCharacter(selection, characterId)),
+      );
+    } catch (e) {
+      this.publish({
+        state: "error",
+        message: e instanceof Error ? e.message : String(e),
+      });
+      return false;
+    }
+    return this.commit("migrate", character, [...selection.warnings]);
+  }
+  async cleanDamaged(): Promise<boolean> {
+    if (!this.damagedSource) return false;
+    this.writeEpoch++;
+    const damagedRaw = this.baseline;
+    this.publish({ state: "pending", message: "" });
+    try {
+      await this.enqueue(() => {
+        const saved = saveLocalSave(
+          this.snapshot.character,
+          this.revision,
+          this.storage,
+          {
+            expectedRaw: this.baseline,
+            replaceDamaged: true,
+            retireBackup: true,
+          },
+        );
+        this.baseline = JSON.stringify(saved);
+        this.revision = saved.revision;
+        this.damagedSource = false;
+        this.publish({
+          character: saved.character,
+          dirty: false,
+          state: "saved",
+          message: "",
+          recoveryRaw: "",
+          legacyBackupRaw: "",
+          legacyDamagedRaw: damagedRaw,
+        });
+      });
+      return true;
+    } catch (e) {
+      this.publish({
+        state: e instanceof StorageConflict ? "conflict" : "error",
+        message: e instanceof Error ? e.message : String(e),
+      });
+      return false;
     }
   }
   /** Clean tabs follow the current record; dirty tabs preserve their work and stop writing. */
@@ -135,7 +389,7 @@ export class RepositorySession {
         simultaneous =
           !!this.baseline &&
           !!current &&
-          JSON.parse(current).revision === this.revision;
+          storedRevision(current) === this.revision;
       } catch {
         /* reload reports corrupt storage */
       }
@@ -144,7 +398,7 @@ export class RepositorySession {
           dirty: true,
           state: "conflict",
           message:
-            "Персонажи изменены в другой вкладке. Ваши несохранённые изменения остаются здесь. Скачайте их JSON перед загрузкой актуального сохранения.",
+            "Текущий лист изменён в другой вкладке. Ваши несохранённые изменения остаются здесь. Скачайте их JSON перед загрузкой актуального сохранения.",
         });
         return;
       }
@@ -155,60 +409,24 @@ export class RepositorySession {
   };
   /** UI explicitly confirms discarding dirty work before invoking this method. */
   reload = () => {
-    const loaded = loadRepository(this.storage);
-    if (loaded.error) {
-      this.publish({
-        state: "error",
-        message: loaded.error,
-        recoveryRaw: loaded.raw,
-        warnings: [],
-      });
-      return;
-    }
-    this.baseline = loaded.raw;
-    this.revision = loaded.repository.revision;
-    this.options = {};
-    this.damaged = false;
+    this.writeEpoch++;
+    const loaded = loadLocalSave(this.storage);
+    const auxiliary = readLegacyAuxiliary(this.storage);
+    const previousCharacter = this.snapshot.character;
+    const nextSheetEpoch =
+      loaded.kind === "saved" &&
+      previousCharacter &&
+      loaded.save.character?.id === previousCharacter.id
+        ? this.snapshot.sheetEpoch
+        : loaded.kind === "legacy-auto"
+          ? this.snapshot.sheetEpoch
+          : this.snapshot.sheetEpoch + 1;
+    const next = this.snapshotFromLoad(loaded, auxiliary, nextSheetEpoch);
     this.publish({
-      repository: loaded.repository,
-      dirty: false,
-      state: "saved",
-      message: "",
-      recoveryRaw: "",
-      warnings: loaded.warnings,
+      ...next,
+      legacyBackupRaw: auxiliary.backupRaw,
+      legacyDamagedRaw: auxiliary.damagedRaw,
     });
+    if (loaded.kind === "legacy-auto") void this.flush();
   };
-  restore(characters: Repository["characters"], activeId: string) {
-    const point = this.snapshot.repository;
-    this.options = {
-      recoveryPoint: this.damaged ? undefined : structuredClone(point),
-      replaceDamaged: this.damaged,
-    };
-    this.publish({
-      repository: {
-        ...emptyRepository(),
-        revision: this.revision,
-        characters,
-        activeId,
-      },
-      dirty: true,
-      state: this.snapshot.state === "conflict" ? "conflict" : "pending",
-      warnings: [],
-    });
-    if (this.snapshot.state !== "conflict") void this.flush();
-  }
-  private loadPrevious() {
-    const raw = (this.storage ?? localStorage).getItem(BACKUP_KEY);
-    if (!raw) throw new Error("Предыдущей резервной записи нет.");
-    const loaded = loadRepository({ getItem: () => raw });
-    if (loaded.error) throw new Error(loaded.error);
-    return loaded;
-  }
-  previous() {
-    return this.loadPrevious().repository;
-  }
-  previousWithWarnings() {
-    const loaded = this.loadPrevious();
-    return { repository: loaded.repository, warnings: loaded.warnings };
-  }
 }

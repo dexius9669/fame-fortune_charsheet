@@ -5,7 +5,6 @@ import {
   ageRow,
   canRaiseWounds,
   coinCount,
-  deprivationDamage,
   doubleAge,
   educationBudget,
   fatigueState,
@@ -239,9 +238,6 @@ describe("Исторические пределы, Ослабление и ги�
     c.vitals.waterRate = "half";
     c.vitals.waterLackHours = 96;
     expect(fatigueState(c)).toBe(2);
-    expect(deprivationDamage(168, "food", "none")).toBe(1);
-    expect(deprivationDamage(335, "food", "half")).toBe(0);
-    expect(deprivationDamage(336, "food", "half")).toBe(1);
   });
 });
 describe("Повышение Силы за счёт начального образования", () => {

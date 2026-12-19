@@ -31,10 +31,10 @@ export function recordEnchantment(c: Character, input: EnchantmentInput) {
     !Number.isInteger(input.cost)
   )
     throw new Error("Назначенная стоимость должна быть целым положительным числом.");
-  const day = input.completionDay ?? c.magic.timeHours / 24;
+  const day = input.completionDay ?? 0;
   if (!Number.isFinite(day) || day < 0)
     throw new Error("Укажите допустимый день завершения.");
-  const use = enchantmentUsage(c, day);
+  const use = enchantmentUsage(c);
   if (
     (input.kind === "item" ? use.annual : use.focuses) + input.cost >
     strainLimit(c)

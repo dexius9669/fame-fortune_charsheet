@@ -1,4 +1,4 @@
-import { exportCharacter, importJson } from "../src/storage";
+import { exportCharacter, parseCharacterJson } from "../src/storage";
 import { educationResult, makeStudy } from "../src/engine/education";
 import { moneyValue } from "../src/engine/core";
 import { describe, expect, it } from "vitest";
@@ -30,7 +30,6 @@ import {
 } from "../src/engine/equipment";
 import { count } from "../src/ui/text";
 import { fmtDays } from "../src/engine/core";
-import { rest } from "../src/engine/magic";
 
 const rich = () => {
   const c = person();
@@ -299,7 +298,7 @@ describe("POL-R03: однородность, доступность и свой�
       spendAmmunition(c, "arrows", b.id);
       expect(a.quantity).toBe(20);
       expect(b).toEqual({ ...original, quantity: 19 });
-      expect(importJson(exportCharacter(c)).characters[0].items).toEqual(
+      expect(parseCharacterJson(exportCharacter(c)).character.items).toEqual(
         c.items,
       );
     },
@@ -460,22 +459,10 @@ describe("POL-R05: история и кампанийные услуги", () =>
     expect(() => buyItem(c, id)).toThrow("Услуги");
     expect(() => changePurchasePacks(c, historical.id, 2)).toThrow("Услуги");
     expect(c).toEqual(before);
-    expect(importJson(exportCharacter(c)).characters[0].items[0]).toEqual(
+    expect(parseCharacterJson(exportCharacter(c)).character.items[0]).toEqual(
       historical,
     );
   });
-});
-
-it("3.3.22: уход лекаря и «Спаситель жизни» не дают удвоение заживления ×4", () => {
-  const c = person();
-  c.vitals.initialWoundLimit = 4;
-  c.vitals.wounds = 3;
-  const sword = makeItem("shortsword");
-  sword.equipped = true;
-  sword.magic.gift = "Спаситель жизни";
-  c.items.push(sword);
-  rest(c, 24, true, true);
-  expect(c.vitals.wounds).toBe(1);
 });
 
 it("POL-R04: прежняя команда изменения комплектов использует общую проверку и фактическую оплату", () => {

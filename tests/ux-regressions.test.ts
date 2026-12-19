@@ -24,15 +24,13 @@ import {
 import {
   arts,
   itemPool,
-  rest,
   spellSaveModifier,
-  startCast,
   syncArts,
 } from "../src/engine/magic";
 import {
   exportCharacter,
-  importJson,
-  loadRepository,
+  parseCharacterJson,
+  loadLocalSave,
   STORAGE_KEY,
   validateCharacter,
 } from "../src/storage";
@@ -95,9 +93,8 @@ describe("Меч заклинаний: свойства текущего вла�
     expect(itemPool(c, sword)).toBe(2);
     expect(defense(c).magicSave).toBe(0);
     expect(spellSaveModifier(c, formula("Создание плодов"))).toBe(-1);
-    startCast(c, formula("Создание плодов").id, 1, sword.id);
+    sword.magic.poolUsed = 1;
     expect(sword.magic.poolUsed).toBe(1);
-    expect(c.magic.preparation!.saveModifier).toBe(-1);
   });
   it("только фэйри не даёт колдовских преимуществ", () => {
     const { c, sword } = swordHolder(10);
@@ -113,7 +110,7 @@ describe("Меч заклинаний: свойства текущего вла�
       spellSaveModifier(c, catalogs.spells.find((s) => s.group === "song")!),
     ).toBe(0);
   });
-  it("смена владельца сохраняет накопленное; полноценный отдых восстанавливает", () => {
+  it("смена владельца сохраняет накопленное; сброс запаса отмечается вручную", () => {
     const { c, sword } = swordHolder(10);
     sword.magic.poolUsed = 2;
     const other = magician(12);
@@ -121,9 +118,7 @@ describe("Меч заклинаний: свойства текущего вла�
     other.items.push(structuredClone(sword));
     expect(itemPool(other, other.items[0])).toBe(3);
     expect(other.items[0].magic.poolUsed).toBe(2);
-    rest(other, 8, false);
-    expect(other.items[0].magic.poolUsed).toBe(2);
-    rest(other, 8, true);
+    other.items[0].magic.poolUsed = 0;
     expect(other.items[0].magic.poolUsed).toBe(0);
   });
 });
@@ -210,7 +205,7 @@ describe("Миграция 1 → 2", () => {
   it("загружает настоящую обёртку localStorage прежней схемы", () => {
     const old = oldState();
     old.step = 4;
-    const loaded = loadRepository({
+    const loaded = loadLocalSave({
       getItem: (key) =>
         key === STORAGE_KEY
           ? JSON.stringify({
@@ -221,14 +216,17 @@ describe("Миграция 1 → 2", () => {
             })
           : null,
     });
-    expect(loaded.error).toBe("");
-    expect(loaded.repository.revision).toBe(7);
-    expect(loaded.repository.characters[0].creationStage).toBe("equipment");
+    expect(loaded.kind).toBe("legacy-auto");
+    if (loaded.kind !== "legacy-auto") return;
+    expect(loaded.legacy.revision).toBe(7);
+    expect(loaded.legacy.characters[0].character.creationStage).toBe(
+      "equipment",
+    );
   });
   it("новый JSON полностью переносит устойчивый этап", () => {
     const c = person();
     setCreationStage(c, "education");
-    expect(importJson(exportCharacter(c)).characters[0]).toEqual(c);
+    expect(parseCharacterJson(exportCharacter(c)).character).toEqual(c);
   });
 });
 describe("Каталог и управление ресурсами", () => {

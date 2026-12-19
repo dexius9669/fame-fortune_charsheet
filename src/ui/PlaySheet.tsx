@@ -19,7 +19,6 @@ import {
   scores,
   setWater,
 } from "../engine/equipment";
-import { beginEncounter, endEncounter } from "../engine/magic";
 import { Identity } from "./Identity";
 import { Checks } from "./Checks";
 import { combatConditions, Derived, Health } from "./Sheet";
@@ -122,19 +121,6 @@ export function Overview(props: ScreenProps & { openInventory: () => void }) {
               Лечение −1
             </button>
             <button onClick={() => setEditor("rest")}>Отдых и усталость</button>
-            <button
-              onClick={() =>
-                change((d) =>
-                  c.combat.inEncounter === true
-                    ? endEncounter(d)
-                    : beginEncounter(d),
-                )
-              }
-            >
-              {c.combat.inEncounter === true
-                ? "Завершить схватку"
-                : "Начать схватку"}
-            </button>
           </div>
         </div>
         {(activeConditions.length > 0 || fixedConditions.length > 0) && (
@@ -163,7 +149,7 @@ export function Overview(props: ScreenProps & { openInventory: () => void }) {
                 {x.physical ? ` · физические ${plus(x.physical)}` : ""}
                 {x.defense ? ` · защита ${plus(x.defense)}` : ""}
                 {x.speed < 1 ? ` · скорость ×${x.speed}` : ""}
-                {x.blocksMagic ? " · подготовка магии недоступна" : ""}
+                {x.blocksMagic ? " · магия недоступна" : ""}
                 <button
                   className="text-button"
                   aria-label={`Изменить состояние: ${x.name}`}
@@ -315,7 +301,7 @@ export function Overview(props: ScreenProps & { openInventory: () => void }) {
       <Errors errors={characterWarnings(c)} title="Условия снаряжения" />
 
       <MagicItems {...props} />
-      <ActiveEffects {...props} />
+      <ActiveEffects {...props} showWhenEmpty />
       <details className="section details">
         <summary>Биография и заметки</summary>
         <p>{c.identity.background || "Предыстория пока не записана."}</p>

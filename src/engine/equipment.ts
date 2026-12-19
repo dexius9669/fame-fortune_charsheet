@@ -70,7 +70,6 @@ export {
 } from "./equipment/protection";
 export { lifeSavior, addWounds, healWounds, healthStatus } from "./health";
 export {
-  sailSpeedMultiplier,
   carrierLoads,
   logistics,
   logisticsWarnings,

@@ -5,7 +5,7 @@ import {
 } from "./helpers";
 import { test, expect, type Page, type Browser } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { importJson } from "../src/storage";
+import { parseCharacterJson } from "../src/storage";
 import { movement } from "../src/engine/equipment";
 import { moneyValue } from "../src/engine/core";
 import { gearById } from "../src/data";
@@ -15,8 +15,8 @@ test.beforeEach(({ page }) => {
 });
 
 const control = (name: string) =>
-  importJson(readFileSync(`tests/fixtures/${name}-v3.json`, "utf8"))
-    .characters[0];
+  parseCharacterJson(readFileSync(`tests/fixtures/${name}-v3.json`, "utf8"))
+    .character;
 
 async function tab(page: Page, name: string) {
   await page
@@ -31,7 +31,7 @@ async function checkpoint(page: Page, browser: Browser) {
   const event = page.waitForEvent("download");
   await page.getByRole("button", { name: "Экспорт JSON", exact: true }).click();
   const json = readFileSync((await (await event).path())!, "utf8");
-  expect(importJson(json).characters[0]).toEqual(before);
+  expect(parseCharacterJson(json).character).toEqual(before);
   await page.reload();
   expect(await saved(page)).toEqual(before);
   const clean = await browser.newContext(),
@@ -52,20 +52,8 @@ async function journal(page: Page, name: string, description: string) {
   await page.getByLabel("Описание записи", { exact: true }).fill(description);
   await page.getByRole("button", { name: "Готово", exact: true }).click();
 }
-async function restHours(page: Page, hours: number) {
-  await tab(page, "Персонаж");
-  await page
-    .getByRole("button", { name: "Отдых и усталость", exact: true })
-    .click();
-  await page.getByLabel("Длительность отдыха, часов").fill(String(hours));
-  await page
-    .getByLabel("Безопасность, кров и необходимые условия отдыха")
-    .check();
-  await page.getByRole("button", { name: "Учесть отдых", exact: true }).click();
-  await page.getByLabel("Закрыть диалог").click();
-}
 
-test("C/D: Альберт — оружие, щит, боеприпасы, Турмалин и продажа после схватки", async ({
+test("C/D: Альберт — оружие, щит, боеприпасы, Турмалин вручную и продажа", async ({
   page,
   browser,
 }) => {
@@ -85,9 +73,6 @@ test("C/D: Альберт — оружие, щит, боеприпасы, Тур
     })
     .click();
   await tab(page, "Персонаж");
-  await page
-    .getByRole("button", { name: "Начать схватку", exact: true })
-    .click();
   const bow = page.locator(".weapon-row").filter({ hasText: "Лук, составной" });
   await bow.getByRole("button").first().click();
   await page
@@ -104,37 +89,43 @@ test("C/D: Альберт — оружие, щит, боеприпасы, Тур
     .click();
   const tour = c.items.find((x) => x.name === "Турмалин")!;
   const card = page.locator(`[data-magic-item="${tour.id}"]`);
-  await card.getByText("Пробудить талисман", { exact: true }).click();
-  await card.getByLabel("Цель", { exact: true }).fill("Вокруг Альберта");
   await card
-    .getByRole("button", { name: "Пробудить · 3 раунда", exact: true })
+    .getByText("Свойства и применение · вручную", { exact: true })
     .click();
-  for (let i = 0; i < 3; i++)
-    await page
-      .getByRole("button", { name: "Завершить раунд подготовки", exact: true })
-      .click();
+  await card
+    .getByLabel("Активное свойство предмета (вручную)", { exact: true })
+    .selectOption("darkness");
+  await card
+    .getByLabel(`Свойство предмета: ${tour.name}`, { exact: true })
+    .selectOption("darkness");
+  await card.getByLabel("Цель свойства", { exact: true }).fill("Вокруг Альберта");
+  await card
+    .getByRole("button", { name: "Записать воздействие вручную", exact: true })
+    .click();
   const active = await checkpoint(page, browser);
   expect(
-    active.magic.effects.some((e) => e.sourceItemId === tour.id && e.active),
+    active.magic.effects.some(
+      (e) => e.name.startsWith("Турмалин") && e.active,
+    ),
   ).toBe(true);
+  expect(active.items.find((x) => x.id === tour.id)?.magic.activeMode).toBe(
+    "darkness",
+  );
   expect(
     active.items
       .filter((x) => x.catalogId === "arrows")
       .reduce((n, x) => n + x.quantity, 0),
   ).toBe(99);
-  await page.getByText("Учёт игрового времени", { exact: true }).click();
-  for (let i = 0; i < 3; i++)
-    await page
-      .getByRole("button", { name: "Учесть игровой раунд", exact: true })
-      .click();
-  await page
-    .getByRole("button", { name: "Завершить схватку", exact: true })
-    .click();
+  const effectCard = page.locator("[data-effect]").first();
+  await effectCard
+    .getByLabel("Воздействие действует", { exact: true })
+    .uncheck();
+  await card
+    .getByLabel("Активное свойство предмета (вручную)", { exact: true })
+    .selectOption("");
   const ended = await checkpoint(page, browser);
   expect(ended.items.find((x) => x.id === tour.id)?.magic.activeMode).toBe("");
-  expect(
-    ended.magic.effects.find((e) => e.sourceItemId === tour.id)?.active,
-  ).toBe(false);
+  expect(ended.magic.effects.some((e) => e.active)).toBe(false);
   await tab(page, "Имущество");
   await page
     .getByRole("button", { name: "Подробнее: Лом", exact: true })
@@ -258,14 +249,14 @@ test("A: с нуля — возраст, наследство, образова�
   ).toBe(true);
 });
 
-test("B/C/E: Ержан — запасы, схватка, обучение, 30 дней и год с контрольными точками", async ({
+test("B/C/E: Ержан — запасы, обучение и журнал с контрольными точками", async ({
   page,
   browser,
 }) => {
   test.setTimeout(180_000);
-  const original = importJson(
+  const original = parseCharacterJson(
     readFileSync("tests/fixtures/erzhan-v2.json", "utf8"),
-  ).characters[0];
+  ).character;
   await page.goto("./");
   await importCharacter(page, original, "campaign.json");
   await tab(page, "Имущество");
@@ -341,9 +332,6 @@ test("B/C/E: Ержан — запасы, схватка, обучение, 30 �
       .filter((x) => x.catalogId === "arrows")
       .reduce((n, x) => n + x.quantity, 0),
   ).toBe(39);
-  await page
-    .getByRole("button", { name: "Начать схватку", exact: true })
-    .click();
   await page.getByRole("button", { name: "Ранение +1", exact: true }).click();
   await page.getByRole("button", { name: "Ранение +1", exact: true }).click();
   await expect(page.locator(".state-line")).toContainText("Ослаблен");
@@ -364,20 +352,14 @@ test("B/C/E: Ержан — запасы, схватка, обучение, 30 �
     .click();
   await page.locator(".checks > summary").click();
   await expect(page.locator(".checks")).toContainText("Мораль");
-  await page
-    .getByRole("button", { name: "Завершить схватку", exact: true })
-    .click();
   await checkpoint(page, browser);
   for (let day = 5; day <= 30; day += 5) {
-    await restHours(page, 120);
     await journal(
       page,
       `День ${day}`,
       "Согласованные дни пути и стоянки: пища и вода получены по обстоятельствам, обучение отмечается отдельно.",
     );
-    const c = await checkpoint(page, browser);
-    expect(c.magic.timeHours).toBe(original.magic.timeHours + day * 24);
-    expect(c.vitals.wounds).toBe(0);
+    await checkpoint(page, browser);
   }
   await tab(page, "Образование");
   await page.getByLabel("Поиск обучения").fill("Плавание");
@@ -405,14 +387,12 @@ test("B/C/E: Ержан — запасы, схватка, обучение, 30 �
     })
     .click();
   await checkpoint(page, browser);
-  await restHours(page, 335 * 24);
   await journal(
     page,
     "Год кампании",
     "Длительная безопасная стоянка, продолжение учёбы и сохранение истории. Дни обучения не начисляются автоматически.",
   );
   const year = await checkpoint(page, browser);
-  expect(year.magic.timeHours).toBe(original.magic.timeHours + 365 * 24);
   expect(year.education.find((x) => x.courseId === "swim")?.breaks.length).toBe(
     1,
   );
@@ -423,7 +403,7 @@ test("B/C/E: Ержан — запасы, схватка, обучение, 30 �
   expect(movement(year).load).toBeGreaterThanOrEqual(0);
 });
 
-test("B/D: Магусс — вода, упряжка, прерывание, сотворение, отдых и продолжение магии", async ({
+test("B/D: Магусс — вода, упряжка, ручное Напряжение и воздействия", async ({
   page,
   browser,
 }) => {
@@ -477,70 +457,30 @@ test("B/D: Магусс — вода, упряжка, прерывание, со
       .filter((x) => x.catalogId === "waterskin")
       .every((x) => x.waterLevel === 1),
   ).toBe(true);
-  // Explicitly resolve the historical preparation without inventing its remaining duration.
-  await page
-    .getByText("Уточнить старую подготовку · решение Рефери", { exact: true })
-    .click();
-  await page
-    .getByLabel("Основание: подтверждено обычное сотворение", { exact: true })
-    .fill("Рефери подтвердил обычное Зрение Мага; осталось 25 минут");
-  await page
-    .getByLabel("Осталось времени по решению Рефери", { exact: true })
-    .fill("25");
-  await page
-    .getByRole("button", {
-      name: "Подтвердить старое обычное сотворение",
-      exact: true,
-    })
-    .click();
-  await page
-    .locator("[data-effect]")
-    .getByRole("button", { name: "Зафиксировать применение", exact: true })
-    .click();
   await tab(page, "Магия");
   await page
-    .getByRole("combobox", {
-      name: "Известная формула для применения",
-      exact: true,
-    })
-    .selectOption("common:зрение-мага");
+    .getByLabel("Текущее Напряжение (изменяется вручную)", { exact: true })
+    .fill("4");
   await page
-    .getByRole("button", {
-      name: "Начать подготовку и накопить Напряжение",
+    .getByRole("button", { name: "Добавить воздействие", exact: true })
+    .click();
+  await page
+    .getByLabel("Название воздействия", { exact: true })
+    .fill("Зрение Мага");
+  await page
+    .getByLabel("Сведения: условия, срок, поддержание и напоминания", {
       exact: true,
     })
-    .click();
-  const starting = await checkpoint(page, browser);
-  expect(starting.magic.preparation!.state).toBe("preparing");
+    .fill("Поддержание ведётся вручную; срок согласован с Рефери.");
+  const recorded = await checkpoint(page, browser);
+  expect(recorded.magic.strain).toBe(4);
+  expect(recorded.magic.effects.some((e) => e.name === "Зрение Мага")).toBe(
+    true,
+  );
   await tab(page, "Магия");
   await page
-    .getByRole("button", { name: "Попадание / прерывание", exact: true })
-    .click();
-  const interrupted = await saved(page);
-  expect(interrupted.magic.strain).toBe(starting.magic.strain);
-  await page
-    .getByRole("combobox", {
-      name: "Известная формула для применения",
-      exact: true,
-    })
-    .selectOption("common:зрение-мага");
-  await page
-    .getByRole("button", {
-      name: "Начать подготовку и накопить Напряжение",
-      exact: true,
-    })
-    .click();
-  await page
-    .getByRole("button", { name: "Завершить раунд подготовки", exact: true })
-    .click();
-  await page
-    .locator("[data-effect]")
-    .filter({ hasText: "Ожидает разрешения результата" })
-    .getByRole("button", { name: "Зафиксировать применение", exact: true })
-    .click();
-  const done = await checkpoint(page, browser);
-  expect(done.magic.effects.length).toBeGreaterThan(c.magic.effects.length);
-  await restHours(page, 24);
-  const rested = await checkpoint(page, browser);
-  expect(rested.magic.strain).toBe(0);
+    .getByLabel("Текущее Напряжение (изменяется вручную)", { exact: true })
+    .fill("0");
+  const cleared = await checkpoint(page, browser);
+  expect(cleared.magic.strain).toBe(0);
 });

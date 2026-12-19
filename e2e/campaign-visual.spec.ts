@@ -49,9 +49,9 @@ test("изменённые сообщения сохранения и импор
     );
     await page.getByRole("button", { name: "Повторить сохранение" }).click();
     await waitForSaved(page);
-    await importCharacter(page, c, "visual.json");
+    await importCharacter(page, c, "visual.json", { replace: false });
     await expect(
-      page.getByRole("dialog", { name: "Персонаж уже существует" }),
+      page.getByRole("dialog", { name: "Заменить текущий лист?" }),
     ).toBeVisible();
     expect(
       await page
@@ -62,7 +62,7 @@ test("изменённые сообщения сохранения и импор
       path: `docs/campaign-readiness/import-${info.project.name}-${theme}.png`,
     });
     await page
-      .getByRole("button", { name: "Пропустить файл", exact: true })
+      .getByRole("button", { name: "Отмена", exact: true })
       .click();
     await page.getByRole("button", { name: "Лечение −1", exact: true }).click();
   }
