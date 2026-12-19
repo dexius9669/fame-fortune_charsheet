@@ -6,6 +6,7 @@ import {
   woundLimit,
 } from "../src/engine/core";
 import {
+  buyItem,
   itemDefinition,
   makeItem,
   consumeSupply,
@@ -40,6 +41,7 @@ import {
   setNaturalMaterialMode,
 } from "../src/engine/natural-materials";
 import {
+  carrierLoads,
   logistics,
   logisticsRecommendations,
 } from "../src/engine/logistics";
@@ -476,6 +478,24 @@ describe("3.3.22: начертательная магия", () => {
         notes: "Сверх предела",
       }),
     ).toThrow(/предел/);
+  });
+});
+
+describe("3.3.22: бронированный слон и нагрузка брони", () => {
+  it("переносит armorLoad в спутника и учитывает его в нагрузке", () => {
+    const c = person();
+    c.money.gold = 1000;
+    buyItem(c, "elephant-armored");
+    const elephant = c.companions.find((x) => x.kind === "animal")!;
+    expect(elephant).toMatchObject({ capacity: 100, armorLoad: 20 });
+    expect(carrierLoads(c)[0].load).toBe(20);
+    expect(roundtrip(c).companions[0].armorLoad).toBe(20);
+    const old = roundtrip(c);
+    Reflect.deleteProperty(old.companions[0], "armorLoad");
+    const oldRestored = roundtrip(old);
+    expect(oldRestored.companions[0].armorLoad).toBeUndefined();
+    expect(oldRestored.companions[0].capacity).toBe(100);
+    expect(carrierLoads(oldRestored)[0].load).toBe(0);
   });
 });
 

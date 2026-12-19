@@ -79,6 +79,7 @@ export function buyItem(
           : 18,
         feed: d.feed ?? 0,
         water: d.water ?? 0,
+        ...(d.armorLoad !== undefined ? { armorLoad: d.armorLoad } : {}),
         presence: "party",
         assignment: "pack",
         rider: false,

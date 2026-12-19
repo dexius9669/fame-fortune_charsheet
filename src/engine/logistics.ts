@@ -28,7 +28,11 @@ export function carrierLoads(c: Character) {
   const loads = c.companions.map((carrier) => {
     const cargo = inventoryLoad(c, carrier.id);
     const rider = carrier.rider ? 10 + inventoryLoad(c, "self", true).load : 0;
-    const load = cargo.load + rider + carrier.passengers * 10;
+    const load =
+      cargo.load +
+      rider +
+      carrier.passengers * 10 +
+      (carrier.armorLoad ?? 0);
     const state = encumbrance(load, carrier.capacity);
     return {
       ...carrier,

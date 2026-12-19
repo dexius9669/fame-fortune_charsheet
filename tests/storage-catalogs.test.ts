@@ -312,6 +312,28 @@ describe("Полнота и нормативные значения катало
     });
     expect(legacy.notes).toContain("3.3.22");
   });
+  it("обновляет старые каталожные названия при загрузке, не трогая ручные", () => {
+    const c = person();
+    const polearm = makeItem("polearm");
+    polearm.name = "Древковое оружие";
+    const bastard = makeItem("bastard");
+    bastard.name = "Меч, полуторный / Бастард";
+    const ration = makeItem("ration-tinned");
+    ration.name = "Мой личный паёк";
+    c.items.push(polearm, bastard, ration);
+    const restored = validateCharacter(
+      JSON.parse(exportCharacter(c)).character,
+    );
+    expect(restored.items.find((x) => x.id === polearm.id)?.name).toBe(
+      "Глефа",
+    );
+    expect(restored.items.find((x) => x.id === bastard.id)?.name).toBe(
+      "Меч, полуторный",
+    );
+    expect(restored.items.find((x) => x.id === ration.id)?.name).toBe(
+      "Мой личный паёк",
+    );
+  });
   it("сохраняет руническую письменность в исходнике", () => {
     const source = readFileSync("docs/source-rules.md", "utf8");
     expect(source).toContain("Магическая письменность");

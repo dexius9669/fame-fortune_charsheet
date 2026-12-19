@@ -251,6 +251,7 @@ const companionSchema = z
     presence: z.enum(["party", "camp", "away"]).optional(),
     assignment: z.enum(["pack", "mount", "draft"]).optional(),
     draftFor: string.optional(),
+    armorLoad: nonnegative.optional(),
     upstream: z.boolean().optional(),
     rider: z.boolean(),
     passengers: nonnegative,

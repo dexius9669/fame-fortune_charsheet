@@ -3,6 +3,7 @@ import { magicProperties } from "../model/character";
 import type { Character } from "../model/character";
 import { makeItem } from "../engine/equipment";
 import { normalizeMagicEffects } from "../engine/magic";
+import { gearById } from "../data";
 
 export const CURRENT_SCHEMA_VERSION = 3;
 type Migration = (value: Record<string, unknown>) => Record<string, unknown>;
@@ -42,6 +43,28 @@ function migrateLegacyPoleaxe(value: Record<string, unknown>) {
     ]
       .filter(Boolean)
       .join("\n");
+  }
+}
+const renamedGearNames: Record<string, string> = {
+  polearm: "Древковое оружие",
+  greatsword: "Меч, двуручный",
+  shortsword: "Меч, короткий",
+  bastard: "Меч, полуторный / Бастард",
+  "ration-tinned": "Консервированный паёк на 7 дней",
+};
+/** Renamed catalog entries update only untouched default names, never custom renames. */
+function migrateRenamedItems(value: Record<string, unknown>) {
+  if (!Array.isArray(value.items)) return;
+  for (const raw of value.items) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    if (item.custom) continue;
+    const catalogId = String(item.catalogId);
+    const oldName = renamedGearNames[catalogId];
+    const definition = gearById[catalogId];
+    if (!oldName || !definition) continue;
+    if (typeof item.name === "string" && item.name.trim() === oldName)
+      item.name = definition.name;
   }
 }
 const migrations: Record<number, Migration> = {
@@ -177,6 +200,7 @@ export function migrateCharacter(value: unknown): unknown {
     result = next;
   }
   migrateLegacyPoleaxe(result);
+  migrateRenamedItems(result);
   normalizeMagicEffects(result as unknown as Character);
   normalizeHarness(result as unknown as Character);
   return result;

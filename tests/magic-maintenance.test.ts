@@ -652,7 +652,13 @@ describe("упряжка и совместимость сохранений", ()
         d = roundtrip(c);
       expect(d).toEqual(c);
       expect(c.money).toEqual(orig.money);
-      expect(c.items).toMatchObject(orig.items);
+      expect(c.items).toMatchObject(
+        orig.items.map((x: { catalogId?: string }) =>
+          x.catalogId === "ration-tinned"
+            ? { ...x, name: "Сушёный паёк на 7 дней" }
+            : x,
+        ),
+      );
       expect(c.magic.known).toEqual(orig.magic.known);
       expect(c.generation.inheritance).toEqual(orig.generation.inheritance);
       if (name === "albert-v3.json") {
