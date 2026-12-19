@@ -18,6 +18,8 @@ import {
   fillContainer,
   inventoryName,
   isAccessible,
+  isFeedStock,
+  assignFeed,
   itemDefinition,
   makePrimary,
   owned,
@@ -216,7 +218,7 @@ export function InventoryItemRow({
           !water &&
           !container &&
           (["torches", "ration", "ration-tinned", "oil"].includes(def.id) ||
-            !!item.feedFor ||
+            isFeedStock(item) ||
             !!material) && (
             <>
               <button
@@ -349,6 +351,19 @@ export function InventoryItemRow({
                 change((d) => transferItem(d, item.id, item.quantity, s))
               }
             />
+            {isFeedStock(item) && (
+              <Select
+                label="Корм предназначен"
+                value={item.feedFor ?? ""}
+                options={[
+                  { value: "", label: "Не назначено" },
+                  ...c.companions
+                    .filter((x) => x.kind === "animal")
+                    .map((x) => ({ value: x.id, label: x.name })),
+                ]}
+                onChange={(s) => change((d) => assignFeed(d, item.id, s))}
+              />
+            )}
             {def.heavyWhenTwoHands && (
               <Select
                 label="Хват оружия"

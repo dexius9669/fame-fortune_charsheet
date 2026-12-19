@@ -47,6 +47,9 @@ test("UX-01 вооружение: одинаковые кинжалы в одн�
   await expect(
     details.getByLabel("Способ применения: Кинжал", { exact: true }),
   ).toBeVisible();
+  await expect(
+    details.getByLabel(/Посвящение оружия: /),
+  ).toHaveCount(0);
 });
 
 test("UX-01 группировка не смешивает зачарованный кинжал с обычными", async ({
@@ -83,6 +86,12 @@ test("UX-02 защита: только БЗ, источники и фактич�
   ).toHaveCount(0);
   await expect(
     page.getByLabel("Контекст входящей атаки", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByLabel("Доспех цели для профиля атаки", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByLabel("Контекст посвящения оружия", { exact: true }),
   ).toHaveCount(0);
   await expect(
     page.getByText(/оружие противника|свой топор|магия 0/),

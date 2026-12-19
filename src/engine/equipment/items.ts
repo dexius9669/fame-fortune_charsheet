@@ -159,3 +159,12 @@ export function inventoryGroups(items: Item[]) {
 export function inventoryName(item: Item) {
   return item.name;
 }
+/** Bought fodder and previously recorded animal feed share one inventory role. */
+export function isFeedStock(item: Item) {
+  const definition = itemDefinition(item);
+  return (
+    definition.id === "fodder" ||
+    item.custom?.id === "animal-feed" ||
+    !!item.feedFor
+  );
+}

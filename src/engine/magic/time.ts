@@ -8,12 +8,13 @@ import {
   pendingMagicEvents,
   endItemPropertyEffect,
   stopItemEffect,
+  syncUndeadEffect,
 } from "./effects";
 import { ticks, TICKS_PER_HOUR, at } from "./clock";
 import {
   recoverStrain,
   maintenanceSupport,
-  maintenanceCost,
+  maintenanceDueCost,
   assistanceAvailable,
   strainLimit,
 } from "./resources";
@@ -274,7 +275,14 @@ export function payMaintenance(c: Character, id: string, supportId = "") {
     failMaintenance(c, e, "Срок поддержания пропущен");
     return false;
   }
-  const cost = maintenanceCost(c, e);
+  const dueTargets = e.undeadTargets
+    ? e.undeadTargets.filter(
+        (t) => ticks(t.nextDueHour) <= ticks(c.magic.timeHours),
+      )
+    : null;
+  if (e.undeadTargets && !dueTargets?.length)
+    throw new Error("Срок следующей оплаты ещё не наступил.");
+  const cost = maintenanceDueCost(c, e);
   const item = supportId
     ? maintenanceSupport(c, e).find((x) => x.id === supportId)
     : undefined;
@@ -298,7 +306,11 @@ export function payMaintenance(c: Character, id: string, supportId = "") {
       endItemPropertyEffect(c, item.id, "reserve", "Запас израсходован");
     }
   }
-  e.nextDueHour = at(e.nextDueHour, e.maintenance.intervalHours);
+  if (dueTargets) {
+    for (const target of dueTargets)
+      target.nextDueHour = at(target.nextDueHour, e.maintenance.intervalHours);
+    syncUndeadEffect(e);
+  } else e.nextDueHour = at(e.nextDueHour, e.maintenance.intervalHours);
   e.maintenance.pending = false;
   e.active = true;
   e.status = "active";

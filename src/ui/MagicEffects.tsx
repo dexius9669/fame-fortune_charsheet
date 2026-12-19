@@ -17,6 +17,7 @@ import {
   resolveResistance,
   restoreMindControl,
   setUndeadControlCount,
+  releaseUndeadTarget,
   reviewLegacyEffect,
   reviewLegacyPreparation,
   type MagicEffect,
@@ -86,7 +87,8 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
     [link, setLink] = useState<"active" | "suspended" | "broken">("suspended"),
     [application, setApplication] = useState<"combat" | "sails">("combat"),
     [failures, setFailures] = useState(0),
-    [permanent, setPermanent] = useState(false);
+    [permanent, setPermanent] = useState(false),
+    [undeadCount, setUndeadCount] = useState(e.targetCount ?? 1);
   const formula = spellById[e.formulaId];
   const formulaName = formula?.name;
   const sourceItem = c.items.find((x) => x.id === e.sourceItemId);
@@ -132,13 +134,42 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
                       : `Воздействие окончено${e.result ? ": " + e.result : ""}`}
       </p>
       {!needsReview && live && m && formulaName === "Управление мёртвыми" && (
-        <Num
-          label={`Мертвецов под контролем: ${e.target || e.name} (0 — отпустить всех)`}
-          min={0}
-          max={1000}
-          value={e.targetCount ?? m.cost}
-          onChange={(n) => change((d) => setUndeadControlCount(d, e.id, n))}
-        />
+        <>
+          {e.undeadTargets?.some((x) => x.animationEffectId) ? (
+            <div className="undead-targets">
+              {e.undeadTargets.map((t) => {
+                const animation = c.magic.effects.find(
+                  (x) => x.id === t.animationEffectId,
+                );
+                return (
+                  <p key={t.id}>
+                    {animation?.target || "Мертвец"} · запись{" "}
+                    {t.animationEffectId?.slice(0, 8) ?? t.id.slice(0, 8)} ·
+                    оплата через {until(t.nextDueHour - c.magic.timeHours)}{" "}
+                    <button
+                      className="text-button"
+                      onClick={() =>
+                        change((d) =>
+                          releaseUndeadTarget(d, e.id, t.id, "Мертвец отпущен"),
+                        )
+                      }
+                    >
+                      Отпустить
+                    </button>
+                  </p>
+                );
+              })}
+            </div>
+          ) : (
+            <Num
+              label={`Мертвецов под контролем: ${e.target || e.name} (0 — отпустить всех)`}
+              min={0}
+              max={1000}
+              value={e.targetCount ?? m.cost}
+              onChange={(n) => change((d) => setUndeadControlCount(d, e.id, n))}
+            />
+          )}
+        </>
       )}
       {!needsReview && live && m && (
         <div className="maintenance">
@@ -405,13 +436,25 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
                 ]}
               />
             )}
-            {(isMind || isWind || !!e.maintenancePerRound) && (
+            {(isMind ||
+              isWind ||
+              !!e.maintenancePerRound ||
+              formulaName === "Управление мёртвыми") && (
               <Num
                 label="Часов до следующей оплаты"
                 value={due}
                 min={0}
                 step="any"
                 onChange={setDue}
+              />
+            )}
+            {formulaName === "Управление мёртвыми" && (
+              <Num
+                label="Мертвецов под контролем"
+                value={undeadCount}
+                min={1}
+                max={1000}
+                onChange={setUndeadCount}
               />
             )}
             {hasResistance && (
@@ -465,6 +508,10 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
                     linkState: link,
                     failures,
                     permanent,
+                    undeadCount:
+                      formulaName === "Управление мёртвыми"
+                        ? undeadCount
+                        : undefined,
                   }),
                 )
               }

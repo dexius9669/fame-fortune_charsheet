@@ -20,6 +20,7 @@ export {
   compatibleItems,
   inventoryGroups,
   inventoryName,
+  isFeedStock,
 } from "./equipment/items";
 export {
   splitItem,
@@ -56,6 +57,7 @@ export {
   ammunitionVariants,
   spendAmmunition,
   recoverAmmunition,
+  assignFeed,
 } from "./equipment/supplies";
 export { inventoryLoad, encumbrance, movement } from "./equipment/load";
 export {

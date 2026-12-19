@@ -2,7 +2,7 @@ import { preparationState } from "../../model/preparation";
 import { type Character, newId } from "../../model/character";
 import type { DurationKind } from "../magic-items";
 import { spellById } from "../../data";
-import { at } from "./clock";
+import { at, ticks } from "./clock";
 
 export function pendingMagicEvents(c: Character) {
   return c.magic.effects.filter(
@@ -77,6 +77,91 @@ export function makeEffect(
   return effect;
 }
 /** Older completed preparations require an explicit result; import itself is inert. */
+export const UNDEAD_CONTROL = "Управление мёртвыми";
+export const UNDEAD_ANIMATION = "Оживление мёртвых";
+export function isUndeadControl(e: MagicEffect) {
+  return spellById[e.formulaId]?.name === UNDEAD_CONTROL;
+}
+export function isUndeadAnimation(e: MagicEffect) {
+  return spellById[e.formulaId]?.name === UNDEAD_ANIMATION;
+}
+export function isLiveEffect(e: MagicEffect) {
+  return (
+    e.active ||
+    e.status === "pending" ||
+    e.status === "due" ||
+    e.status === "suspended"
+  );
+}
+/** Derive count, cost and next boundary from confirmed per-target data. */
+export function syncUndeadEffect(e: MagicEffect) {
+  const targets = e.undeadTargets ?? [];
+  if (targets.length) {
+    e.targetCount = targets.length;
+    if (e.maintenance) e.maintenance.cost = targets.length;
+    e.nextDueHour = Math.min(...targets.map((x) => x.nextDueHour));
+  } else {
+    delete e.targetCount;
+    if (e.maintenance) e.maintenance.cost = 0;
+  }
+}
+function controlledAnimations(c: Character) {
+  return new Set(
+    c.magic.effects
+      .filter((e) => isUndeadControl(e) && isLiveEffect(e))
+      .flatMap((e) => (e.undeadTargets ?? []).map((t) => t.animationEffectId))
+      .filter((id): id is string => !!id),
+  );
+}
+function removeUndeadTargets(
+  c: Character,
+  control: MagicEffect,
+  predicate: (target: {
+    id: string;
+    animationEffectId?: string;
+    nextDueHour: number;
+  }) => boolean,
+  emptyReason: string,
+) {
+  const targets = control.undeadTargets ?? [];
+  const remaining = targets.filter((x) => !predicate(x));
+  if (remaining.length === targets.length) return false;
+  control.undeadTargets = remaining;
+  if (!remaining.length) {
+    endMagicEffect(c, control.id, emptyReason);
+    return true;
+  }
+  syncUndeadEffect(control);
+  if (
+    (control.status === "due" || control.maintenance?.pending) &&
+    ticks(control.nextDueHour) > ticks(c.magic.timeHours)
+  ) {
+    control.status = "active";
+    control.active = true;
+    if (control.maintenance) control.maintenance.pending = false;
+  }
+  return true;
+}
+export function releaseUndeadTarget(
+  c: Character,
+  id: string,
+  targetId: string,
+  reason = "Мертвец отпущен",
+) {
+  const control = c.magic.effects.find((x) => x.id === id);
+  if (!control || !isUndeadControl(control) || !control.undeadTargets)
+    throw new Error("Воздействие не является Управлением мёртвыми.");
+  const target = control.undeadTargets.find((x) => x.id === targetId);
+  if (!target) throw new Error("Цель контроля не найдена.");
+  const emptied = removeUndeadTargets(
+    c,
+    control,
+    (x) => x.id === targetId,
+    "Контроль над мертвецами прекращён",
+  );
+  if (emptied && control.undeadTargets?.length)
+    control.result = reason;
+}
 export function ensurePreparationEffect(c: Character) {
   const prep = c.magic.preparation;
   if (
@@ -94,6 +179,58 @@ export function ensurePreparationEffect(c: Character) {
     prep.completedHour === undefined
   )
     return;
+  if (spell.name === UNDEAD_CONTROL) {
+    const selected = [...new Set(prep.animationIds ?? [])];
+    let scheduled: MagicEffect["undeadTargets"] = [];
+    if (selected.length) {
+      for (const animationId of selected) {
+        const animation = c.magic.effects.find((x) => x.id === animationId);
+        if (!animation || !isUndeadAnimation(animation))
+          throw new Error("Связанное «Оживление мёртвых» не найдено.");
+        if (!isLiveEffect(animation) || animation.status === "pending")
+          throw new Error("Связанное «Оживление мёртвых» уже завершено.");
+      }
+      const controlled = controlledAnimations(c);
+      scheduled = selected
+        .filter((id) => !controlled.has(id))
+        .map((id) => ({
+          id: newId(),
+          animationEffectId: id,
+          nextDueHour: at(prep.completedHour!, 24),
+        }));
+      if (!scheduled.length) {
+        prep.effectCreated = true;
+        return;
+      }
+    } else {
+      const count = Math.max(1, prep.targetCount ?? 1);
+      scheduled = Array.from({ length: count }, () => ({
+        id: newId(),
+        nextDueHour: at(prep.completedHour!, 24),
+      }));
+    }
+    const effect = makeEffect(
+      c,
+      spell.name,
+      spell.id,
+      prep.baseCost,
+      "condition",
+    );
+    effect.onsetHour = prep.completedHour;
+    effect.target = prep.target || "Не указана";
+    effect.notes = spell.duration + "\n" + spell.body;
+    effect.undeadTargets = scheduled;
+    effect.maintenance = {
+      cost: scheduled.length,
+      intervalHours: 24,
+      failure: "end",
+      choice: "ask",
+    };
+    syncUndeadEffect(effect);
+    effect.nextDueHour = at(prep.completedHour, 24);
+    prep.effectCreated = true;
+    return effect.id;
+  }
   const duration = ["Ветер", "Песня Ветра"].includes(spell.name)
     ? {
         kind:
@@ -138,23 +275,6 @@ export function ensurePreparationEffect(c: Character) {
       failure: "end",
       choice: "ask",
     };
-  } else if (spell.name === "Управление мёртвыми") {
-    const targetCount = Math.max(1, prep.targetCount ?? 1);
-    effect.targetCount = targetCount;
-    effect.maintenance = {
-      cost: targetCount,
-      intervalHours: 24,
-      failure: "end",
-      choice: "ask",
-    };
-    const animation = [...c.magic.effects]
-      .reverse()
-      .find(
-        (x) =>
-          x.active &&
-          spellById[x.formulaId]?.name === "Оживление мёртвых",
-      );
-    if (animation) effect.animationEffectId = animation.id;
   } else if (spell.name === "Преследование") {
     effect.resistance = {
       intervalHours: 24,
@@ -176,10 +296,7 @@ export function ensurePreparationEffect(c: Character) {
 }
 export function setUndeadControlCount(c: Character, id: string, count: number) {
   const effect = c.magic.effects.find((x) => x.id === id);
-  if (
-    !effect?.maintenance ||
-    spellById[effect.formulaId]?.name !== "Управление мёртвыми"
-  )
+  if (!effect?.maintenance || !isUndeadControl(effect))
     throw new Error("Воздействие не является Управлением мёртвыми.");
   if (effect.reviewRequired?.length)
     throw new Error("Сначала уточните старую запись с Рефери.");
@@ -196,8 +313,33 @@ export function setUndeadControlCount(c: Character, id: string, count: number) {
     effect.status !== "suspended"
   )
     throw new Error("Воздействие уже окончено.");
-  effect.targetCount = count;
-  effect.maintenance.cost = count;
+  if (!effect.undeadTargets) {
+    const due = effect.nextDueHour;
+    effect.undeadTargets = Array.from({ length: count }, () => ({
+      id: newId(),
+      nextDueHour: due,
+    }));
+    syncUndeadEffect(effect);
+    return;
+  }
+  const linked = effect.undeadTargets.some((x) => x.animationEffectId);
+  if (linked && count !== effect.undeadTargets.length)
+    throw new Error(
+      "Связанных с «Оживлением мёртвых» мертвецов отпускайте по одному.",
+    );
+  const current = effect.undeadTargets.length;
+  if (count < current) effect.undeadTargets = effect.undeadTargets.slice(0, count);
+  else
+    for (let i = current; i < count; i++)
+      effect.undeadTargets.push({
+        id: newId(),
+        nextDueHour: at(c.magic.timeHours, 24),
+      });
+  if (!effect.undeadTargets.length) {
+    endMagicEffect(c, effect.id, "Контроль над мертвецами прекращён");
+    return;
+  }
+  syncUndeadEffect(effect);
 }
 export function resolveMagicEffect(
   c: Character,
@@ -307,16 +449,28 @@ export function endMagicEffect(
   if (effect.maintenance) effect.maintenance.pending = false;
   if (effect.resistance) effect.resistance.pending = false;
   effect.result = reason;
-  if (spellById[effect.formulaId]?.name === "Оживление мёртвых") {
-    for (const linked of c.magic.effects)
-      if (
-        linked.animationEffectId === effect.id &&
-        (linked.active ||
-          linked.status === "pending" ||
-          linked.status === "due" ||
-          linked.status === "suspended")
-      )
-        endMagicEffect(c, linked.id, "Прекращено оживление");
+  if (isUndeadAnimation(effect)) {
+    for (const control of [...c.magic.effects]) {
+      if (!isUndeadControl(control)) continue;
+      const linkedTargets =
+        control.undeadTargets?.filter(
+          (x) => x.animationEffectId === effect.id,
+        ) ?? [];
+      const legacyLinked =
+        !control.undeadTargets && control.animationEffectId === effect.id;
+      if (!linkedTargets.length && !legacyLinked) continue;
+      if (!isLiveEffect(control)) continue;
+      if (legacyLinked) {
+        endMagicEffect(c, control.id, "Прекращено оживление");
+        continue;
+      }
+      removeUndeadTargets(
+        c,
+        control,
+        (target) => target.animationEffectId === effect.id,
+        "Прекращено оживление",
+      );
+    }
   }
   if (effect.sourceItemId) {
     const item = c.items.find((x) => x.id === effect.sourceItemId);

@@ -4,10 +4,10 @@ import {
   preparationStatus,
   setPreparationState,
 } from "../../model/preparation";
-import { type Character, recordRuling } from "../../model/character";
+import { type Character, newId, recordRuling } from "../../model/character";
 import { spellById } from "../../data";
 import type { DurationKind } from "../magic-items";
-import { ensurePreparationEffect } from "./effects";
+import { ensurePreparationEffect, syncUndeadEffect } from "./effects";
 import { ticks } from "./clock";
 import { failMaintenance } from "./time";
 
@@ -26,6 +26,20 @@ export function normalizeMagicEffects(c: Character) {
     if (!e.status) e.status = e.active ? "active" : "ended";
     if (["ended", "resisted", "suspended", "due"].includes(e.status))
       e.active = false;
+    if (
+      spell?.name === "Управление мёртвыми" &&
+      !e.undeadTargets &&
+      (e.active ||
+        ["active", "due", "suspended", "pending"].includes(e.status ?? ""))
+    ) {
+      const reason =
+        "Уточните, какие записи «Оживления мёртвых» подчинены, и срок следующей оплаты.";
+      e.reviewRequired = e.reviewRequired?.length
+        ? e.reviewRequired.includes(reason)
+          ? e.reviewRequired
+          : [...e.reviewRequired, reason]
+        : [reason];
+    }
     if (e.timingVersion === 1) continue;
     e.legacyTiming ??= Object.fromEntries(
       Object.entries(e).filter(
@@ -149,6 +163,7 @@ export function reviewLegacyEffect(
     nextSaveHour?: number;
     failures?: number;
     permanent?: boolean;
+    undeadCount?: number;
   },
 ) {
   const e = c.magic.effects.find((x) => x.id === id);
@@ -176,6 +191,16 @@ export function reviewLegacyEffect(
     throw new Error("Уточните применение Ветра.");
   if (name === "Преследование" && details.nextSaveHour === undefined)
     throw new Error("Уточните следующий ежедневный спасбросок.");
+  if (name === "Управление мёртвыми" && details.nextDueHour === undefined)
+    throw new Error("Уточните срок следующей оплаты за мертвецов.");
+  if (
+    name === "Управление мёртвыми" &&
+    details.undeadCount !== undefined &&
+    (!Number.isSafeInteger(details.undeadCount) ||
+      details.undeadCount < 1 ||
+      details.undeadCount > 1000)
+  )
+    throw new Error("Укажите целое число подчинённых мертвецов от 1 до 1000.");
   recordRuling(c, "Уточнение старого магического воздействия", reason);
   e.durationKind = details.kind;
   e.remaining = details.remaining;
@@ -204,6 +229,24 @@ export function reviewLegacyEffect(
       permanentAfter: 3,
       permanent: details.permanent ?? false,
     };
+  } else if (name === "Управление мёртвыми") {
+    const count = details.undeadCount ?? e.targetCount ?? 1;
+    e.undeadTargets = Array.from({ length: count }, () => ({
+      id: newId(),
+      nextDueHour: details.nextDueHour!,
+    }));
+    e.maintenance = {
+      cost: count,
+      intervalHours: 24,
+      failure: "end",
+      choice: "ask",
+    };
+    syncUndeadEffect(e);
+    e.durationKind = "condition";
+    delete e.remaining;
+    delete e.animationEffectId;
+    e.active = true;
+    e.status = "active";
   } else if (
     ["Ветер", "Песня Ветра"].includes(name ?? "") &&
     details.application === "sails"

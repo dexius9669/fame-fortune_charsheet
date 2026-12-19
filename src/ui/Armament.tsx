@@ -99,13 +99,17 @@ const defenseContextLabel = (context: DefenseContext) =>
 export function Armament(props: ScreenProps) {
   const { c, change } = props;
   const [selected, setSelected] = useState("");
-  const [targetArmor, setTargetArmor] = useState<"" | "light" | "medium" | "heavy" | "superheavy">("");
-  const [dedication, setDedication] = useState<DedicationContext>("base");
+  const [attackContexts, setAttackContexts] = useState<
+    Record<string, AttackProfileOptions>
+  >({});
   const [defenseContext, setDefenseContext] = useState<DefenseContext>("melee");
-  const attackContext: AttackProfileOptions = {
-    targetArmor: targetArmor || null,
-    dedication,
-  };
+  const contextFor = (id: string): AttackProfileOptions =>
+    attackContexts[id] ?? {};
+  const updateContext = (id: string, patch: AttackProfileOptions) =>
+    setAttackContexts((current) => ({
+      ...current,
+      [id]: { ...(current[id] ?? {}), ...patch },
+    }));
   const weapons = owned(c).filter(
     (x) => x.location === "self" && itemDefinition(x).category === "weapon",
   );
@@ -113,7 +117,8 @@ export function Armament(props: ScreenProps) {
     (x) => x.location === "self" && itemDefinition(x).category === "shield",
   );
   const groups = groupedWeapons(c, weapons);
-  const protection = defense(c, defenseContext);
+  const protection = defense(c, "melee");
+  const situational = defense(c, defenseContext);
   const armor = activeItems(c).find(
     (x) => itemDefinition(x).category === "armor",
   );
@@ -122,35 +127,6 @@ export function Armament(props: ScreenProps) {
   return (
     <>
       <Section title="Вооружение">
-        {groups.length > 0 && (
-          <div className="fields two">
-            <Select
-              label="Доспех цели для профиля атаки"
-              value={targetArmor}
-              options={[...armorOptions]}
-              onChange={(v) =>
-                setTargetArmor(
-                  v as "" | "light" | "medium" | "heavy" | "superheavy",
-                )
-              }
-            />
-            <Select
-              label="Контекст посвящения оружия"
-              value={dedication}
-              options={[...dedicationOptions]}
-              onChange={(v) => setDedication(v as DedicationContext)}
-            />
-          </div>
-        )}
-        {groups.length > 0 && (
-          <p className="hint" role="status">
-            Профиль атаки:{" "}
-            {armorOptions.find((x) => x.value === targetArmor)?.label};
-            посвящение —{" "}
-            {dedicationOptions.find((x) => x.value === dedication)?.label}. БА и
-            ранения в таблице рассчитаны для выбранного контекста.
-          </p>
-        )}
         {groups.length > 0 ? (
           <table className="weapon-table" aria-label="Вооружение">
             <thead>
@@ -162,7 +138,7 @@ export function Armament(props: ScreenProps) {
             </thead>
             <tbody>
               {groups.map(({ item, quantity, held }) => {
-                const { profile } = weaponUse(c, item, attackContext);
+                const { profile } = weaponUse(c, item, contextFor(item.id));
                 const def = itemDefinition(item);
                 const open = selected === item.id;
                 const grip =
@@ -213,7 +189,8 @@ export function Armament(props: ScreenProps) {
                             {...props}
                             item={item}
                             held={held}
-                            context={attackContext}
+                            context={contextFor(item.id)}
+                            onContext={(patch) => updateContext(item.id, patch)}
                           />
                         </td>
                       </tr>
@@ -229,12 +206,6 @@ export function Armament(props: ScreenProps) {
       </Section>
 
       <Section title="Защита">
-        <Select
-          label="Контекст защиты"
-          value={defenseContext}
-          options={defenseOptions}
-          onChange={(v) => setDefenseContext(v as DefenseContext)}
-        />
         <p className="defense-value">
           <strong>
             {protection.right
@@ -314,6 +285,32 @@ export function Armament(props: ScreenProps) {
             </button>
           </p>
         )}
+        <details>
+          <summary>Ситуативные варианты защиты</summary>
+          <Select
+            label="Контекст защиты"
+            value={defenseContext}
+            options={defenseOptions}
+            onChange={(v) => setDefenseContext(v as DefenseContext)}
+          />
+          <p role="status">
+            {defenseContextLabel(defenseContext)}:{" "}
+            {situational.right
+              ? `БЗ ${plus(situational.modifier)} · 2к6 на 9+`
+              : "нет применимого БЗ"}
+            .
+          </p>
+          <ul className="defense-sources">
+            {situational.components
+              .filter((part) => part.modifier !== 0)
+              .map((part, index) => (
+                <li key={part.name + index}>
+                  {part.name}{" "}
+                  <b className="no-wrap">{plus(part.modifier)}</b>
+                </li>
+              ))}
+          </ul>
+        </details>
       </Section>
     </>
   );
@@ -326,10 +323,12 @@ function WeaponActions({
   item,
   held,
   context,
+  onContext,
 }: ScreenProps & {
   item: Item;
   held: boolean;
   context: AttackProfileOptions;
+  onContext: (patch: AttackProfileOptions) => void;
 }) {
   const [received, setReceived] = useState(false);
   const [spend, setSpend] = useState(false);
@@ -381,6 +380,30 @@ function WeaponActions({
           : "оружие не считается тяжёлым."}{" "}
         Защита цели: {defenseContextLabel(use.profile.defenseContext)}.
       </p>
+      {use.profile.dedication.dedicated && (
+        <Select
+          label="Посвящение оружия для этой строки"
+          ariaLabel={`Посвящение оружия: ${item.name}`}
+          value={context.dedication ?? "base"}
+          options={[...dedicationOptions]}
+          onChange={(v) => onContext({ dedication: v as DedicationContext })}
+        />
+      )}
+      {def.heavyVsArmor === "superheavy" && (
+        <Select
+          label="Доспех цели для условного тяжёлого пробития"
+          ariaLabel={`Доспех цели: ${item.name}`}
+          value={context.targetArmor ?? ""}
+          options={[...armorOptions]}
+          onChange={(v) =>
+            onContext({
+              targetArmor:
+                (v as "" | "light" | "medium" | "heavy" | "superheavy") ||
+                null,
+            })
+          }
+        />
+      )}
       {limit && <p className="hint">{limit}</p>}
       <div className="toolbar weapon-actions">
         <button

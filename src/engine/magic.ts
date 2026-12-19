@@ -14,6 +14,7 @@ export {
   assistanceAvailable,
   spellSaveModifier,
   maintenanceCost,
+  maintenanceDueCost,
   maintenanceSupport,
   addStrainIncrease,
   enchantmentUsage,
@@ -35,6 +36,7 @@ export {
   endMagicEffect,
   stopItemEffect,
   setUndeadControlCount,
+  releaseUndeadTarget,
 } from "./magic/effects";
 export {
   advanceTime,

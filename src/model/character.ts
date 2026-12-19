@@ -460,6 +460,8 @@ export const characterSchema = z
             reviewRequired: z.boolean().optional(),
             restoreEffectId: string.optional(),
             targetCount: integer.min(1).optional(),
+            /** Concrete "Оживление мёртвых" records selected for subjugation. */
+            animationIds: z.array(string).optional(),
             kind: z
               .enum([
                 "formula",
@@ -540,8 +542,18 @@ export const characterSchema = z
                 })
                 .optional(),
               reviewRequired: z.array(string).optional(),
-              /** "Управление мёртвыми" ends with the linked "Оживление мёртвых". */
+              /** Legacy single animation link; new records use undeadTargets. */
               animationEffectId: string.optional(),
+              /** Each controlled undead keeps its own animation link and payment due. */
+              undeadTargets: z
+                .array(
+                  z.object({
+                    id: string,
+                    animationEffectId: string.optional(),
+                    nextDueHour: nonnegative,
+                  }),
+                )
+                .optional(),
               /** Number of undead under one "Управление мёртвыми" effect. */
               targetCount: integer.min(1).optional(),
               legacyTiming: z.record(z.unknown()).optional(),
@@ -571,6 +583,8 @@ export const characterSchema = z
             call: string.default(""),
             loss: string.default(""),
             notes: string.default(""),
+            /** Explicit Referee exception allowing a patron without sorcery. */
+            refereeException: string.default(""),
           })
           .passthrough()
           .optional(),
@@ -717,6 +731,7 @@ export function createCharacter(manual = false): Character {
         call: "",
         loss: "",
         notes: "",
+        refereeException: "",
       },
     },
     companions: [],

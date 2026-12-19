@@ -108,8 +108,8 @@ describe("3.3.22: каталог формул и обереги", () => {
 });
 
 describe("3.3.22: покровители животных", () => {
-  it("+1 к спасброскам против Чар только у действующего союза", () => {
-    const c = person();
+  it("+1 к спасброскам против Чар только у Заклинателя с действующим союзом", () => {
+    const c = caster();
     expect(savingBonus(c, "magic")).toEqual({ bonus: 0, immune: false });
     c.magic.animalPatron = {
       species: "Волк",
@@ -120,6 +120,7 @@ describe("3.3.22: покровители животных", () => {
       call: "Зов стаи за 2 Напряжения",
       loss: "Союз разорван",
       notes: "Запись Рефери",
+      refereeException: "",
     };
     expect(savingBonus(c, "magic").bonus).toBe(1);
     expect(savingBonus(c, "general").bonus).toBe(0);
@@ -127,6 +128,14 @@ describe("3.3.22: покровители животных", () => {
     expect(restored.magic.animalPatron).toEqual(c.magic.animalPatron);
     restored.magic.animalPatron!.active = false;
     expect(savingBonus(restored, "magic").bonus).toBe(0);
+    const fae = person();
+    fae.magic.arts = [
+      { id: "fae", initialLimit: 10, acquiredMind: 10, at: "Тест" },
+    ];
+    fae.magic.animalPatron = { ...c.magic.animalPatron, active: true };
+    expect(savingBonus(fae, "magic").bonus).toBe(0);
+    fae.magic.animalPatron.refereeException = "Согласовано с Рефери";
+    expect(savingBonus(fae, "magic").bonus).toBe(1);
   });
   it("не требует обязательного поля в старом JSON", () => {
     const c = person();
@@ -145,7 +154,8 @@ describe("3.3.22: природные магические материалы", (
     expect(naturalMaterialOf(item)?.name).toBe("Бирюза");
     expect(itemDefinition(item)).toMatchObject({
       category: "natural-material",
-      load: 0,
+      packSize: 12,
+      load: 1,
     });
     const restored = roundtrip(c);
     expect(restored.items[0]).toMatchObject({
@@ -192,7 +202,7 @@ describe("3.3.22: природные магические материалы", (
     ["портулак", "madness", 2, false],
     ["рябина", "magic", 1, false],
     ["шкура-беитира", "weather", 3, false],
-    ["белый-кремень", "soul", 0, true],
+    ["белый-кремень", "possession", 0, true],
     ["бирюза", "hatred", 0, true],
     ["лазурит", "madness", 0, true],
     ["сердце-чибиса", "memory", 0, true],

@@ -34,6 +34,7 @@ const supplies = new Set([
   "oil",
   "ration",
   "ration-tinned",
+  "fodder",
   "waterskin",
   "arrows",
   "bolts",

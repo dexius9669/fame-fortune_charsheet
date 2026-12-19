@@ -9,6 +9,7 @@ import { activeItems } from "../equipment/items";
 import { arts, traditionMultiplier } from "./knowledge";
 import { type Spell, spellById } from "../../data";
 import type { MagicEffect } from "./effects";
+import { ticks } from "./clock";
 
 export function strainLimit(c: Character) {
   const recalculated =
@@ -91,7 +92,33 @@ export function maintenanceCost(c: Character, effect: MagicEffect) {
   if (effect.sourceItemId) return effect.maintenance.cost;
   const formula = spellById[effect.formulaId];
   const multiplier = formula ? traditionMultiplier(c, formula.group) : null;
-  return multiplier === null ? null : effect.maintenance.cost * multiplier;
+  const base =
+    spellById[effect.formulaId]?.name === "Управление мёртвыми" &&
+    effect.undeadTargets
+      ? effect.undeadTargets.length
+      : effect.maintenance.cost;
+  return multiplier === null ? null : base * multiplier;
+}
+/** At a boundary only targets whose own due hour arrived are charged. */
+export function maintenanceDueCost(
+  c: Character,
+  effect: MagicEffect,
+): number | null {
+  if (!effect.maintenance) return 0;
+  if (
+    spellById[effect.formulaId]?.name === "Управление мёртвыми" &&
+    effect.undeadTargets
+  ) {
+    const due = effect.undeadTargets.filter(
+      (t) => ticks(t.nextDueHour) <= ticks(c.magic.timeHours),
+    ).length;
+    if (!due) return 0;
+    if (effect.sourceItemId) return due;
+    const formula = spellById[effect.formulaId];
+    const multiplier = formula ? traditionMultiplier(c, formula.group) : null;
+    return multiplier === null ? null : due * multiplier;
+  }
+  return maintenanceCost(c, effect);
 }
 export function maintenanceSupport(c: Character, effect: MagicEffect) {
   if (effect.sourceItemId) return [];

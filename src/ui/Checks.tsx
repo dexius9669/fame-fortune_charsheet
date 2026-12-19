@@ -12,6 +12,7 @@ import {
   activeSaveBonuses,
   saveContextLabels,
   savingBonus,
+  specificSavingBonus,
   type SaveContext,
 } from "../engine/magic-items";
 import { activeNaturalMaterialEffects } from "../engine/natural-materials";
@@ -68,6 +69,8 @@ export function Checks({ c }: { c: Character }) {
   const m = checkModifiers(c);
   const [saveContext, setSaveContext] = useState<SaveContext>("magic");
   const contextual = savingBonus(c, saveContext);
+  const specific = specificSavingBonus(c, saveContext);
+  const generalMagic = specificSavingBonus(c, "magic");
   const contextBonuses = activeSaveBonuses(c);
   const materials = activeNaturalMaterialEffects(c);
   return (
@@ -113,6 +116,13 @@ export function Checks({ c }: { c: Character }) {
             {saveContextLabels.find((x) => x.context === saveContext)?.label}:
             поправка {plus(contextual.bonus)}
             {contextual.immune ? " · Невосприимчивость" : ""}.
+            {contextual.bonus !== specific.bonus && generalMagic.bonus > 0 && (
+              <>
+                {" "}
+                Отдельное свойство: {plus(specific.bonus)}; общая защита от
+                Чар: {plus(generalMagic.bonus)}; итог: {plus(contextual.bonus)}.
+              </>
+            )}
           </p>
           {contextBonuses.length > 0 && (
             <>

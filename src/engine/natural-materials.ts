@@ -43,7 +43,8 @@ export const naturalMaterialPassives: Record<
     summary: "+3 к спасброскам против магического электричества; бурю записывают вручную.",
   },
   "белый-кремень": {
-    summary: "Невосприимчивость к сверхъестественному прикосновению и одержимости (контекст души).",
+    summary:
+      "Невосприимчивость к сверхъестественному прикосновению астральных трупов и эдимму и к одержимости ими (не общая защита от похищения души).",
   },
   бирюза: {
     summary: "Невосприимчивость к Чарам «Ненависть» и «Злоба».",
@@ -95,15 +96,24 @@ export function isNaturalMaterialItem(item: Item) {
   return !!naturalMaterialOf(item);
 }
 
+const gemstoneLoadIds = new Set([
+  "бирюза",
+  "лазурит",
+  "белый-кремень",
+  "беитириус",
+]);
 export function naturalMaterialGear(material: NaturalMaterial): Gear {
+  // Ordinary gemstones: each started 12 occupy one load item; large stones
+  // use the explicit per-row load override. Other materials need assessment.
+  const gemstone = gemstoneLoadIds.has(material.id);
   return {
     id: naturalMaterialCatalogId(material.id),
     name: material.name,
     category: "natural-material",
     priceBronze: null,
-    packSize: 1,
-    load: 0,
-    loadGroup: "",
+    packSize: gemstone ? 12 : 1,
+    load: gemstone ? 1 : null,
+    loadGroup: gemstone ? `${naturalMaterialCatalogPrefix}${material.id}` : "",
     line: material.line,
     body: material.body,
   };
@@ -150,6 +160,15 @@ export function naturalMaterialAwakened(item: Item) {
 }
 
 /** Passive benefits exist only when the Player explicitly enabled them. */
+/** Fox pelt headband forbids speech, Songs and word-requiring Charms. */
+export function naturalMaterialBlocksSpeech(c: Character) {
+  return c.items.some(
+    (item) =>
+      naturalMaterialEffectActive(item) &&
+      naturalMaterialOf(item)?.id === "лисья-шкура",
+  );
+}
+
 export function naturalMaterialEffectActive(item: Item) {
   const material = naturalMaterialOf(item);
   if (
@@ -272,7 +291,8 @@ export function naturalMaterialSavingEffect(
     )
       bonus = Math.max(bonus, 2);
     else if (id === "рябина" && context === "magic") bonus = Math.max(bonus, 1);
-    else if (id === "белый-кремень" && context === "soul") immune = true;
+    else if (id === "белый-кремень" && context === "possession")
+      immune = true;
     else if (id === "бирюза" && context === "hatred") immune = true;
     else if (id === "лазурит" && ["madness", "hatred"].includes(context))
       immune = true;

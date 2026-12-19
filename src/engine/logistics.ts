@@ -128,6 +128,7 @@ export function logistics(c: Character) {
     },
   ];
   for (const animal of animals) {
+    // A feed item carries one consumer; the same units are never counted twice.
     const feed = sum(
       available.filter((x) => x.feedFor === animal.id).map((x) => x.quantity),
     );

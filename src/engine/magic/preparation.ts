@@ -24,6 +24,7 @@ import {
 } from "./resources";
 import { ticks, at } from "./clock";
 import { itemProperties, linkedItemDescription } from "../magic-items";
+import { naturalMaterialBlocksSpeech } from "../natural-materials";
 
 export function startCast(
   c: Character,
@@ -34,6 +35,7 @@ export function startCast(
   application?: "combat" | "sails",
   carrierId = "",
   targetCount = 1,
+  animationIds: string[] = [],
 ) {
   requireResolvedEvents(c);
   const formula = spellById[formulaId];
@@ -45,6 +47,12 @@ export function startCast(
     );
   if (modifiers(c).blocksMagic)
     throw new Error("Текущее состояние препятствует подготовке магии.");
+  if (naturalMaterialBlocksSpeech(c) && formula.group !== "rune")
+    throw new Error(
+      formula.group === "song"
+        ? "Лисья шкура не позволяет исполнять Песни фэйри."
+        : "Лисья шкура не позволяет творить Чары, требующие слов.",
+    );
   const mode = formula.modes.find((x) => x.cost === baseCost);
   if (!mode) throw new Error("Выберите существующий режим формулы.");
   const multiplier = traditionMultiplier(c, formula.group);
@@ -69,9 +77,31 @@ export function startCast(
     carrierId = "";
   }
   if (formula.name === "Управление мёртвыми") {
-    if (!Number.isSafeInteger(targetCount) || targetCount < 1 || targetCount > 1000)
+    if (
+      !Number.isSafeInteger(targetCount) ||
+      targetCount < 1 ||
+      targetCount > 1000
+    )
       throw new Error("Укажите целое число подчинённых мертвецов от 1 до 1000.");
-  } else targetCount = 1;
+    const unique = [...new Set(animationIds)];
+    if (unique.length !== animationIds.length)
+      throw new Error("Запись «Оживления мёртвых» выбрана повторно.");
+    for (const id of unique) {
+      const animation = c.magic.effects.find((x) => x.id === id);
+      if (
+        !animation ||
+        spellById[animation.formulaId]?.name !== "Оживление мёртвых"
+      )
+        throw new Error("Выбранное «Оживление мёртвых» не найдено.");
+      if (!animation.active && animation.status !== "active")
+        throw new Error("Выбранное «Оживление мёртвых» уже завершено.");
+    }
+    animationIds = unique;
+    if (animationIds.length) targetCount = animationIds.length;
+  } else {
+    targetCount = 1;
+    animationIds = [];
+  }
   const actualCost = baseCost * multiplier;
   const support = supportId
     ? owned(c).find((x) => x.id === supportId)
@@ -135,7 +165,12 @@ export function startCast(
     kind: "formula",
     application,
     carrierId,
-    ...(formula.name === "Управление мёртвыми" ? { targetCount } : {}),
+    ...(formula.name === "Управление мёртвыми"
+      ? {
+          targetCount,
+          ...(animationIds.length ? { animationIds } : {}),
+        }
+      : {}),
     timingVersion: 1,
   };
 }
@@ -155,9 +190,14 @@ export function interruptCast(c: Character, reason = "hit") {
 /** A prohibiting state is an interruption, never a pause; accumulated strain stays spent. */
 export function reconcilePreparation(c: Character) {
   normalizePreparationState(c.magic.preparation);
+  const prep = c.magic.preparation;
+  if (preparationState(prep) !== "preparing") return;
+  const spell = prep?.formulaId ? spellById[prep.formulaId] : undefined;
   if (
-    preparationState(c.magic.preparation) === "preparing" &&
-    modifiers(c).blocksMagic
+    modifiers(c).blocksMagic ||
+    (spell &&
+      spell.group !== "rune" &&
+      naturalMaterialBlocksSpeech(c))
   )
     interruptCast(c, "blocked-condition");
 }

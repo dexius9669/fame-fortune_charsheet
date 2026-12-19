@@ -256,19 +256,86 @@ export function validateCharacter(input: unknown): Character {
   ])
     if (new Set(list.map((x) => x.id)).size !== list.length)
       throw new Error("Внутри персонажа повторяются идентификаторы записей.");
-  for (const effect of c.magic.effects)
-    if (
-      effect.animationEffectId &&
-      !c.magic.effects.some(
-        (x) =>
-          x.id === effect.animationEffectId &&
-          spellById[x.formulaId]?.name === "Оживление мёртвых",
+  for (const effect of c.magic.effects) {
+    const spellName = spellById[effect.formulaId]?.name;
+    const live =
+      effect.active ||
+      ["active", "pending", "due", "suspended"].includes(effect.status ?? "");
+    if (spellName === "Управление мёртвыми") {
+      if (effect.undeadTargets) {
+        if (
+          new Set(effect.undeadTargets.map((x) => x.id)).size !==
+          effect.undeadTargets.length
+        )
+          throw new Error("Повторяются идентификаторы целей контроля мёртвых.");
+        for (const target of effect.undeadTargets)
+          if (target.animationEffectId !== undefined) {
+            const animation = c.magic.effects.find(
+              (x) => x.id === target.animationEffectId,
+            );
+            if (
+              !animation ||
+              animation.id === effect.id ||
+              spellById[animation.formulaId]?.name !== "Оживление мёртвых"
+            )
+              throw new Error(
+                "Некорректная связь «Управления мёртвыми» с «Оживлением мёртвых».",
+              );
+          }
+        if (!effect.undeadTargets.length && live)
+          throw new Error(
+            "У «Управления мёртвыми» не указаны подчинённые мертвецы.",
+          );
+        if (effect.undeadTargets.length) {
+          effect.targetCount = effect.undeadTargets.length;
+          if (effect.maintenance)
+            effect.maintenance.cost = effect.undeadTargets.length;
+          effect.nextDueHour = Math.min(
+            ...effect.undeadTargets.map((x) => x.nextDueHour),
+          );
+        } else {
+          delete effect.targetCount;
+          if (effect.maintenance) effect.maintenance.cost = 0;
+        }
+      } else if (live && !effect.reviewRequired?.length) {
+        effect.reviewRequired = [
+          "Уточните, какие записи «Оживления мёртвых» подчинены, и срок следующей оплаты.",
+        ];
+      }
+      if (
+        effect.animationEffectId &&
+        !c.magic.effects.some(
+          (x) =>
+            x.id === effect.animationEffectId &&
+            x.id !== effect.id &&
+            spellById[x.formulaId]?.name === "Оживление мёртвых",
+        )
       )
-    )
-      delete effect.animationEffectId;
+        delete effect.animationEffectId;
+    } else {
+      if (effect.undeadTargets)
+        throw new Error(
+          "Подчинённые мертвецы указаны у воздействия «Управления мёртвыми».",
+        );
+      if (effect.animationEffectId && !live) delete effect.animationEffectId;
+    }
+  }
   if (c.companions.some((x) => ["self", "stashed"].includes(x.id)))
     throw new Error("Недопустимый идентификатор носильщика.");
   const prep = c.magic.preparation;
+  if (prep?.animationIds) {
+    if (new Set(prep.animationIds).size !== prep.animationIds.length)
+      throw new Error("Запись «Оживления мёртвых» выбрана повторно.");
+    for (const id of prep.animationIds) {
+      const animation = c.magic.effects.find((x) => x.id === id);
+      if (
+        !animation ||
+        spellById[animation.formulaId]?.name !== "Оживление мёртвых"
+      )
+        throw new Error("Выбранное «Оживление мёртвых» не найдено.");
+    }
+    prep.targetCount = prep.animationIds.length || prep.targetCount;
+  }
   if (prep && preparationState(prep) === "preparing") {
     if (prep.formulaId && !Object.hasOwn(spellById, prep.formulaId))
       throw new Error("Неизвестная формула подготовки.");

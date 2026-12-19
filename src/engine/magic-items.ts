@@ -235,6 +235,7 @@ export type SaveContext =
   | "poison"
   | "curse"
   | "soul"
+  | "possession"
   | "fear"
   | "madness"
   | "illusion"
@@ -252,7 +253,11 @@ export const saveContextLabels: readonly {
   { context: "weather", label: "Против магического жара и холода" },
   { context: "poison", label: "Против яда" },
   { context: "curse", label: "Против проклятий" },
-  { context: "soul", label: "Против угроз душе" },
+  { context: "soul", label: "Против похищения души" },
+  {
+    context: "possession",
+    label: "Против прикосновения и одержимости (астральные трупы, эдимму)",
+  },
   { context: "fear", label: "Против страха" },
   { context: "madness", label: "Против безумия" },
   { context: "illusion", label: "Против иллюзий" },
@@ -270,9 +275,16 @@ export function activeSaveBonuses(c: Character) {
     .filter((x) => x.bonus !== 0 || x.immune);
 }
 export function animalPatronActive(c: Character) {
-  return c.magic.animalPatron?.active === true;
+  const patron = c.magic.animalPatron;
+  return (
+    patron?.active === true &&
+    (hasSorcery(c) || !!patron.refereeException?.trim())
+  );
 }
-export function savingBonus(c: Character, context: SaveContext = "general") {
+export function specificSavingBonus(
+  c: Character,
+  context: SaveContext = "general",
+) {
   const active = c.items.filter(
     (x) =>
       x.status === "owned" &&
@@ -319,6 +331,21 @@ export function savingBonus(c: Character, context: SaveContext = "general") {
           ["madness", "illusion"].includes(context)),
     );
   return { bonus: Math.max(0, ...bonuses, material.bonus), immune };
+}
+/** Specific magical protections and general protection vs Charms share one save purpose. */
+const compatibleMagicContexts = new Set<SaveContext>([
+  "enchantment",
+  "hatred",
+  "memory",
+]);
+export function savingBonus(c: Character, context: SaveContext = "general") {
+  const specific = specificSavingBonus(c, context);
+  if (!compatibleMagicContexts.has(context)) return specific;
+  const magic = specificSavingBonus(c, "magic");
+  return {
+    bonus: Math.max(specific.bonus, magic.bonus),
+    immune: specific.immune,
+  };
 }
 
 /** Losing contact clears the temporary projection; irreversible results stay in the ledger. */

@@ -7,6 +7,7 @@ import { catalogs, groupNames, spellById } from "../data";
 import { makeRecord, recordRuling } from "../model/character";
 import { fmtDays } from "../engine/core";
 import { activeItems } from "../engine/equipment";
+import { hasSorcery } from "../engine/magic-items";
 import { educationResult, makeStudy } from "../engine/education";
 import {
   advancePreparation,
@@ -40,8 +41,7 @@ import {
 import { count } from "./text";
 
 function AnimalPatron({ c, change }: Pick<ScreenProps, "c" | "change">) {
-  if (!arts(c).length && c.mode !== "campaign" && !c.magic.animalPatron)
-    return null;
+  if (!hasSorcery(c) && !c.magic.animalPatron) return null;
   const patron = c.magic.animalPatron ?? {
     species: "",
     active: false,
@@ -51,6 +51,7 @@ function AnimalPatron({ c, change }: Pick<ScreenProps, "c" | "change">) {
     call: "",
     loss: "",
     notes: "",
+    refereeException: "",
   };
   const update = (patch: Partial<typeof patron>) =>
     change((d) => {
@@ -68,8 +69,11 @@ function AnimalPatron({ c, change }: Pick<ScreenProps, "c" | "change">) {
         {patron.active ? " · союз действует" : ""}
       </summary>
       <p className="hint">
-        Необязательное соглашение с покровителем обыкновенных диких зверей, птиц
-        или пресмыкающихся. Действующий союз даёт +1 к спасброскам против Чар.
+        Необязательное соглашение Заклинателя (владеющего колдовством) с
+        покровителем обыкновенных диких зверей, птиц или пресмыкающихся.
+        Действующий союз даёт +1 к спасброскам против Чар.
+        {!hasSorcery(c) &&
+          " Без освоенного колдовства преимущество не применяется; исключение Рефери укажите явно."}{" "}
         Способности, Зов и последствия нарушения обязательств записываются
         вручную; броски и превращения движок не разыгрывает.
       </p>
@@ -98,6 +102,18 @@ function AnimalPatron({ c, change }: Pick<ScreenProps, "c" | "change">) {
       {patron.active && !patron.species.trim() && (
         <p className="warning">Укажите вид покровителя для действующего союза.</p>
       )}
+      {patron.active && !hasSorcery(c) && !patron.refereeException.trim() && (
+        <p className="warning">
+          Преимущество союза доступно Заклинателю; без колдовства нужен явно
+          записанный допуск Рефери.
+        </p>
+      )}
+      <Field
+        label="Исключение Рефери (только если союз согласован без колдовства)"
+        value={patron.refereeException}
+        multiline
+        onChange={(s) => update({ refereeException: s })}
+      />
       <Field
         label="Обязательства перед покровителем"
         value={patron.obligations}
@@ -145,6 +161,7 @@ export function Magic({ c, change }: ScreenProps) {
     [support, setSupport] = useState(""),
     [target, setTarget] = useState(""),
     [undeadCount, setUndeadCount] = useState(1),
+    [animationIds, setAnimationIds] = useState<string[]>([]),
     [increaseReason, setIncreaseReason] = useState("");
   const [enchantName, setEnchantName] = useState(""),
     [enchantCost, setEnchantCost] = useState(1),
@@ -153,6 +170,15 @@ export function Magic({ c, change }: ScreenProps) {
     [enchantNotes, setEnchantNotes] = useState("");
   const [historicalMind, setHistoricalMind] = useState(10),
     [historicalLimit, setHistoricalLimit] = useState(3);
+  const activeAnimations = c.magic.effects.filter(
+    (e) =>
+      spellById[e.formulaId]?.name === "Оживление мёртвых" &&
+      e.active &&
+      e.status === "active",
+  );
+  const availableAnimations = activeAnimations.filter(
+    (e) => animationIds.includes(e.id),
+  );
   const known = knownSpells(c),
     hasArts = arts(c),
     hasSorcery = hasArts.some((x) => x.id === "sorcery"),
@@ -564,18 +590,42 @@ export function Magic({ c, change }: ScreenProps) {
           )}
           {formula?.name === "Управление мёртвыми" && (
             <>
-              <Num
-                label="Мертвецов под контролем при сотворении"
-                value={undeadCount}
-                min={1}
-                max={1000}
-                onChange={setUndeadCount}
-              />
+              {activeAnimations.length > 0 && (
+                <div className="checks">
+                  <p className="hint">
+                    Выберите конкретные записи «Оживления мёртвых».
+                  </p>
+                  {activeAnimations.map((e) => (
+                    <Check
+                      key={e.id}
+                      label={`${e.target || "Мертвец"} · запись ${e.id.slice(0, 8)}`}
+                      value={animationIds.includes(e.id)}
+                      onChange={(v) =>
+                        setAnimationIds(
+                          v
+                            ? [...animationIds, e.id]
+                            : animationIds.filter((id) => id !== e.id),
+                        )
+                      }
+                    />
+                  ))}
+                </div>
+              )}
+              {availableAnimations.length === 0 && (
+                <Num
+                  label="Мертвецов без привязанной записи оживления"
+                  value={undeadCount}
+                  min={1}
+                  max={1000}
+                  onChange={setUndeadCount}
+                />
+              )}
               <p className="hint">
-                Один каст подчиняет всех указанных мертвецов за одну базовую
+                Один каст подчиняет выбранных мертвецов за одну базовую
                 стоимость. Поддержание стоит 1 Напряжение за каждого
-                подчинённого мертвеца каждые 24 часа; число целей можно изменить
-                у действующего воздействия.
+                подчинённого мертвеца каждые 24 часа; у каждой цели свой срок
+                оплаты. Повторное сотворение сохраняет прежний срок уже
+                подчинённых мертвецов.
               </p>
             </>
           )}
@@ -592,7 +642,12 @@ export function Magic({ c, change }: ScreenProps) {
                   target,
                   application,
                   windCarrier,
-                  formula.name === "Управление мёртвыми" ? undeadCount : 1,
+                  formula.name === "Управление мёртвыми"
+                    ? availableAnimations.length || undeadCount
+                    : 1,
+                  formula.name === "Управление мёртвыми"
+                    ? availableAnimations.map((x) => x.id)
+                    : [],
                 ),
               )
             }

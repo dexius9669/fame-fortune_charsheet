@@ -863,12 +863,17 @@ describe("3.3.22: Управление мёртвыми, Оживление мё
     expect(e.active).toBe(false);
     expect(e.status).toBe("ended");
   });
-  it("окончание Оживления мёртвых через 48 часов прекращает Управление мёртвыми", () => {
+  it("окончание Оживления мёртвых через 48 часов прекращает связанное Управление мёртвыми", () => {
     const c = caster(40);
     c.magic.path = "dark";
     const animation = cast(c, "Оживление мёртвых", "dark", "Труп");
-    const control = cast(c, "Управление мёртвыми", "dark", "Мертвец");
-    expect(control.animationEffectId).toBe(animation.id);
+    const f = formula("Управление мёртвыми", "dark");
+    c.magic.known.push(f.id);
+    startCast(c, f.id, 3, "", "Мертвец", undefined, "", 1, [animation.id]);
+    finish(c);
+    const control = c.magic.effects.at(-1)!;
+    resolveMagicEffect(c, control.id, true);
+    expect(control.undeadTargets?.[0].animationEffectId).toBe(animation.id);
     planMaintenance(c, control.id, "continue");
     advanceTime(c, 48);
     expect(animation.active).toBe(false);
@@ -876,11 +881,16 @@ describe("3.3.22: Управление мёртвыми, Оживление мё
     expect(control.status).toBe("ended");
     expect(control.result).toBe("Прекращено оживление");
   });
-  it("ручное прекращение Оживления мёртвых завершает контроль", () => {
+  it("ручное прекращение Оживления мёртвых завершает связанный контроль", () => {
     const c = caster(40);
     c.magic.path = "dark";
     const animation = cast(c, "Оживление мёртвых", "dark", "Труп");
-    const control = cast(c, "Управление мёртвыми", "dark", "Мертвец");
+    const f = formula("Управление мёртвыми", "dark");
+    c.magic.known.push(f.id);
+    startCast(c, f.id, 3, "", "Мертвец", undefined, "", 1, [animation.id]);
+    finish(c);
+    const control = c.magic.effects.at(-1)!;
+    resolveMagicEffect(c, control.id, true);
     endMagicEffect(c, animation.id, "Рассеивание магии");
     expect(control.active).toBe(false);
     expect(control.result).toBe("Прекращено оживление");
