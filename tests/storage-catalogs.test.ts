@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { catalogs, courseById, gearById } from "../src/data";
 import { newId, makeRecord } from "../src/model/character";
@@ -336,7 +336,22 @@ describe("Полнота и нормативные значения катало
   });
   it("полный справочник разделов удалён и не возвращается", () => {
     expect(existsSync("src/data/sections.json")).toBe(false);
+    expect(existsSync("src/ui/app/RulesReference.tsx")).toBe(false);
     expect("sections" in catalogs).toBe(false);
+    const srcFiles = ["src", "e2e"].flatMap((dir) =>
+      (function walk(path: string): string[] {
+        return readdirSync(path, { withFileTypes: true }).flatMap((entry) => {
+          const full = `${path}/${entry.name}`;
+          return entry.isDirectory() ? walk(full) : [full];
+        });
+      })(dir).filter((file) => /\.(ts|tsx|css)$/.test(file)),
+    );
+    for (const file of srcFiles) {
+      const content = readFileSync(file, "utf8");
+      expect(content, file).not.toContain("psiu:reference");
+      expect(content, file).not.toContain("RulesReference");
+      expect(content, file).not.toContain("useRulesReference");
+    }
   });
   it("сохраняет старые ID формул, курсов и оберегов 3.3.16", () => {
     const legacy = JSON.parse(
