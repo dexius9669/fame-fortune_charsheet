@@ -829,6 +829,39 @@ describe("3.3.22: Управление мёртвыми, Оживление мё
     expect(e.active).toBe(false);
     expect(e.status).toBe("ended");
   });
+  it("окончание Оживления мёртвых через 48 часов прекращает Управление мёртвыми", () => {
+    const c = caster(40);
+    c.magic.path = "dark";
+    const animation = cast(c, "Оживление мёртвых", "dark", "Труп");
+    const control = cast(c, "Управление мёртвыми", "dark", "Мертвец");
+    expect(control.animationEffectId).toBe(animation.id);
+    planMaintenance(c, control.id, "continue");
+    advanceTime(c, 48);
+    expect(animation.active).toBe(false);
+    expect(control.active).toBe(false);
+    expect(control.status).toBe("ended");
+    expect(control.result).toBe("Прекращено оживление");
+  });
+  it("ручное прекращение Оживления мёртвых завершает контроль", () => {
+    const c = caster(40);
+    c.magic.path = "dark";
+    const animation = cast(c, "Оживление мёртвых", "dark", "Труп");
+    const control = cast(c, "Управление мёртвыми", "dark", "Мертвец");
+    endMagicEffect(c, animation.id, "Рассеивание магии");
+    expect(control.active).toBe(false);
+    expect(control.result).toBe("Прекращено оживление");
+  });
+  it("старое Управление мёртвыми без связи продолжает работать вручную", () => {
+    const c = caster(40);
+    c.magic.path = "dark";
+    const control = cast(c, "Управление мёртвыми", "dark", "Мертвец");
+    expect(control.animationEffectId).toBeUndefined();
+    advanceTime(c, 24);
+    expect(control.status).toBe("due");
+    declineMaintenance(c, control.id);
+    expect(control.active).toBe(false);
+    expect(roundtrip(c).magic.effects[0].animationEffectId).toBeUndefined();
+  });
   it("Освящение действует 24 часа; постоянное Освящение записывается зачарованием стоимостью 4", () => {
     const c = caster(40);
     const e = cast(c, "Освящение", "light", "Алтарь");

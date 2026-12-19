@@ -8,6 +8,7 @@ import {
   ammunitionType,
   itemDefinition,
   waterAmount,
+  waterskinCapacity,
   isCarrierItem,
   makeItem,
 } from "./items";
@@ -64,9 +65,11 @@ export function consumeSupply(c: Character, id: string) {
   if (!isAccessible(c, item.location))
     throw new Error("Этот запас сейчас недоступен.");
   if (itemDefinition(item).id === "waterskin") {
-    if (!waterAmount(item)) throw new Error("Бурдюк пуст.");
-    const empty = item.quantity > 1 ? splitItem(c, id, 1) : item;
-    setWater(c, empty.id, 0);
+    const amount = waterAmount(item);
+    if (!amount) throw new Error("Бурдюк пуст.");
+    const remaining = Math.max(0, amount - 1 / waterskinCapacity(item));
+    const target = item.quantity > 1 ? splitItem(c, id, 1) : item;
+    setWater(c, target.id, remaining);
   } else {
     if (item.purchasePacks > 0) item.purchaseAltered = true;
     item.quantity--;

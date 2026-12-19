@@ -536,6 +536,8 @@ export const characterSchema = z
                 })
                 .optional(),
               reviewRequired: z.array(string).optional(),
+              /** "Управление мёртвыми" ends with the linked "Оживление мёртвых". */
+              animationEffectId: string.optional(),
               legacyTiming: z.record(z.unknown()).optional(),
             })
             .passthrough(),

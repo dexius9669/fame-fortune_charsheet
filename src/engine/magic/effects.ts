@@ -145,6 +145,14 @@ export function ensurePreparationEffect(c: Character) {
       failure: "end",
       choice: "ask",
     };
+    const animation = [...c.magic.effects]
+      .reverse()
+      .find(
+        (x) =>
+          x.active &&
+          spellById[x.formulaId]?.name === "Оживление мёртвых",
+      );
+    if (animation) effect.animationEffectId = animation.id;
   } else if (spell.name === "Преследование") {
     effect.resistance = {
       intervalHours: 24,
@@ -272,6 +280,17 @@ export function endMagicEffect(
   if (effect.maintenance) effect.maintenance.pending = false;
   if (effect.resistance) effect.resistance.pending = false;
   effect.result = reason;
+  if (spellById[effect.formulaId]?.name === "Оживление мёртвых") {
+    for (const linked of c.magic.effects)
+      if (
+        linked.animationEffectId === effect.id &&
+        (linked.active ||
+          linked.status === "pending" ||
+          linked.status === "due" ||
+          linked.status === "suspended")
+      )
+        endMagicEffect(c, linked.id, "Прекращено оживление");
+  }
   if (effect.sourceItemId) {
     const item = c.items.find((x) => x.id === effect.sourceItemId);
     if (item && item.magic.activeMode === effect.property) {

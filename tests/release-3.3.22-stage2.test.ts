@@ -296,6 +296,28 @@ describe("3.3.22: начертательная магия", () => {
     expect(restored.items[0].magic.householdWater).toBe(true);
     expect(waterStock(restored, [restored.items[0].id]).water).toBe(2);
   });
+  it("«Выпить» из зачарованного бурдюка расходует один дневной запас", () => {
+    const c = person();
+    const skin = makeItem("waterskin");
+    skin.waterLevel = 1;
+    skin.full = true;
+    skin.magic.householdWater = true;
+    c.items.push(skin);
+    consumeSupply(c, skin.id);
+    expect(skin.waterLevel).toBe(0.5);
+    expect(skin.full).toBe(true);
+    expect(waterStock(c, [skin.id]).water).toBe(1);
+    consumeSupply(c, skin.id);
+    expect(skin.waterLevel).toBe(0);
+    expect(skin.full).toBe(false);
+    expect(waterStock(c, [skin.id]).water).toBe(0);
+    const normal = makeItem("waterskin");
+    normal.waterLevel = 1;
+    normal.full = true;
+    c.items.push(normal);
+    consumeSupply(c, normal.id);
+    expect(normal.waterLevel).toBe(0);
+  });
   it("журнал зачарований проверяет предел и записывает постоянное Освящение 4", () => {
     const c = caster(40);
     expect(permanentConsecrationCost).toBe(4);
