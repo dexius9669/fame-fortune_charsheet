@@ -60,8 +60,12 @@ function migrateRenamedItems(value: Record<string, unknown>) {
     const item = raw as Record<string, unknown>;
     if (item.custom) continue;
     const catalogId = String(item.catalogId);
-    const oldName = renamedGearNames[catalogId];
-    const definition = gearById[catalogId];
+    const oldName = Object.hasOwn(renamedGearNames, catalogId)
+      ? renamedGearNames[catalogId]
+      : undefined;
+    const definition = Object.hasOwn(gearById, catalogId)
+      ? gearById[catalogId]
+      : undefined;
     if (!oldName || !definition) continue;
     if (typeof item.name === "string" && item.name.trim() === oldName)
       item.name = definition.name;

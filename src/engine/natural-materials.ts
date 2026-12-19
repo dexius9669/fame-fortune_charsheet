@@ -86,7 +86,9 @@ export function naturalMaterialOf(item: Item): NaturalMaterial | undefined {
     (item.catalogId.startsWith(naturalMaterialCatalogPrefix)
       ? item.catalogId.slice(naturalMaterialCatalogPrefix.length)
       : "");
-  return id ? naturalMaterialById[id] : undefined;
+  return id && Object.hasOwn(naturalMaterialById, id)
+    ? naturalMaterialById[id]
+    : undefined;
 }
 
 export function isNaturalMaterialItem(item: Item) {

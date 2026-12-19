@@ -13,7 +13,7 @@ import {
 
 export const itemDefinition = (item: Item): Gear => {
   if (item.custom) return item.custom;
-  if (gearById[item.catalogId]) return gearById[item.catalogId];
+  if (Object.hasOwn(gearById, item.catalogId)) return gearById[item.catalogId];
   const material = naturalMaterialOf(item);
   return material ? naturalMaterialGear(material) : (undefined as unknown as Gear);
 };
