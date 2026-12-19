@@ -1,5 +1,10 @@
 import { type Character, type Item, newId } from "../../model/character";
-import { activeYellow, initialStrainLimit, scores, sum } from "../core";
+import {
+  activeYellow,
+  effectiveScoresWithoutNaturalMaterials,
+  initialStrainLimit,
+  sum,
+} from "../core";
 import { activeItems } from "../equipment/items";
 import { arts, traditionMultiplier } from "./knowledge";
 import { type Spell, spellById } from "../../data";
@@ -15,7 +20,7 @@ export function strainLimit(c: Character) {
     );
   const initial =
     recalculated && arts(c).length
-      ? initialStrainLimit(scores(c).mind)
+      ? initialStrainLimit(effectiveScoresWithoutNaturalMaterials(c).mind)
       : Math.max(0, ...arts(c).map((x) => x.initialLimit));
   return Math.max(
     0,

@@ -163,7 +163,11 @@ export function NaturalMaterialItemCard({
             <Check
               label="Пассивное свойство действует (включено вручную)"
               value={item.naturalActive === true}
-              disabled={material.awakeningRequired && !awakened}
+              disabled={
+                material.awakeningRequired &&
+                !awakened &&
+                material.id !== "шкура-беитира"
+              }
               onChange={(v) =>
                 change((d) => setNaturalMaterialActive(d, item.id, v))
               }

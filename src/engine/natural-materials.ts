@@ -71,7 +71,8 @@ export const naturalMaterialPassives: Record<
     summary: "Невосприимчивость к магической потере памяти.",
   },
   "шкура-беитира": {
-    summary: "После пробуждения +3 к спасброскам против магического жара и холода.",
+    summary:
+      "До пробуждения +1, после пробуждения +3 к спасброскам против магического жара и холода (при явно включённом свойстве).",
   },
 };
 
@@ -188,7 +189,12 @@ export function setNaturalMaterialActive(
   value: boolean,
 ) {
   const { item, material } = materialItem(c, id);
-  if (value && material.awakeningRequired && !naturalMaterialAwakened(item))
+  if (
+    value &&
+    material.awakeningRequired &&
+    !naturalMaterialAwakened(item) &&
+    material.id !== "шкура-беитира"
+  )
     throw new Error("Сначала отметьте пробуждение материала.");
   if (material.id === "лунная-роза")
     throw new Error("Для Лунной розы выберите явный режим плода.");
@@ -235,8 +241,22 @@ export function naturalMaterialSavingEffect(
   let bonus = 0,
     immune = false;
   for (const item of c.items) {
+    const material = naturalMaterialOf(item);
+    if (
+      !material ||
+      item.status !== "owned" ||
+      item.quantity <= 0 ||
+      item.location !== "self"
+    )
+      continue;
+    if (material.id === "шкура-беитира") {
+      if (item.naturalActive !== true && !item.equipped) continue;
+      if (context === "weather")
+        bonus = Math.max(bonus, naturalMaterialAwakened(item) ? 3 : 1);
+      continue;
+    }
     if (!naturalMaterialEffectActive(item)) continue;
-    const id = naturalMaterialOf(item)!.id;
+    const id = material.id;
     if (id === "беитириус" && context === "lightning") bonus = Math.max(bonus, 3);
     else if (id === "лисья-шкура" && context === "enchantment")
       bonus = Math.max(bonus, 2);
@@ -246,8 +266,6 @@ export function naturalMaterialSavingEffect(
     )
       bonus = Math.max(bonus, 2);
     else if (id === "рябина" && context === "magic") bonus = Math.max(bonus, 1);
-    else if (id === "шкура-беитира" && context === "weather")
-      bonus = Math.max(bonus, 3);
     else if (id === "белый-кремень" && context === "soul") immune = true;
     else if (id === "бирюза" && context === "hatred") immune = true;
     else if (id === "лазурит" && ["madness", "hatred"].includes(context))
@@ -256,6 +274,25 @@ export function naturalMaterialSavingEffect(
     else if (id === "пух-птенца-рух" && context === "fear") immune = true;
   }
   return { bonus, immune };
+}
+export function activeNaturalMaterialEffects(c: Character) {
+  return c.items.flatMap((item) => {
+    if (!naturalMaterialEffectActive(item)) return [];
+    const material = naturalMaterialOf(item)!;
+    const passive = naturalMaterialPassiveInfo(material.id);
+    if (!passive) return [];
+    const modeLabel = passive.modes?.find(
+      (x) => x.value === item.naturalMode,
+    )?.label;
+    return [
+      {
+        id: item.id,
+        materialId: material.id,
+        name: material.name,
+        summary: modeLabel ?? passive.summary,
+      },
+    ];
+  });
 }
 
 export function naturalMaterialTraitModifiers(

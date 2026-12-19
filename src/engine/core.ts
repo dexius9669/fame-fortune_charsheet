@@ -161,7 +161,10 @@ export function baseScores(c: Character): Record<Trait, number> {
     traits.map((t) => [t, p[t] + c.traits.temporary[t]]),
   ) as Record<Trait, number>;
 }
-export function effectiveScores(c: Character): Record<Trait, number> {
+function effectiveScoresCore(
+  c: Character,
+  includeNaturalMaterials: boolean,
+): Record<Trait, number> {
   const result = baseScores(c),
     items = c.items.filter(
       (x) =>
@@ -184,11 +187,22 @@ export function effectiveScores(c: Character): Record<Trait, number> {
   if (has("Ворон")) result.mind = Math.ceil(result.mind * 1.2);
   if (activated("Бык", "strength")) result.strength *= 2;
   if (activated("Изумруд", "mind")) result.mind *= 2;
-  const material = naturalMaterialTraitModifiers(c, permanentScores(c));
-  for (const t of traits) result[t] += material[t];
+  if (includeNaturalMaterials) {
+    const material = naturalMaterialTraitModifiers(c, permanentScores(c));
+    for (const t of traits) result[t] += material[t];
+  }
   if (activated("Жёлтый", "yellow"))
     for (const t of traits) result[t] = Math.max(12, result[t]);
   return result;
+}
+export function effectiveScores(c: Character): Record<Trait, number> {
+  return effectiveScoresCore(c, true);
+}
+/** Derived limits ignore temporary natural-material trait bonuses. */
+export function effectiveScoresWithoutNaturalMaterials(
+  c: Character,
+): Record<Trait, number> {
+  return effectiveScoresCore(c, false);
 }
 export function scores(c: Character): Record<Trait, number> {
   return effectiveScores(c);
@@ -219,7 +233,7 @@ export function woundFormula(
 }
 export function woundLimit(c: Character) {
   const t = permanentScores(c);
-  const current = effectiveScores(c);
+  const current = effectiveScoresWithoutNaturalMaterials(c);
   const initial = activeYellow(c)
     ? woundFormula(current.strength, current.health, current.dexterity)
     : (c.vitals.initialWoundLimit ??

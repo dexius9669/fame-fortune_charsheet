@@ -5,6 +5,7 @@ import {
   owned,
   isAccessible,
   waterDailySupplies,
+  waterskinCapacity,
   ammunitionType,
   containerType,
   containerCount,
@@ -207,7 +208,7 @@ export function logisticsRecommendations(c: Character): Recommendation[] {
   if (has("lantern") && !has("oil"))
     add("oil", "Для фонаря нужен доступный запас масла.");
   const skins = available.filter((x) => itemDefinition(x).id === "waterskin"),
-    capacity = sum(skins.map((x) => x.quantity));
+    capacity = sum(skins.map((x) => x.quantity * waterskinCapacity(x)));
   if (!capacity)
     add("water", "Нет доступных бурдюков: предусмотрите запас воды.");
   else if (!l.water) add("water", "Бурдюки пусты: наполните их перед дорогой.");

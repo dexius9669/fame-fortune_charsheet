@@ -11,6 +11,12 @@ import {
   containerCount,
   owned,
 } from "../engine/equipment";
+import {
+  naturalMaterialCatalogId,
+  naturalMaterialCatalogPrefix,
+  naturalMaterialPassives,
+  rosaModes,
+} from "../engine/natural-materials";
 
 export const STORAGE_KEY = "psiu:fame-fortune:characters:v1";
 export const BACKUP_KEY = STORAGE_KEY + ":backup";
@@ -77,8 +83,10 @@ export function validateCharacter(input: unknown): Character {
   )
     throw new Error("Внутри персонажа повторяются идентификаторы записей.");
   for (const item of c.items) {
-    const materialCatalog = item.catalogId.startsWith("natural:")
-      ? item.catalogId.slice(8)
+    const materialCatalog = item.catalogId.startsWith(
+      naturalMaterialCatalogPrefix,
+    )
+      ? item.catalogId.slice(naturalMaterialCatalogPrefix.length)
       : "";
     if (
       item.naturalMaterialId &&
@@ -91,10 +99,42 @@ export function validateCharacter(input: unknown): Character {
       throw new Error("Неизвестный природный материал: " + materialCatalog);
     if (
       item.naturalMaterialId &&
-      materialCatalog &&
-      item.naturalMaterialId !== materialCatalog
+      item.catalogId !== naturalMaterialCatalogId(item.naturalMaterialId)
     )
       throw new Error("Противоречивое определение природного материала.");
+    const materialId = item.naturalMaterialId || materialCatalog;
+    if (!materialId) {
+      if (
+        item.naturalAwakened === true ||
+        item.naturalActive === true ||
+        (item.naturalMode ?? "") !== ""
+      )
+        throw new Error("Природные свойства указаны у обычного предмета.");
+    } else {
+      if (!item.naturalMaterialId) item.naturalMaterialId = materialId;
+      const material = naturalMaterialById[materialId];
+      if (
+        (item.naturalMode ?? "") !== "" &&
+        !rosaModes.some((x) => x.value === item.naturalMode)
+      )
+        throw new Error("Недопустимый режим природного материала.");
+      if ((item.naturalMode ?? "") !== "" && material.id !== "лунная-роза")
+        throw new Error("Режим предусмотрен только для Лунной розы.");
+      if (item.naturalAwakened === true && !material.awakeningRequired)
+        throw new Error("Этот природный материал не требует пробуждения.");
+      if (item.naturalActive === true) {
+        if (material.id === "лунная-роза")
+          throw new Error("Для Лунной розы выберите режим плода.");
+        if (
+          material.awakeningRequired &&
+          item.naturalAwakened !== true &&
+          material.id !== "шкура-беитира"
+        )
+          throw new Error("Пассивное свойство недоступно до пробуждения.");
+        if (!naturalMaterialPassives[material.id])
+          throw new Error("У этого материала нет пассивного свойства.");
+      }
+    }
     if (
       !item.custom &&
       !Object.hasOwn(gearById, item.catalogId) &&

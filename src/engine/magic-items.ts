@@ -241,6 +241,34 @@ export type SaveContext =
   | "enchantment"
   | "memory"
   | "hatred";
+export const saveContextLabels: readonly {
+  context: SaveContext;
+  label: string;
+}[] = [
+  { context: "general", label: "Обычный спасбросок" },
+  { context: "magic", label: "Против Чар" },
+  { context: "dark-disaster", label: "Против тёмных бедствий" },
+  { context: "lightning", label: "Против магического электричества" },
+  { context: "weather", label: "Против магического жара и холода" },
+  { context: "poison", label: "Против яда" },
+  { context: "curse", label: "Против проклятий" },
+  { context: "soul", label: "Против угроз душе" },
+  { context: "fear", label: "Против страха" },
+  { context: "madness", label: "Против безумия" },
+  { context: "illusion", label: "Против иллюзий" },
+  { context: "enchantment", label: "Против очарования и телепатии" },
+  { context: "memory", label: "Против потери памяти" },
+  { context: "hatred", label: "Против ненависти и злобы" },
+];
+export function activeSaveBonuses(c: Character) {
+  return saveContextLabels
+    .map(({ context, label }) => ({
+      context,
+      label,
+      ...savingBonus(c, context),
+    }))
+    .filter((x) => x.bonus !== 0 || x.immune);
+}
 export function animalPatronActive(c: Character) {
   return c.magic.animalPatron?.active === true;
 }

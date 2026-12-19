@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Character } from "../model/character";
 import { plus } from "../engine/core";
 import {
@@ -7,6 +8,14 @@ import {
   panicOutcome,
   sanityOutcome,
 } from "../engine/checks";
+import {
+  activeSaveBonuses,
+  saveContextLabels,
+  savingBonus,
+  type SaveContext,
+} from "../engine/magic-items";
+import { activeNaturalMaterialEffects } from "../engine/natural-materials";
+import { Select } from "./shared";
 
 const moraleRows = [
   [
@@ -57,6 +66,10 @@ const forms = [5, 4, 3, 2, 1].map(
 
 export function Checks({ c }: { c: Character }) {
   const m = checkModifiers(c);
+  const [saveContext, setSaveContext] = useState<SaveContext>("magic");
+  const contextual = savingBonus(c, saveContext);
+  const contextBonuses = activeSaveBonuses(c);
+  const materials = activeNaturalMaterialEffects(c);
   return (
     <details className="section details checks">
       <summary>Проверки: спасброски, Мораль и Рассудок</summary>
@@ -86,6 +99,45 @@ export function Checks({ c }: { c: Character }) {
             </tbody>
           </table>
           <p className="hint">Ситуативные поправки определяет Рефери.</p>
+          <Select
+            label="Ситуативный спасбросок"
+            value={saveContext}
+            onChange={(s) => setSaveContext(s as SaveContext)}
+            options={saveContextLabels.map((x) => ({
+              value: x.context,
+              label: x.label,
+            }))}
+          />
+          <p role="status">
+            {saveContextLabels.find((x) => x.context === saveContext)?.label}:
+            поправка {plus(contextual.bonus)}
+            {contextual.immune ? " · Невосприимчивость" : ""}.
+          </p>
+          {contextBonuses.length > 0 && (
+            <>
+              <h4>Активные ситуативные спасброски</h4>
+              <ul>
+                {contextBonuses.map((x) => (
+                  <li key={x.context}>
+                    {x.label}: {plus(x.bonus)}
+                    {x.immune ? " · Невосприимчивость" : ""}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {materials.length > 0 && (
+            <>
+              <h4>Активные свойства природных материалов</h4>
+              <ul>
+                {materials.map((x) => (
+                  <li key={x.id}>
+                    <b>{x.name}</b>: {x.summary}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           <table className="memo-table memo-table--results">
             <thead>
               <tr>

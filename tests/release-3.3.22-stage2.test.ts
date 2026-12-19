@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { catalogs } from "../src/data";
-import { effectiveScores } from "../src/engine/core";
+import { effectiveScores, woundLimit } from "../src/engine/core";
 import {
   itemDefinition,
   makeItem,
@@ -17,9 +17,14 @@ import {
   weaponAnnualCost,
   weaponDedicationSummary,
   enchantmentUsage,
+  strainLimit,
 } from "../src/engine/magic";
-import { savingBonus } from "../src/engine/magic-items";
 import {
+  activeSaveBonuses,
+  savingBonus,
+} from "../src/engine/magic-items";
+import {
+  activeNaturalMaterialEffects,
   makeNaturalMaterialItem,
   naturalMaterialAwakened,
   naturalMaterialCatalogId,
@@ -30,10 +35,13 @@ import {
   setNaturalMaterialAwakened,
   setNaturalMaterialMode,
 } from "../src/engine/natural-materials";
-import { logistics } from "../src/engine/logistics";
+import {
+  logistics,
+  logisticsRecommendations,
+} from "../src/engine/logistics";
 import { waterStock } from "../src/engine/expedition";
 import { exportCharacter, importJson, validateCharacter } from "../src/storage";
-import { caster } from "./viii-1-helpers";
+import { caster, charm } from "./viii-1-helpers";
 import { person } from "./helpers";
 import type { Character } from "../src/model/character";
 
@@ -213,6 +221,124 @@ describe("3.3.22: природные магические материалы", (
       insight: 9,
     });
     expect(() => setNaturalMaterialMode(c, rose.id, "что-то")).toThrow();
+  });
+  it("активные свойства материалов видны как контекстные спасброски и иммунитеты", () => {
+    const c = person();
+    expect(activeSaveBonuses(c)).toEqual([]);
+    const turquoise = makeNaturalMaterialItem("бирюза");
+    c.items.push(turquoise);
+    setNaturalMaterialAwakened(c, turquoise.id, true);
+    setNaturalMaterialActive(c, turquoise.id, true);
+    expect(activeSaveBonuses(c)).toContainEqual({
+      context: "hatred",
+      label: "Против ненависти и злобы",
+      bonus: 0,
+      immune: true,
+    });
+    expect(activeNaturalMaterialEffects(c)).toMatchObject([
+      { materialId: "бирюза", name: "Бирюза" },
+    ]);
+    setNaturalMaterialActive(c, turquoise.id, false);
+    expect(activeNaturalMaterialEffects(c)).toEqual([]);
+  });
+  it("шкура беитира: +1 до пробуждения, +3 после, только при явном включении", () => {
+    const c = person();
+    const skin = makeNaturalMaterialItem("шкура-беитира");
+    c.items.push(skin);
+    expect(savingBonus(c, "weather")).toEqual({ bonus: 0, immune: false });
+    setNaturalMaterialActive(c, skin.id, true);
+    expect(savingBonus(c, "weather")).toEqual({ bonus: 1, immune: false });
+    setNaturalMaterialAwakened(c, skin.id, true);
+    expect(savingBonus(c, "weather")).toEqual({ bonus: 3, immune: false });
+    setNaturalMaterialActive(c, skin.id, false);
+    expect(savingBonus(c, "weather").bonus).toBe(0);
+    setNaturalMaterialActive(c, skin.id, true);
+    transferItem(c, skin.id, 1, "stashed");
+    expect(savingBonus(c, "weather").bonus).toBe(0);
+  });
+  it("импорт отклоняет противоречивые природные материалы и флаги", () => {
+    const mismatch = person();
+    const item = makeNaturalMaterialItem("бирюза");
+    item.catalogId = "shortsword";
+    mismatch.items.push(item);
+    expect(() =>
+      validateCharacter(JSON.parse(exportCharacter(mismatch)).character),
+    ).toThrow(/Противоречивое/);
+    const wrongMode = person();
+    const rose = makeNaturalMaterialItem("лунная-роза");
+    rose.naturalMode = "что-то";
+    wrongMode.items.push(rose);
+    expect(() =>
+      validateCharacter(JSON.parse(exportCharacter(wrongMode)).character),
+    ).toThrow(/режим/);
+    const unawakened = person();
+    const turquoise = makeNaturalMaterialItem("бирюза");
+    turquoise.naturalActive = true;
+    unawakened.items.push(turquoise);
+    expect(() =>
+      validateCharacter(JSON.parse(exportCharacter(unawakened)).character),
+    ).toThrow(/пробуждения/);
+    const needlessWake = person();
+    const feather = makeNaturalMaterialItem("пух-птенца-рух");
+    feather.naturalAwakened = true;
+    needlessWake.items.push(feather);
+    expect(() =>
+      validateCharacter(JSON.parse(exportCharacter(needlessWake)).character),
+    ).toThrow(/не требует пробуждения/);
+    const noPassive = person();
+    const henbane = makeNaturalMaterialItem("белена");
+    henbane.naturalActive = true;
+    noPassive.items.push(henbane);
+    expect(() =>
+      validateCharacter(JSON.parse(exportCharacter(noPassive)).character),
+    ).toThrow(/пассивного свойства/);
+    const valid = person();
+    const validRose = makeNaturalMaterialItem("лунная-роза");
+    validRose.naturalMode = "light-fruit";
+    valid.items.push(validRose, makeNaturalMaterialItem("бирюза", 2, true));
+    expect(roundtrip(valid).items[0].naturalMode).toBe("light-fruit");
+  });
+  it("Лунная роза не меняет Предел ранений и Предел Напряжения", () => {
+    const c = person();
+    Object.assign(c.traits.base, {
+      strength: 12,
+      dexterity: 12,
+      health: 12,
+      mind: 10,
+    });
+    c.magic.arts = [
+      { id: "sorcery", initialLimit: 40, acquiredMind: 10, at: "Тест" },
+    ];
+    const yellow = charm("Жёлтый");
+    yellow.equipped = true;
+    yellow.magic.activeMode = "yellow";
+    c.items.push(yellow);
+    const woundsBefore = woundLimit(c);
+    const strainBefore = strainLimit(c);
+    const rose = makeNaturalMaterialItem("лунная-роза");
+    c.items.push(rose);
+    setNaturalMaterialMode(c, rose.id, "light-fruit");
+    expect(effectiveScores(c).strength).toBeGreaterThan(12);
+    expect(woundLimit(c)).toBe(woundsBefore);
+    setNaturalMaterialMode(c, rose.id, "dark-fruit");
+    expect(effectiveScores(c).mind).toBeGreaterThan(10);
+    expect(strainLimit(c)).toBe(strainBefore);
+  });
+  it("логистика учитывает двойную вместимость зачарованного бурдюка", () => {
+    const c = person();
+    c.vitals.waterFactor = 2;
+    const skin = makeItem("waterskin");
+    skin.waterLevel = 0.5;
+    skin.full = true;
+    skin.magic.householdWater = true;
+    c.items.push(skin);
+    const partial = logisticsRecommendations(c).find((x) => x.id === "water");
+    expect(partial?.text).toContain("Запас воды не покрывает");
+    expect(partial?.text).not.toContain("Вместимость бурдюков меньше");
+    skin.waterLevel = 1;
+    expect(logisticsRecommendations(c).some((x) => x.id === "water")).toBe(
+      false,
+    );
   });
   it("перенос, расход дозы и отключение снимают пассивный вклад", () => {
     const c = person();
