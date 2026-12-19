@@ -50,6 +50,8 @@
 
 Для локального запуска E2E использован установленный Chrome 159 через `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/google-chrome` и вручную запущенный Vite на порту 4173 (системные обёртки `npm`/`npx` в окружении openSUSE требуют обходного запуска). Визуальные сценарии перегенерировали отслеживаемые PNG в `docs/ux-decluttering`, `docs/ux-followup`, `docs/viii-1`; эти изменения не относятся к этапу 0 и откатаны.
 
+Для последующих этапов добавлен сокращённый регресс `npm run regression`: `catalogs:check`, `typecheck`, `lint`, unit-тесты и `build` без Playwright, визуальных сценариев и скриншотов.
+
 Обновлённые и новые проверки этапа 0:
 - `tests/storage-catalogs.test.ts`: новые количества и версия источника, товары/курсы/материалы, отсутствие `poleaxe`, флаги оружия, сохранение `legacy-poleaxe`, отсутствие зависимости от `sections.json`.
 - `tests/fixtures/ward-oracle.ts`, `tests/polish.test.ts`, `tests/magic-maintenance.test.ts`, `tests/expedition.test.ts`, `tests/ux-regressions.test.ts`: синхронизированы с текстами и данными 3.3.22 без изменения механики этапа 1.
