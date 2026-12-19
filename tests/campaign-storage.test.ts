@@ -236,6 +236,93 @@ describe("один лист: память, запись и восстановл�
     expect(saved(store).character?.age).not.toBe(30);
   });
 
+  it("устаревшая замена/очистка отменяется, если до записи вкладка получила новую версию", async () => {
+    const store = memory(),
+      original = person();
+    saveLocalSave(original, 0, store);
+    let held = true;
+    let captured: (() => void) | undefined;
+    const session = new LocalSession(store, async (work) => {
+      if (held)
+        await new Promise<void>((resolve) => {
+          captured = () => {
+            work();
+            resolve();
+          };
+        });
+      else work();
+    });
+    const replacement = person();
+    replacement.identity.name = "Устаревшая замена";
+    const replacing = session.replaceCharacter(replacement);
+    await turn();
+    const newer = person();
+    newer.identity.name = "Новая запись";
+    saveLocalSave(newer, 1, store);
+    session.refresh();
+    expect(session.getSnapshot().character?.id).toBe(newer.id);
+    held = false;
+    captured!();
+    expect(await replacing).toBe(false);
+    expect(saved(store).character?.id).toBe(newer.id);
+    expect(session.getSnapshot().character?.id).toBe(newer.id);
+
+    const store2 = memory();
+    saveLocalSave(original, 0, store2);
+    let held2 = true;
+    let captured2: (() => void) | undefined;
+    const session2 = new LocalSession(store2, async (work) => {
+      if (held2)
+        await new Promise<void>((resolve) => {
+          captured2 = () => {
+            work();
+            resolve();
+          };
+        });
+      else work();
+    });
+    const clearing = session2.clearCharacter();
+    await turn();
+    saveLocalSave(newer, 1, store2);
+    session2.refresh();
+    held2 = false;
+    captured2!();
+    expect(await clearing).toBe(false);
+    expect(saved(store2).character?.id).toBe(newer.id);
+  });
+
+  it("устаревшее восстановление повреждённой записи не копирует новую валидную запись", async () => {
+    const store = memory();
+    store.setItem(STORAGE_KEY, "{damaged");
+    let held = true;
+    let captured: (() => void) | undefined;
+    const session = new LocalSession(store, async (work) => {
+      if (held)
+        await new Promise<void>((resolve) => {
+          captured = () => {
+            work();
+            resolve();
+          };
+        });
+      else work();
+    });
+    const cleaning = session.cleanDamaged();
+    await turn();
+    const newer = person();
+    newer.identity.name = "Восстановлено в другой вкладке";
+    store.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ version: 2, revision: 2, character: newer }),
+    );
+    session.refresh();
+    held = false;
+    captured!();
+    expect(await cleaning).toBe(false);
+    expect(saved(store).character?.id).toBe(newer.id);
+    expect(store.getItem(DAMAGED_KEY)).toBeNull();
+    expect(session.getSnapshot().character?.id).toBe(newer.id);
+  });
+
   it("revision без записи и та же revision с другим содержимым не разрешают перезапись", () => {
     const store = memory(),
       c = person();

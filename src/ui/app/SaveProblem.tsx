@@ -19,11 +19,13 @@ export function SaveProblem({
     <div className="warning save-problem" role="alert">
       <p>{savedState.message}</p>
       <div className="toolbar">
-        {savedState.state === "error" && savedState.dirty && (
-          <button onClick={() => void session.retry()}>
-            Повторить сохранение
-          </button>
-        )}
+        {savedState.state === "error" &&
+          savedState.dirty &&
+          !savedState.recoveryRaw && (
+            <button onClick={() => void session.retry()}>
+              Повторить сохранение
+            </button>
+          )}
         {c && (
           <button
             onClick={() =>

@@ -237,11 +237,12 @@ export class LocalSession {
         void this.flush();
     }
   }
-  private applyOptimistic(character: Character | null) {
+  private applyOptimistic(character: Character | null, warnings: string[] = []) {
     if (this.snapshot.pendingMigration)
       throw new Error("Сначала перенесите старое сохранение.");
     this.publish({
       character,
+      warnings,
       dirty: true,
       state: this.snapshot.state === "saved" ? "pending" : this.snapshot.state,
       sheetEpoch: this.snapshot.sheetEpoch + 1,
@@ -260,7 +261,7 @@ export class LocalSession {
     }
     if (this.snapshot.character || this.snapshot.dirty)
       return this.commit("replace", character, options.warnings);
-    this.applyOptimistic(character);
+    this.applyOptimistic(character, options.warnings ?? []);
     return true;
   }
   async clearCharacter(): Promise<boolean> {
@@ -280,12 +281,16 @@ export class LocalSession {
       this.publish({ migrationDismissed: false });
       return false;
     }
-    this.writeEpoch++;
+    const epoch = ++this.writeEpoch;
+    const expectedRaw = this.baseline;
+    const expectedRevision = this.revision;
     this.publish({ state: "pending", message: "" });
+    let completed = false;
     try {
       await this.enqueue(() => {
-        const saved = saveLocalSave(target, this.revision, this.storage, {
-          expectedRaw: this.baseline,
+        if (this.writeEpoch !== epoch) return;
+        const saved = saveLocalSave(target, expectedRevision, this.storage, {
+          expectedRaw,
           retireBackup: true,
         });
         this.baseline = JSON.stringify(saved);
@@ -297,7 +302,7 @@ export class LocalSession {
           state: "saved",
           message: "",
           recoveryRaw: "",
-          warnings: warnings ?? this.snapshot.warnings,
+          warnings: warnings ?? [],
           pendingMigration:
             purpose === "migrate" ? null : this.snapshot.pendingMigration,
           migrationDismissed:
@@ -305,8 +310,9 @@ export class LocalSession {
           legacyBackupRaw: "",
           sheetEpoch: this.snapshot.sheetEpoch + 1,
         });
+        completed = true;
       });
-      return true;
+      return completed;
     } catch (e) {
       this.publish({
         state: e instanceof StorageConflict ? "conflict" : "error",
@@ -342,17 +348,20 @@ export class LocalSession {
   }
   async cleanDamaged(): Promise<boolean> {
     if (!this.damagedSource) return false;
-    this.writeEpoch++;
+    const epoch = ++this.writeEpoch;
     const damagedRaw = this.baseline;
+    const expectedRevision = this.revision;
     this.publish({ state: "pending", message: "" });
+    let completed = false;
     try {
       await this.enqueue(() => {
+        if (this.writeEpoch !== epoch) return;
         const saved = saveLocalSave(
           this.snapshot.character,
-          this.revision,
+          expectedRevision,
           this.storage,
           {
-            expectedRaw: this.baseline,
+            expectedRaw: damagedRaw,
             replaceDamaged: true,
             retireBackup: true,
           },
@@ -366,11 +375,13 @@ export class LocalSession {
           state: "saved",
           message: "",
           recoveryRaw: "",
+          warnings: saved.character ? this.snapshot.warnings : [],
           legacyBackupRaw: "",
           legacyDamagedRaw: damagedRaw,
         });
+        completed = true;
       });
-      return true;
+      return completed;
     } catch (e) {
       this.publish({
         state: e instanceof StorageConflict ? "conflict" : "error",

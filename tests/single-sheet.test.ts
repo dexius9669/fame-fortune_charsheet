@@ -141,6 +141,30 @@ describe("один слот: документ и переходы", () => {
     );
   });
 
+  it("предупреждения относятся к текущему листу и сбрасываются при переходе", async () => {
+    const store = memory(),
+      session = new LocalSession(store, immediate),
+      c = person();
+    expect(
+      await session.replaceCharacter(c, { warnings: ["Потеряна связь"] }),
+    ).toBe(true);
+    expect(session.getSnapshot().warnings).toEqual(["Потеряна связь"]);
+    await turn();
+    expect(session.getSnapshot().warnings).toEqual(["Потеряна связь"]);
+    expect(await session.clearCharacter()).toBe(true);
+    expect(session.getSnapshot().warnings).toEqual([]);
+    expect(await session.replaceCharacter(c)).toBe(true);
+    expect(session.getSnapshot().warnings).toEqual([]);
+    await turn();
+    const replacement = person();
+    expect(
+      await session.replaceCharacter(replacement, {
+        warnings: ["Новое предупреждение"],
+      }),
+    ).toBe(true);
+    expect(session.getSnapshot().warnings).toEqual(["Новое предупреждение"]);
+  });
+
   it("старая коллекция без поля activeId требует явного выбора", async () => {
     const store = memory();
     const a = person(),

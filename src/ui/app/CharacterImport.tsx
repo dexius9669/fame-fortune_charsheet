@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Character } from "../../model/character";
 import {
   download,
@@ -26,6 +26,7 @@ export function useCharacterImport(
   session: LocalSession,
   onComplete: (message: string, warnings?: string[]) => void,
   setError: (message: string) => void,
+  sheetEpoch: number,
 ) {
   const importRef = useRef<HTMLInputElement>(null);
   const [pendingReplacement, setPendingReplacement] =
@@ -33,6 +34,10 @@ export function useCharacterImport(
   const [fileSelection, setFileSelection] = useState<LegacySelection | null>(
     null,
   );
+  useEffect(() => {
+    setPendingReplacement(null);
+    setFileSelection(null);
+  }, [sheetEpoch]);
   const offerCharacter = async (
     character: Character,
     warnings: string[],

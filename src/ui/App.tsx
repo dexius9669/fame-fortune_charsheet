@@ -86,7 +86,6 @@ export function App() {
   const c = savedState.character;
   const [error, setError] = useState(""),
     [status, setStatus] = useState(""),
-    [importWarnings, setImportWarnings] = useState<string[]>([]),
     [theme, setTheme] = useState(initialTheme),
     [tab, setTab] = useState("sheet"),
     [dice, setDice] = useState(""),
@@ -94,13 +93,13 @@ export function App() {
       useState<PendingSheetAction | null>(null);
   const importer = useCharacterImport(
     session,
-    (message, warnings = []) => {
+    (message) => {
       setError("");
       setTab("sheet");
       setStatus(message);
-      setImportWarnings(warnings);
     },
     setError,
+    savedState.sheetEpoch,
   );
   const step = c ? creationStages.indexOf(c.creationStage) : 0;
   // A new screen starts at its own beginning: never inherit the previous scroll.
@@ -110,7 +109,7 @@ export function App() {
   useEffect(() => {
     setTab("sheet");
     setDice("");
-    setImportWarnings([]);
+    setPendingAction(null);
   }, [savedState.sheetEpoch]);
   useEffect(() => {
     const refresh = (event: StorageEvent) => {
@@ -314,7 +313,7 @@ export function App() {
         )}
         <SaveProblem state={savedState} session={session} />
         <Errors
-          errors={[...savedState.warnings, ...importWarnings]}
+          errors={savedState.warnings}
           title="Восстановление данных"
         />
         {!c ? (
