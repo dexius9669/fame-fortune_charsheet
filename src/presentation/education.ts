@@ -191,7 +191,9 @@ export function weaponName(id: string) {
       .filter((g) => g.training === id)
       .map((g) => g.name)
       .join(" / ") ||
-    catalogs.courses.find((x) => x.weapon === id)?.name ||
+    catalogs.courses
+      .find((x) => x.weapon === id)
+      ?.name.replace(/^Владение:\s*/, "") ||
     "Оружейная подготовка"
   );
 }

@@ -93,10 +93,6 @@ test("клавиатура и обе темы: фокус, переключат�
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.getByRole("button", { name: "Включить тёмную тему" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await page.getByRole("button", { name: "Справочник", exact: true }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await page.getByLabel("Закрыть диалог").click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.locator(".character-menu > summary").click();
   await expect(
     page.getByRole("button", { name: "Экспорт JSON", exact: true }),

@@ -287,28 +287,3 @@ test("visual evidence", async ({ page }, testInfo) => {
   }
   await writeFile(`${evidence}/metrics.json`, JSON.stringify(metrics, null, 2));
 });
-
-test("reference modal", async ({ page }, testInfo) => {
-  test.skip(
-    !process.env.VISUAL_EVIDENCE,
-    "Visual evidence runs on request only",
-  );
-  test.skip(testInfo.project.name !== "desktop", "Desktop screenshot matrix");
-  await mkdir(evidence, { recursive: true });
-  const c = await playCharacter();
-  await page.goto("./");
-  await seed(page, c, "dark");
-  await page.getByRole("button", { name: "Справочник", exact: true }).click();
-  await page.screenshot({
-    path: `${evidence}/reference-1920-dark.png`,
-  });
-  await page.getByLabel("Закрыть диалог").click();
-  await page
-    .getByRole("button", { name: /^Персонажи/ })
-    .first()
-    .click();
-  await page.screenshot({
-    path: `${evidence}/manage-1920-dark.png`,
-  });
-  await page.getByLabel("Закрыть диалог").click();
-});

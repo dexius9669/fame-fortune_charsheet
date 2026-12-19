@@ -29,7 +29,7 @@ import {
   Errors,
   Field,
   Num,
-  ReferenceButton,
+  Rule,
   Section,
   Select,
   type ScreenProps,
@@ -550,7 +550,7 @@ export function Magic({ c, change }: ScreenProps) {
             value={group}
             onChange={setGroup}
             options={[
-              { value: "", label: "Все 125 формул" },
+              { value: "", label: `Все ${catalogs.spells.length} формул` },
               ...Object.entries(groupNames).map(([value, label]) => ({
                 value,
                 label,
@@ -584,9 +584,7 @@ export function Magic({ c, change }: ScreenProps) {
                 <p className="micro">
                   {groupNames[s.group]} · {s.distance} · {s.duration}
                 </p>
-                <ReferenceButton title={s.name}>
-                  Полное описание в справочнике
-                </ReferenceButton>
+                <Rule title="Описание формулы" body={s.body} />
                 <div className="toolbar">
                   {learned ? (
                     <button

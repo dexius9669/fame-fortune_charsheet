@@ -8,13 +8,7 @@ import {
   weaponName,
 } from "../presentation/education";
 import { proficiencyLabel } from "../presentation/shop";
-import { ReferenceButton, type ScreenProps } from "./shared";
-
-function referenceFor(course: Course) {
-  return course.weapon
-    ? "Владение оружием"
-    : "Формальное и неформальное обучение";
-}
+import type { ScreenProps } from "./shared";
 
 export function CourseDetails({
   course,
@@ -92,11 +86,6 @@ export function CourseDetails({
           )}
         </>
       )}
-      <ReferenceButton title={referenceFor(course)}>
-        {course.weapon
-          ? `Правила: ${referenceFor(course)}`
-          : "Правила обучения"}
-      </ReferenceButton>
     </div>
   );
 }

@@ -175,15 +175,7 @@ test("IX.1 Колокольчики: старый флаг после импор
     "+1 к спасброскам против Чар и +2 к БЗ против физических атак существ, владеющих магией",
   );
   await expand(card);
-  await card
-    .getByRole("button", { name: "Полное описание в справочнике", exact: true })
-    .click();
-  await expect(
-    page
-      .getByRole("dialog")
-      .getByLabel("Поиск раздела правил", { exact: true }),
-  ).toHaveValue("Колокольчики");
-  await page.getByLabel("Закрыть диалог").click();
+  await expect(card.getByText("Полное описание", { exact: true })).toBeVisible();
   await page.locator(".checks > summary").click();
   const row = page
     .locator(".memo-table--numeric tr")

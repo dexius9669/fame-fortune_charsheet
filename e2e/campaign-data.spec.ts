@@ -132,8 +132,6 @@ test("ошибка записи сохраняет работу, повторя�
   await expect(
     page.getByRole("button", { name: "Повторить сохранение" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Справочник", exact: true }).click();
-  await page.getByLabel("Закрыть диалог").click();
   await failWrites(page, false);
   await page.getByRole("button", { name: "Повторить сохранение" }).click();
   expect((await savedCharacter(page)).vitals.wounds).toBe(
@@ -248,25 +246,6 @@ test("длинная история отображается порциями и
   expect(await savedCharacter(page)).toEqual(c);
 });
 
-test("справочник загружается по запросу; ошибка его загрузки не мешает сохранению", async ({
-  page,
-}) => {
-  let requests = 0;
-  await page.route("**/src/data/sections.json*", (route) => {
-    requests++;
-    return route.abort();
-  });
-  await load(page);
-  expect(requests).toBe(0);
-  await page.getByRole("button", { name: "Справочник", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText(
-    "Не удалось загрузить справочник",
-  );
-  expect(requests).toBeGreaterThan(0);
-  await page.getByLabel("Закрыть диалог").click();
-  await page.getByRole("button", { name: "Ранение +1", exact: true }).click();
-  expect((await savedCharacter(page)).vitals.wounds).toBe(1);
-});
 
 test("повреждённая локальная запись восстанавливается с сохранением исходного содержимого", async ({
   page,

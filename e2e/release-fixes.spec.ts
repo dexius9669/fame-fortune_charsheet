@@ -302,7 +302,7 @@ test("POL-R04: частичная отмена заблокирована, по�
   ).toHaveCount(0);
 });
 
-test("POL-R05: услуги исключены из создания, история и справочник сохранены", async ({
+test("POL-R05: услуги исключены из создания, история сохранена", async ({
   page,
 }) => {
   const c = rich();
@@ -319,9 +319,6 @@ test("POL-R05: услуги исключены из создания, истор
   await page.getByLabel("Поиск товара").fill("общем зале");
   await expect(page.locator(".shop-row")).toHaveCount(0);
   expect((await saved(page)).items).toEqual(c.items);
-  await page.getByRole("button", { name: "Справочник", exact: true }).click();
-  await page.getByLabel("Поиск раздела правил").fill("Услуги");
-  await expect(page.getByRole("dialog")).toContainText("Услуги");
 });
 
 test("POL-R05: услуга покупается во время кампании", async ({ page }) => {

@@ -848,6 +848,11 @@ textarea:disabled {
   cursor: pointer;
 }
 
+.check > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .check input {
   width: 1.125rem;
   height: 1.125rem;
@@ -2423,6 +2428,8 @@ progress {
 }
 
 .spell > summary > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-weight: 700;
 }
 

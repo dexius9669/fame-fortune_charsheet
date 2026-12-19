@@ -62,14 +62,14 @@ function wind(song = false, application: "combat" | "sails" = "sails") {
   resolveMagicEffect(c, e.id, true);
   return { c, e };
 }
-describe("нормативное поддержание: аудит всех 125 формул", () => {
+describe("нормативное поддержание: аудит всех 131 формулы", () => {
   it("только три явных случая; ни длительность, ни стоимость не создают оплату", () => {
     const expected = new Map([
       ["Подчинение разума", [1, 24]],
       ["Ветер", [1, 1]],
       ["Песня Ветра", [1, 1]],
     ]);
-    expect(catalogs.spells).toHaveLength(125);
+    expect(catalogs.spells).toHaveLength(131);
     for (const f of catalogs.spells) {
       const c = caster(1000);
       c.magic.path =

@@ -45,7 +45,6 @@ import {
   RepositoryImportDialog,
   useRepositoryImport,
 } from "./app/RepositoryImport";
-import { RulesReferenceDialog, useRulesReference } from "./app/RulesReference";
 import { SaveProblem } from "./app/SaveProblem";
 import { CreationReview } from "./app/CreationReview";
 
@@ -92,7 +91,6 @@ export function App() {
     },
     setError,
   );
-  const reference = useRulesReference();
   const c =
     repo.characters.find((x) => x.id === repo.activeId) ?? repo.characters[0];
   const step = c ? creationStages.indexOf(c.creationStage) : 0;
@@ -199,11 +197,10 @@ export function App() {
             </span>
             <span>
               Поиски Славы и Удачи
-              <small>Лист искателя приключений · правила 3.3.16</small>
+              <small>Лист искателя приключений · правила 3.3.22</small>
             </span>
           </a>
           <div className="header-actions">
-            <button onClick={reference.show}>Справочник</button>
             <button onClick={characters.show}>
               Персонажи <span className="count">{repo.characters.length}</span>
             </button>
@@ -334,10 +331,10 @@ export function App() {
               </div>
             </div>
             {c.mode === "campaign" && <Summary c={c} />}
-            {c.rulesVersion !== "3.3.16" && (
+            {c.rulesVersion !== "3.3.22" && (
               <p className="warning">
                 Персонаж отмечен версией правил {c.rulesVersion}. Расчёты
-                приложения используют 3.3.16; исторически зафиксированные
+                приложения используют 3.3.22; исторически зафиксированные
                 пределы сохраняются.
               </p>
             )}
@@ -525,7 +522,6 @@ export function App() {
           </p>
         </footer>
         <RepositoryImportInput controller={importer} />
-        <RulesReferenceDialog reference={reference} />
         <RepositoryImportDialog controller={importer} />
         <CharacterManagerDialog
           session={session}

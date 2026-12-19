@@ -6,6 +6,44 @@ import { normalizeMagicEffects } from "../engine/magic";
 
 export const CURRENT_SCHEMA_VERSION = 3;
 type Migration = (value: Record<string, unknown>) => Record<string, unknown>;
+const LEGACY_POLEAXE = {
+  id: "legacy-poleaxe",
+  name: "Полэкс",
+  category: "weapon",
+  priceBronze: 1500,
+  packSize: 1,
+  load: 1,
+  loadGroup: "",
+  line: 1183,
+  body: "Снижает Бросок Защиты цели дополнительно на 1",
+  grade: 2,
+  training: "poleaxe",
+  ranges: null,
+  twoHanded: true,
+  ranged: false,
+  piercing: false,
+  rate: "1 за раунд",
+};
+function migrateLegacyPoleaxe(value: Record<string, unknown>) {
+  if (!Array.isArray(value.items)) return;
+  for (const raw of value.items) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    if (item.catalogId !== "poleaxe" || item.custom) continue;
+    const name =
+      typeof item.name === "string" && item.name.trim()
+        ? item.name
+        : LEGACY_POLEAXE.name;
+    item.custom = { ...LEGACY_POLEAXE, name };
+    item.catalogId = "custom";
+    item.notes = [
+      typeof item.notes === "string" ? item.notes : "",
+      "Полэкс исключён из каталога правил 3.3.22; предмет и история покупки сохранены как собственные.",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+}
 const migrations: Record<number, Migration> = {
   2: (value) => {
     // Storage history cannot prove current quantities or container contents.
@@ -138,6 +176,7 @@ export function migrateCharacter(value: unknown): unknown {
       throw new Error("Ошибка миграции формата.");
     result = next;
   }
+  migrateLegacyPoleaxe(result);
   normalizeMagicEffects(result as unknown as Character);
   normalizeHarness(result as unknown as Character);
   return result;

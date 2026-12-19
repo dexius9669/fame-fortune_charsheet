@@ -418,7 +418,7 @@ describe("POL-10/11 и разделы 23/24: номенклатура и сов�
     expect(courseById["shield-training"].method).toContain("неформальное");
     expect(e.weaponModifiers).toEqual({});
     expect(e.entries[0].course.body).toContain("товарища");
-    expect(e.entries[0].course.body).toContain("Дополнительного БЗ");
+    expect(e.entries[0].course.body).toContain("дополнительного БЗ");
   });
   it("отдельные реальные преимущества незавершённой профессии отделены от полной программы", () => {
     const c = person(),

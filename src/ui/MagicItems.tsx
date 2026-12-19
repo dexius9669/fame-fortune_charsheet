@@ -37,7 +37,6 @@ import {
 import {
   Field,
   Rule,
-  ReferenceButton,
   Section,
   Select,
   type ScreenProps,
@@ -139,10 +138,8 @@ export function MagicItemCard({
             ]}
           />
         )}
-      {definition && (
-        <ReferenceButton title={definition.name}>
-          Полное описание в справочнике
-        </ReferenceButton>
+      {definition && full && (
+        <Rule title="Полное описание" body={full} />
       )}
       {(p.B !== 0 ||
         p.M !== 0 ||

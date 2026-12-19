@@ -70,10 +70,16 @@ const gearSchema = z
     ranged: z.boolean().optional(),
     piercing: z.boolean().optional(),
     rate: string.optional(),
+    availability: z
+      .enum(["common", "uncommon", "rare", "very-rare", "unavailable"])
+      .optional(),
+    heavyVsArmor: z.literal("superheavy").optional(),
+    heavyWhenTwoHands: z.boolean().optional(),
     capacity: nonnegative.optional(),
     speed: nonnegative.optional(),
     feed: nonnegative.optional(),
     water: nonnegative.optional(),
+    armorLoad: nonnegative.optional(),
     loadText: string.optional(),
   })
   .passthrough();
@@ -560,7 +566,7 @@ export function createCharacter(manual = false): Character {
   const at = new Date().toISOString();
   return {
     schemaVersion: 3,
-    rulesVersion: "3.3.16",
+    rulesVersion: "3.3.22",
     id: newId(),
     createdAt: at,
     updatedAt: at,

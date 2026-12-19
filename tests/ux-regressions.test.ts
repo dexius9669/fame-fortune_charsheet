@@ -60,6 +60,7 @@ function oldState(c = person()) {
   delete value.generation.ageChoiceMade;
   delete value.generation.educationApproved;
   delete value.generation.inheritance.itemIds;
+  value.rulesVersion = "3.3.16";
   return value;
 }
 describe("Меч заклинаний: свойства текущего владельца", () => {

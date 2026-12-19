@@ -185,25 +185,6 @@ export function Section({
     </section>
   );
 }
-/** Open the rules reference directly on the named article. */
-export function openReference(title: string) {
-  window.dispatchEvent(new CustomEvent("psiu:reference", { detail: title }));
-}
-
-export function ReferenceButton({
-  title,
-  children,
-}: {
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <button className="text-button" onClick={() => openReference(title)}>
-      {children}
-    </button>
-  );
-}
-
 export function Markdown({ children }: { children: string }) {
   return (
     <div className="markdown">

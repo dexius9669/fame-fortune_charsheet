@@ -20,7 +20,6 @@ import {
   Field,
   Modal,
   Num,
-  ReferenceButton,
   Section,
   Select,
   type ScreenProps,
@@ -359,15 +358,6 @@ export function Education({ c, change, notice }: ScreenProps) {
                       <p className="hint">
                         {courseSummary(resolveCourse(entry))}
                       </p>
-                      <ReferenceButton
-                        title={
-                          resolveCourse(entry).weapon
-                            ? "Владение оружием"
-                            : "Формальное и неформальное обучение"
-                        }
-                      >
-                        Правила обучения
-                      </ReferenceButton>
                       <Errors errors={errors} />
                     </div>
                   )}

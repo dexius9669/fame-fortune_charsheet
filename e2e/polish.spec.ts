@@ -332,7 +332,7 @@ test("POL: одинаковая вместимость в имуществе и 
   );
 });
 
-test("POL: персональный справочник, специализации, частичный курс и защита удаления", async ({
+test("POL: специализации, частичный курс и защита удаления", async ({
   page,
 }) => {
   const c = rich();
@@ -360,7 +360,7 @@ test("POL: персональный справочник, специализац
       .locator(".selected-course")
       .filter({ has: page.getByText(title, { exact: true }) });
     await expect(row.locator(".course-facts")).toBeVisible();
-    await expect(row.getByRole("button", { name: /Правила/ })).toBeVisible();
+    await expect(row.getByRole("button", { name: /Правила/ })).toHaveCount(0);
   }
   await expect(selection.locator(`[data-study="${partial.id}"]`)).toContainText(
     "Не завершено",

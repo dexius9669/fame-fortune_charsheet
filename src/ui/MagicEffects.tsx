@@ -27,7 +27,6 @@ import {
   Field,
   Num,
   Rule,
-  ReferenceButton,
   Section,
   Select,
   type ScreenProps,
@@ -87,10 +86,11 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
     [application, setApplication] = useState<"combat" | "sails">("combat"),
     [failures, setFailures] = useState(0),
     [permanent, setPermanent] = useState(false);
-  const formulaName = spellById[e.formulaId]?.name;
+  const formula = spellById[e.formulaId];
+  const formulaName = formula?.name;
   const sourceItem = c.items.find((x) => x.id === e.sourceItemId);
-  const referenceTitle =
-    formulaName ?? (sourceItem && magicDefinition(sourceItem)?.name);
+  const referenceBody =
+    formula?.body ?? (sourceItem && magicDefinition(sourceItem)?.body) ?? e.notes;
   const isMind = formulaName === "Подчинение разума",
     hasResistance = isMind || formulaName === "Преследование",
     isWind = ["Ветер", "Песня Ветра"].includes(formulaName ?? "");
@@ -330,12 +330,9 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
       )}
       <details>
         <summary>Подробнее · условия и результат</summary>
-        {referenceTitle ? (
-          <ReferenceButton title={referenceTitle}>
-            Полное описание в справочнике
-          </ReferenceButton>
-        ) : (
-          <Rule title="Описание воздействия" body={e.notes} />
+        <Rule title="Описание воздействия" body={referenceBody} />
+        {e.notes && e.notes !== referenceBody && (
+          <Rule title="Заметки воздействия" body={e.notes} />
         )}
         <Field
           label="Результат"

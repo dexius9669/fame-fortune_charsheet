@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { catalogs, gearById } from "../src/data";
+import { catalogs, courseById, gearById } from "../src/data";
 import { newId, makeRecord } from "../src/model/character";
 import {
   exportCharacter,
@@ -16,12 +16,6 @@ import {
 } from "../src/storage";
 import { makeItem } from "../src/engine/equipment";
 import { person, magician, trained } from "./helpers";
-
-const sections = JSON.parse(readFileSync("src/data/sections.json", "utf8")) as {
-  id: string;
-  title: string;
-  body: string;
-}[];
 
 function memory() {
   const data = new Map<string, string>();
@@ -181,24 +175,27 @@ describe("Хранение и JSON", () => {
   });
 });
 describe("Полнота и нормативные значения каталогов", () => {
-  it("содержит 85 Чар, 20 Песен, 20 Рун, 36 оберегов, 102 товара", () => {
-    expect(catalogs.spells).toHaveLength(125);
-    expect(catalogs.gear).toHaveLength(102);
+  it("содержит 131 формулу, 36 оберегов, 103 товара, 74 курса и 16 материалов", () => {
+    expect(catalogs.spells).toHaveLength(131);
+    expect(catalogs.gear).toHaveLength(103);
     expect(catalogs.magicItems).toHaveLength(36);
-    expect(catalogs.courses).toHaveLength(70);
+    expect(catalogs.courses).toHaveLength(74);
+    expect(catalogs.traditions).toHaveLength(4);
+    expect(catalogs.naturalMaterials).toHaveLength(16);
     expect(
       catalogs.spells.filter((x) =>
         ["common", "special", "light", "dark"].includes(x.group),
       ),
-    ).toHaveLength(85);
+    ).toHaveLength(91);
   });
-  it("подтверждает неизменность предоставленного источника", () => {
+  it("подтверждает неизменность предоставленного источника 3.3.22", () => {
     const source = readFileSync("docs/source-rules.md");
     expect(createHash("sha256").update(source).digest("hex")).toBe(
       catalogs.sourceSha256,
     );
-    expect(source.toString()).toContain("Версия 3.3.16");
-    expect(catalogs.version).toBe("3.3.16");
+    expect(source.toString()).toContain("Версия 3.3.22");
+    expect(catalogs.version).toBe("3.3.22");
+    expect(catalogs.sourceHeader).toBe("3.3.22; 19.12.2026");
   });
   it("не содержит дублирующихся ID или формул без режимов и полных описаний", () => {
     for (const list of [
@@ -206,6 +203,7 @@ describe("Полнота и нормативные значения катало
       catalogs.spells,
       catalogs.courses,
       catalogs.magicItems,
+      catalogs.naturalMaterials,
     ])
       expect(new Set(list.map((x) => x.id)).size).toBe(list.length);
     for (const s of catalogs.spells) {
@@ -213,34 +211,111 @@ describe("Полнота и нормативные значения катало
       expect(s.body.length).toBeGreaterThan(50);
       expect(s.line).toBeGreaterThan(4926);
     }
+    expect(
+      catalogs.spells.some((s) => s.id === "special:проклятие-или-запрет"),
+    ).toBe(true);
   });
-  it("сверяет ключевые цены разных единиц и полные комплекты", () => {
+  it("сверяет ключевые цены, новые товары и полные комплекты", () => {
     expect(gearById["armor-plate"].priceBronze).toBe(13000);
     expect(gearById.elephant.priceBronze).toBe(1750000);
+    expect(gearById["elephant-armored"]).toMatchObject({
+      priceBronze: 2250000,
+      capacity: 100,
+      armorLoad: 20,
+    });
     expect(gearById.beer.priceBronze).toBe(10);
     expect(gearById["meat-smoked"].priceBronze).toBe(5);
     expect(gearById.arrows.packSize).toBe(20);
     expect(gearById.bolts.packSize).toBe(30);
-    expect(gearById["ration-tinned"].packSize).toBe(7);
+    expect(gearById["ration-tinned"]).toMatchObject({
+      name: "Сушёный паёк на 7 дней",
+      packSize: 7,
+      priceBronze: 300,
+    });
+    expect(gearById.kaltrops).toMatchObject({
+      name: "Кальтропы, 12 шт.",
+      packSize: 12,
+      priceBronze: 200,
+    });
+    expect(gearById.fodder).toMatchObject({
+      name: "Фураж, 1 предмет",
+      priceBronze: 10,
+    });
+    expect(gearById.boat).toMatchObject({ capacity: 40, speed: 4 });
   });
-  it("содержит новую классификацию доспехов без лат", () => {
-    const armor = sections.find((x) => x.title === "Доспехи / Одежда")!;
-    expect(armor.body).toContain("усиленный кольчужный доспех");
-    expect(armor.body).toContain("полный кольчужный доспех");
-    expect(armor.body).toContain("кольчужный хауберк");
-    expect(armor.body).not.toContain("латный доспех");
-    expect(armor.body).not.toContain("|Латы|");
-  });
-  it("сохраняет все разделы исходника и руническую письменность", () => {
-    expect(sections).toHaveLength(484);
-    expect(sections.some((x) => x.id === "контрзаклинание")).toBe(false);
+  it("отражает оружие, доступность и природные материалы 3.3.22", () => {
+    expect(gearById.poleaxe).toBeUndefined();
+    expect(gearById.polearm).toMatchObject({
+      name: "Глефа",
+      grade: 2,
+      availability: "uncommon",
+    });
+    expect(gearById.mace).toMatchObject({
+      grade: 1,
+      heavyVsArmor: "superheavy",
+    });
+    expect(gearById.bastard).toMatchObject({
+      grade: 1,
+      heavyWhenTwoHands: true,
+    });
+    expect(gearById.shortsword.name).toBe("Меч, одноручный / Фальшион");
+    expect(gearById.greatsword.name).toBe("Меч, большой");
+    expect(courseById["weapon:poleaxe"]?.name).toBe("Владение: Полэкс");
+    expect(courseById["weapon:halberd"]?.name).toBe("Владение: Глефа");
+    expect(courseById["animal-training"]?.name).toBe("Дрессировка");
+    for (const id of [
+      "craft:каменщик",
+      "craft:кораблестроитель",
+      "craft:контрабандист",
+      "craft:слежка",
+    ])
+      expect(courseById[id]).toBeTruthy();
     expect(
-      sections.some(
-        (x) =>
-          x.title === "Магическая письменность" &&
-          x.body.includes("ᚠ") &&
-          x.body.includes("ᛟ"),
-      ),
-    ).toBe(true);
+      catalogs.naturalMaterials.find((x) => x.name === "Бирюза"),
+    ).toMatchObject({
+      category: "mineral",
+      availability: { unawakened: "10+", awakened: "12" },
+      awakeningRequired: true,
+    });
+    expect(
+      catalogs.naturalMaterials.find((x) => x.name === "Пух птенца Рух"),
+    ).toMatchObject({ category: "animal", awakeningRequired: false });
+    expect(new Set(catalogs.naturalMaterials.map((x) => x.category))).toEqual(
+      new Set(["plant", "animal", "mineral"]),
+    );
+  });
+  it("сохраняет старый полэкс как собственный предмет без потери истории", () => {
+    const c = magician();
+    c.rulesVersion = "3.3.16";
+    const item = makeItem("dagger");
+    item.catalogId = "poleaxe";
+    item.name = "Полэкс";
+    item.paidBronze = 1500;
+    item.purchasePacks = 1;
+    item.purchaseId = item.id;
+    c.items.push(item);
+    const restored = validateCharacter(JSON.parse(exportCharacter(c)).character);
+    expect(restored.rulesVersion).toBe("3.3.16");
+    const legacy = restored.items.find((x) => x.name === "Полэкс")!;
+    expect(legacy).toMatchObject({
+      catalogId: "custom",
+      paidBronze: 1500,
+      purchasePacks: 1,
+      purchaseId: item.id,
+      custom: {
+        id: "legacy-poleaxe",
+        name: "Полэкс",
+        category: "weapon",
+        grade: 2,
+        training: "poleaxe",
+      },
+    });
+    expect(legacy.notes).toContain("3.3.22");
+  });
+  it("сохраняет руническую письменность в исходнике", () => {
+    const source = readFileSync("docs/source-rules.md", "utf8");
+    expect(source).toContain("Магическая письменность");
+    expect(source).toContain("ᚠ");
+    expect(source).toContain("ᛟ");
   });
 });

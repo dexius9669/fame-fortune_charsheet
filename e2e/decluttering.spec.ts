@@ -31,7 +31,7 @@ test("UX-01 вооружение: одинаковые кинжалы в одн�
   const rows = table.locator("tbody > tr.weapon-row");
   await expect(rows).toHaveCount(4);
   await expect(table).toContainText("Кинжал ×2");
-  await expect(table).toContainText("Меч, полуторный / Бастард");
+  await expect(table).toContainText("Меч, полуторный");
   const held = table.locator("tr[data-held]");
   await expect(held).toHaveCount(1);
   await expect(held).toContainText("В руке");
@@ -208,7 +208,7 @@ test("UX-07 имущество: количество и состояние не 
   await expect(spear).not.toContainText("Запасное оружие");
   const sword = page
     .locator("[data-item]")
-    .filter({ hasText: "Меч, полуторный / Бастард" })
+    .filter({ hasText: "Меч, полуторный" })
     .first();
   await expect(sword).toContainText("В руке");
 });
@@ -243,29 +243,6 @@ test("UX-08 этапы создания не создают горизонтал
   }
 });
 
-test("UX-05 карточка образования ведёт к нужной статье справочника", async ({
-  page,
-}) => {
-  await load(page, uxCharacter());
-  await page.getByRole("button", { name: "Образование", exact: true }).click();
-  if (!(await page.locator(".selected-course").first().isVisible()))
-    await page.locator(".mobile-selection-disclosure > summary").click();
-  await page
-    .locator(".learned-education")
-    .getByRole("button", { name: "Правила обучения", exact: true })
-    .first()
-    .click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  await expect(
-    dialog.getByLabel("Поиск раздела правил", { exact: true }),
-  ).toHaveValue("Формальное и неформальное обучение");
-  await expect(
-    dialog.getByText("Формальное и неформальное обучение"),
-  ).toBeVisible();
-  await page.getByLabel("Закрыть диалог").click();
-  await expect(dialog).toHaveCount(0);
-});
 
 test("UX-08 лист не создаёт горизонтальную прокрутку на 320 px", async ({
   page,
