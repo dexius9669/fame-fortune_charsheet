@@ -93,6 +93,8 @@ const defenseOptions: { value: DefenseContext; label: string }[] = [
   { value: "piercing-close", label: "Бронебойный выстрел вблизи" },
   { value: "special-piercing", label: "Особое пробитие (только М)" },
 ];
+const defenseContextLabel = (context: DefenseContext) =>
+  defenseOptions.find((x) => x.value === context)?.label ?? context;
 
 export function Armament(props: ScreenProps) {
   const { c, change } = props;
@@ -139,6 +141,15 @@ export function Armament(props: ScreenProps) {
               onChange={(v) => setDedication(v as DedicationContext)}
             />
           </div>
+        )}
+        {groups.length > 0 && (
+          <p className="hint" role="status">
+            Профиль атаки:{" "}
+            {armorOptions.find((x) => x.value === targetArmor)?.label};
+            посвящение —{" "}
+            {dedicationOptions.find((x) => x.value === dedication)?.label}. БА и
+            ранения в таблице рассчитаны для выбранного контекста.
+          </p>
         )}
         {groups.length > 0 ? (
           <table className="weapon-table" aria-label="Вооружение">
@@ -363,6 +374,13 @@ function WeaponActions({
           {def.ranges.join(" / ")} м{def.rate ? ` · ${def.rate}` : ""}
         </p>
       )}
+      <p className="hint">
+        Контекст атаки:{" "}
+        {use.profile.heavy
+          ? "оружие считается тяжёлым для пробития/тяжести."
+          : "оружие не считается тяжёлым."}{" "}
+        Защита цели: {defenseContextLabel(use.profile.defenseContext)}.
+      </p>
       {limit && <p className="hint">{limit}</p>}
       <div className="toolbar weapon-actions">
         <button

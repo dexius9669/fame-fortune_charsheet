@@ -135,7 +135,7 @@ export function makeNaturalMaterialItem(
     notes: "",
     sharedWith: [],
     naturalMaterialId: material.id,
-    naturalAwakened: !!awakened,
+    naturalAwakened: material.awakeningRequired ? !!awakened : false,
     naturalActive: false,
     naturalMode: "",
   };
@@ -154,10 +154,12 @@ export function naturalMaterialEffectActive(item: Item) {
     !material ||
     item.status !== "owned" ||
     item.quantity <= 0 ||
-    item.location !== "self" ||
-    !naturalMaterialAwakened(item)
+    item.location !== "self"
   )
     return false;
+  if (material.id === "шкура-беитира")
+    return item.naturalActive === true || item.equipped;
+  if (!naturalMaterialAwakened(item)) return false;
   if (material.id === "лунная-роза")
     return item.naturalMode === "light-fruit" || item.naturalMode === "dark-fruit";
   return item.naturalActive === true;
@@ -198,6 +200,8 @@ export function setNaturalMaterialActive(
     throw new Error("Сначала отметьте пробуждение материала.");
   if (material.id === "лунная-роза")
     throw new Error("Для Лунной розы выберите явный режим плода.");
+  if (value && !naturalMaterialPassives[material.id])
+    throw new Error("У этого материала нет пассивного свойства.");
   item.naturalActive = value;
 }
 

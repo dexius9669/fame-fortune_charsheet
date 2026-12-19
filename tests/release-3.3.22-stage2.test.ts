@@ -254,6 +254,9 @@ describe("3.3.22: природные магические материалы", (
     expect(savingBonus(c, "weather")).toEqual({ bonus: 0, immune: false });
     setNaturalMaterialActive(c, skin.id, true);
     expect(savingBonus(c, "weather")).toEqual({ bonus: 1, immune: false });
+    expect(activeNaturalMaterialEffects(c)).toMatchObject([
+      { materialId: "шкура-беитира" },
+    ]);
     setNaturalMaterialAwakened(c, skin.id, true);
     expect(savingBonus(c, "weather")).toEqual({ bonus: 3, immune: false });
     setNaturalMaterialActive(c, skin.id, false);
@@ -288,9 +291,13 @@ describe("3.3.22: природные магические материалы", (
     const feather = makeNaturalMaterialItem("пух-птенца-рух");
     feather.naturalAwakened = true;
     needlessWake.items.push(feather);
-    expect(() =>
-      validateCharacter(JSON.parse(exportCharacter(needlessWake)).character),
-    ).toThrow(/не требует пробуждения/);
+    const normalized = validateCharacter(
+      JSON.parse(exportCharacter(needlessWake)).character,
+    );
+    expect(normalized.items[0].naturalAwakened).toBe(false);
+    expect(makeNaturalMaterialItem("лунная-роза", 1, true).naturalAwakened).toBe(
+      false,
+    );
     const noPassive = person();
     const henbane = makeNaturalMaterialItem("белена");
     henbane.naturalActive = true;
@@ -298,6 +305,19 @@ describe("3.3.22: природные магические материалы", (
     expect(() =>
       validateCharacter(JSON.parse(exportCharacter(noPassive)).character),
     ).toThrow(/пассивного свойства/);
+    expect(() => setNaturalMaterialActive(noPassive, henbane.id, true)).toThrow(
+      /пассивного свойства/,
+    );
+    const customMaterial = person();
+    const custom = makeNaturalMaterialItem("бирюза");
+    custom.custom = {
+      ...itemDefinition(custom),
+      name: "Подделка",
+    };
+    customMaterial.items.push(custom);
+    expect(() =>
+      validateCharacter(JSON.parse(exportCharacter(customMaterial)).character),
+    ).toThrow(/Собственный предмет/);
     const valid = person();
     const validRose = makeNaturalMaterialItem("лунная-роза");
     validRose.naturalMode = "light-fruit";

@@ -129,6 +129,8 @@ export function validateCharacter(input: unknown): Character {
       )
         throw new Error("Природные свойства указаны у обычного предмета.");
     } else {
+      if (item.custom)
+        throw new Error("Собственный предмет не может быть природным материалом.");
       if (!item.naturalMaterialId) item.naturalMaterialId = materialId;
       const material = naturalMaterialById[materialId];
       if (
@@ -138,11 +140,13 @@ export function validateCharacter(input: unknown): Character {
         throw new Error("Недопустимый режим природного материала.");
       if ((item.naturalMode ?? "") !== "" && material.id !== "лунная-роза")
         throw new Error("Режим предусмотрен только для Лунной розы.");
-      if (item.naturalAwakened === true && !material.awakeningRequired)
-        throw new Error("Этот природный материал не требует пробуждения.");
+      if (!material.awakeningRequired && item.naturalAwakened === true)
+        item.naturalAwakened = false;
       if (item.naturalActive === true) {
         if (material.id === "лунная-роза")
-          throw new Error("Для Лунной розы выберите режим плода.");
+          throw new Error(
+            "Для Лунной розы свойство задаётся режимом плода, а не флагом активности.",
+          );
         if (
           material.awakeningRequired &&
           item.naturalAwakened !== true &&
@@ -225,6 +229,16 @@ export function validateCharacter(input: unknown): Character {
   ])
     if (new Set(list.map((x) => x.id)).size !== list.length)
       throw new Error("Внутри персонажа повторяются идентификаторы записей.");
+  for (const effect of c.magic.effects)
+    if (
+      effect.animationEffectId &&
+      !c.magic.effects.some(
+        (x) =>
+          x.id === effect.animationEffectId &&
+          spellById[x.formulaId]?.name === "Оживление мёртвых",
+      )
+    )
+      delete effect.animationEffectId;
   if (c.companions.some((x) => ["self", "stashed"].includes(x.id)))
     throw new Error("Недопустимый идентификатор носильщика.");
   const prep = c.magic.preparation;

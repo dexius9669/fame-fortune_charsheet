@@ -181,6 +181,8 @@ export function setUndeadControlCount(c: Character, id: string, count: number) {
     spellById[effect.formulaId]?.name !== "Управление мёртвыми"
   )
     throw new Error("Воздействие не является Управлением мёртвыми.");
+  if (effect.reviewRequired?.length)
+    throw new Error("Сначала уточните старую запись с Рефери.");
   if (!Number.isSafeInteger(count) || count < 0 || count > 1000)
     throw new Error("Укажите целое число мертвецов от 0 до 1000.");
   if (count === 0) {
