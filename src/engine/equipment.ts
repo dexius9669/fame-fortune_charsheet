@@ -12,6 +12,8 @@ export {
   containerContents,
   containerCount,
   waterAmount,
+  waterskinCapacity,
+  waterDailySupplies,
   isAccessible,
   equipmentFamily,
   canEquip,

@@ -12,7 +12,11 @@ import { formula } from "./helpers";
 import { exportCharacter, importJson } from "../src/storage";
 import type { Character } from "../src/model/character";
 import { makeItem } from "../src/engine/equipment";
-import { useScroll, activateRenewable } from "../src/engine/magic";
+import {
+  useScroll,
+  activateRenewable,
+  resolveMagicEffect,
+} from "../src/engine/magic";
 
 const block = (c: Character) =>
   c.vitals.conditions.push({
@@ -134,5 +138,64 @@ describe("прерывание подготовки состоянием на г
     expect(c.magic.preparation!.state).toBe("interrupted");
     expect(c.magic.effects).toHaveLength(0);
     expect(item.magic.lastUsedHour).toBeNull();
+  });
+});
+
+
+describe("3.3.22: уточнения формул и новые Чары", () => {
+  it("Очарование человека, Повиновение, Снятие чар и Телепатия сохраняют обновлённые условия", () => {
+    expect(formula("Очарование человека").body).toContain(
+      "После первого успешного очарования человек получает −1 к спасброску при каждой новой попытке",
+    );
+    expect(formula("Повиновение", "light").body).toContain(
+      "Спасброска в этом случае нет",
+    );
+    expect(formula("Снятие чар").body).toContain("Стоимость снимаемых Чар");
+    expect(formula("Телепатия / мысленные удары").body).toContain(
+      "нужен общий язык",
+    );
+    const c = caster();
+    const e = cast(c, "Очарование человека");
+    expect(e.durationKind).toBe("minutes");
+    expect(e.remaining).toBe(20);
+    // The penalty and repeat rules stay in the description; no hidden roll is invented.
+    expect(e.resistance).toBeUndefined();
+  });
+  it("Управление мёртвыми и Оживление мёртвых проходят подготовку в кампании и переживают JSON", () => {
+    const c = caster(40);
+    c.magic.path = "dark";
+    const dead = formula("Оживление мёртвых", "dark");
+    c.magic.known.push(dead.id);
+    startCast(c, dead.id, 6, "", "Старый труп");
+    for (let i = 0; i < 5; i++) advancePreparation(c);
+    const effect = c.magic.effects.at(-1)!;
+    expect(effect.name).toBe("Оживление мёртвых");
+    expect(effect.durationKind).toBe("hours");
+    expect(effect.remaining).toBe(48);
+    expect(effect.status).toBe("pending");
+    resolveMagicEffect(c, effect.id, true, "Оживлён");
+    expect(effect.active).toBe(true);
+    const restored = importJson(exportCharacter(c)).characters[0];
+    expect(restored.magic.effects.at(-1)).toEqual(effect);
+    expect(restored.magic.known).toContain(dead.id);
+  });
+  it("Освящение: Постоянное Освящение стоимостью 4 доступно в журнале зачарований", async () => {
+    const { recordPermanentConsecration, enchantmentUsage } = await import(
+      "../src/engine/magic"
+    );
+    const c = caster(40);
+    const id = recordPermanentConsecration(c, "Камень у ворот");
+    expect(id).toBeTruthy();
+    expect(c.magic.enchantments.at(-1)).toMatchObject({
+      name: "Постоянное Освящение: Камень у ворот",
+      kind: "item",
+      cost: 4,
+      active: true,
+    });
+    expect(enchantmentUsage(c).annual).toBe(4);
+    const small = caster(3);
+    expect(() => recordPermanentConsecration(small, "Алтарь")).toThrow(
+      /предел/,
+    );
   });
 });

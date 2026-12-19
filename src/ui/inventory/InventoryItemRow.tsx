@@ -31,6 +31,12 @@ import { Check, Field, Num, Rule, Select, type ScreenProps } from "../shared";
 
 import type { ReactNode } from "react";
 import { MagicItemEditor } from "./MagicItemEditor";
+import { NaturalMaterialItemCard } from "./NaturalMaterials";
+import {
+  naturalMaterialAwakened,
+  naturalMaterialEffectActive,
+  naturalMaterialOf,
+} from "../../engine/natural-materials";
 export function InventoryItemRow({
   item,
   carriers,
@@ -72,6 +78,7 @@ export function InventoryItemRow({
     container = containerType(item),
     equipped = canEquip(item) && item.equipped && item.location === "self",
     water = def.id === "waterskin",
+    material = naturalMaterialOf(item),
     active =
       c.combat.activeWeaponId === undefined
         ? item.primary
@@ -103,6 +110,13 @@ export function InventoryItemRow({
               `${containerCount(c, item.id)}/${containerCapacity(item)}`,
             );
           if (item.containerId) status.push("В ёмкости");
+          if (material) {
+            if (item.naturalAwakened && material.awakeningRequired)
+              status.push("Пробуждён");
+            if (!naturalMaterialAwakened(item) && material.awakeningRequired)
+              status.push("Не пробуждён");
+            if (naturalMaterialEffectActive(item)) status.push("Свойство включено");
+          }
           return status.length ? (
             <span className="item-status">{status.join(" · ")}</span>
           ) : null;
@@ -198,7 +212,8 @@ export function InventoryItemRow({
           !water &&
           !container &&
           (["torches", "ration", "ration-tinned", "oil"].includes(def.id) ||
-            !!item.feedFor) && (
+            !!item.feedFor ||
+            !!material) && (
             <>
               <button
                 className="qty-button"
@@ -377,16 +392,20 @@ export function InventoryItemRow({
               onChange={(v) => change((d) => equip(d, item.id, v))}
             />
           )}
-          {(c.mode === "campaign" || c.generation.manual) && (
-            <Check
-              label="Предмет зачарован"
-              value={item.magic.enchanted}
-              onChange={(v) =>
-                edit(item.id, (x) => {
-                  x.magic.enchanted = v;
-                })
-              }
-            />
+          {!material &&
+            (c.mode === "campaign" || c.generation.manual) && (
+              <Check
+                label="Предмет зачарован"
+                value={item.magic.enchanted}
+                onChange={(v) =>
+                  edit(item.id, (x) => {
+                    x.magic.enchanted = v;
+                  })
+                }
+              />
+            )}
+          {material && (
+            <NaturalMaterialItemCard change={change} item={item} />
           )}
           {item.magic.enchanted && (
             <MagicItemCard
@@ -484,7 +503,7 @@ export function InventoryItemRow({
               })
             }
           />
-          {!item.magic.enchanted && gearHelp(def) && (
+          {!item.magic.enchanted && !material && gearHelp(def) && (
             <Rule
               title="Свойства предмета"
               body={gearHelp(def)}

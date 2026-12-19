@@ -5,6 +5,8 @@ import { preparationStatusText } from "../src/presentation/preparation";
 import {
   activateTalisman,
   advancePreparation,
+  advanceTime,
+  resolveMagicEffect,
   ensurePreparationEffect,
   interruptCast,
   normalizeMagicEffects,
@@ -247,4 +249,21 @@ it("неизвестный статус уточняется только как
     expect(c.rulings).toHaveLength(1);
     expect(roundtrip(roundtrip(c))).toEqual(c);
   }
+});
+
+
+it("подготовка формул 3.3.22 сохраняет состояние и цель при экспорте", () => {
+  const c = caster(40);
+  c.magic.path = "dark";
+  const f = formula("Управление мёртвыми", "dark");
+  c.magic.known.push(f.id);
+  startCast(c, f.id, 3, "", "Мертвец у моста");
+  advancePreparation(c);
+  expect(c.magic.preparation?.state).toBe("completed");
+  expect(c.magic.effects.at(-1)?.name).toBe("Управление мёртвыми");
+  resolveMagicEffect(c, c.magic.effects.at(-1)!.id, true);
+  advanceTime(c, 24);
+  expect(c.magic.effects.at(-1)?.status).toBe("due");
+  const restored = roundtrip(c);
+  expect(restored.magic.effects.at(-1)).toEqual(c.magic.effects.at(-1));
 });

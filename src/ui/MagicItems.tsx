@@ -33,6 +33,7 @@ import {
   strainLimit,
   triggerWard,
   useScroll,
+  weaponDedicationSummary,
 } from "../engine/magic";
 import {
   Field,
@@ -62,7 +63,8 @@ export function MagicItemCard({
     hasPool =
       p.poolKind !== "none" || p.usesMax > 0 || p.gift === "Меч заклинаний";
   const full = definition?.body || p.notes || item.custom?.body || "",
-    brief = full.split(/\n\s*\n/)[0];
+    brief = full.split(/\n\s*\n/)[0],
+    dedication = weaponDedicationSummary(item);
   const worn = activeItems(c).some((x) => x.id === item.id),
     passive = passiveDescription(c, item);
   return (
@@ -151,6 +153,9 @@ export function MagicItemCard({
         p.purpose ||
         hasPool ||
         p.formulaIds.length > 0 ||
+        p.dedicationTarget ||
+        p.household ||
+        p.householdWater ||
         item.notes ||
         (p.notes && p.notes !== full)) && (
         <details>
@@ -217,6 +222,28 @@ export function MagicItemCard({
                 </>
               )}
             </dl>
+          )}
+          {dedication.dedicated && (
+            <p>
+              Посвящение против «{dedication.target}»: Б +{dedication.favored};
+              против остальных: Б +{dedication.other}. Годовой учёт:{" "}
+              {dedication.annualCost}
+              {" "}(обычная прибавка {dedication.baseAnnualCost}).
+            </p>
+          )}
+          {!dedication.dedicated && dedication.baseB > 0 && (
+            <p>Годовой учёт прибавки Б: {dedication.annualCost}.</p>
+          )}
+          {p.household && (
+            <p>
+              <b>Бытовое зачарование:</b> {p.household}
+            </p>
+          )}
+          {itemDefinition(item).id === "waterskin" && p.householdWater && (
+            <p>
+              <b>Бытовое зачарование:</b> бурдюк вмещает два дневных запаса
+              воды вместо одного.
+            </p>
           )}
           {hasPool && (
             <p>

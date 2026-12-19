@@ -62,3 +62,12 @@ export {
   reviewLegacyPreparation,
   reviewLegacyEffect,
 } from "./magic/legacy";
+export {
+  permanentConsecrationCost,
+  householdEnchantmentCosts,
+  recordEnchantment,
+  recordPermanentConsecration,
+  dedicatedWeaponBonus,
+  weaponAnnualCost,
+  weaponDedicationSummary,
+} from "./magic/inscription";

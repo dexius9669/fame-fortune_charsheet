@@ -138,6 +138,13 @@ export function ensurePreparationEffect(c: Character) {
       failure: "end",
       choice: "ask",
     };
+  } else if (spell.name === "Управление мёртвыми") {
+    effect.maintenance = {
+      cost: 1,
+      intervalHours: 24,
+      failure: "end",
+      choice: "ask",
+    };
   } else if (spell.name === "Преследование") {
     effect.resistance = {
       intervalHours: 24,

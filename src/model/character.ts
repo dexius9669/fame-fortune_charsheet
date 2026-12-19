@@ -159,6 +159,9 @@ export const magicPropertiesSchema = z
       )
       .optional(),
     profilePending: z.boolean().default(false),
+    dedicationTarget: z.string().optional(),
+    household: z.string().optional(),
+    householdWater: z.boolean().optional(),
   })
   .passthrough();
 export type MagicProperties = z.infer<typeof magicPropertiesSchema>;
@@ -181,6 +184,10 @@ export const itemSchema = z
     purchaseAltered: z.boolean().optional(),
     containerId: string.optional(),
     waterLevel: z.number().min(0).max(1).optional(),
+    naturalMaterialId: string.optional(),
+    naturalAwakened: z.boolean().optional(),
+    naturalActive: z.boolean().optional(),
+    naturalMode: string.optional(),
     feedFor: string.optional(),
     full: z.boolean(),
     loadOverride: nonnegative.nullable(),
@@ -546,6 +553,19 @@ export const characterSchema = z
             pattern: string,
           }),
         ),
+        animalPatron: z
+          .object({
+            species: string.default(""),
+            active: z.boolean().default(false),
+            activity: string.default(""),
+            obligations: string.default(""),
+            abilities: string.default(""),
+            call: string.default(""),
+            loss: string.default(""),
+            notes: string.default(""),
+          })
+          .passthrough()
+          .optional(),
       })
       .passthrough(),
     companions: z.array(companionSchema).max(5000),
@@ -680,6 +700,16 @@ export function createCharacter(manual = false): Character {
       effects: [],
       methods: [],
       enchantments: [],
+      animalPatron: {
+        species: "",
+        active: false,
+        activity: "",
+        obligations: "",
+        abilities: "",
+        call: "",
+        loss: "",
+        notes: "",
+      },
     },
     companions: [],
     records: [],

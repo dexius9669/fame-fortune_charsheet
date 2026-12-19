@@ -9,6 +9,7 @@ import {
   itemDefinition,
   owned,
   waterAmount,
+  waterDailySupplies,
 } from "./equipment/items";
 import { setWater } from "./equipment/supplies";
 import { splitItem, transferItem } from "./equipment/inventory";
@@ -123,7 +124,7 @@ export function waterStock(c: Character, ids: string[]) {
         .filter((x) => waterAmount(x) > 0 && waterAmount(x) < 1)
         .map((x) => x.quantity),
     ),
-    water: sum(rows.map((x) => x.quantity * waterAmount(x))),
+    water: sum(rows.map((x) => x.quantity * waterDailySupplies(x))),
   };
 }
 export function setWaterStock(

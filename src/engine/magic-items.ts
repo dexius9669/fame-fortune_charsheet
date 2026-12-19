@@ -1,6 +1,7 @@
 import { preparationState, setPreparationState } from "../model/preparation";
 import { catalogs } from "../data";
 import { recordRuling, type Character, type Item } from "../model/character";
+import { naturalMaterialSavingEffect } from "./natural-materials";
 export type DurationKind =
   | "rounds"
   | "minutes"
@@ -236,7 +237,13 @@ export type SaveContext =
   | "soul"
   | "fear"
   | "madness"
-  | "illusion";
+  | "illusion"
+  | "enchantment"
+  | "memory"
+  | "hatred";
+export function animalPatronActive(c: Character) {
+  return c.magic.animalPatron?.active === true;
+}
 export function savingBonus(c: Character, context: SaveContext = "general") {
   const active = c.items.filter(
     (x) =>
@@ -269,17 +276,21 @@ export function savingBonus(c: Character, context: SaveContext = "general") {
       return context === "magic" && !hasSorcery(c) ? 1 : 0;
     return Math.max(save, context === "magic" ? x.magic.M : 0);
   });
-  const immune = active.some(
-    (x) =>
-      (x.magic.effectId === "Агат" && context === "poison") ||
-      (x.magic.effectId === "Жабий камень" && context === "curse") ||
-      (x.magic.effectId === "Воздух" && context === "soul") ||
-      (x.magic.effectId === "Топаз" && context === "fear") ||
-      (x.magic.effectId === "Алмаз" &&
-        x.magic.activeMode === "protection" &&
-        ["madness", "illusion"].includes(context)),
-  );
-  return { bonus: Math.max(0, ...bonuses), immune };
+  if (animalPatronActive(c) && context === "magic") bonuses.push(1);
+  const material = naturalMaterialSavingEffect(c, context);
+  const immune =
+    material.immune ||
+    active.some(
+      (x) =>
+        (x.magic.effectId === "Агат" && context === "poison") ||
+        (x.magic.effectId === "Жабий камень" && context === "curse") ||
+        (x.magic.effectId === "Воздух" && context === "soul") ||
+        (x.magic.effectId === "Топаз" && context === "fear") ||
+        (x.magic.effectId === "Алмаз" &&
+          x.magic.activeMode === "protection" &&
+          ["madness", "illusion"].includes(context)),
+    );
+  return { bonus: Math.max(0, ...bonuses, material.bonus), immune };
 }
 
 /** Losing contact clears the temporary projection; irreversible results stay in the ledger. */

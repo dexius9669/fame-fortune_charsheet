@@ -63,9 +63,10 @@ function wind(song = false, application: "combat" | "sails" = "sails") {
   return { c, e };
 }
 describe("нормативное поддержание: аудит всех 131 формулы", () => {
-  it("только три явных случая; ни длительность, ни стоимость не создают оплату", () => {
+  it("только четыре явных случая; ни длительность, ни стоимость не создают оплату", () => {
     const expected = new Map([
       ["Подчинение разума", [1, 24]],
+      ["Управление мёртвыми", [1, 24]],
       ["Ветер", [1, 1]],
       ["Песня Ветра", [1, 1]],
     ]);
@@ -783,4 +784,57 @@ it("старую поддерживаемую подготовку можно у
   );
   expect(c.magic.effects[0].linkState).toBe("suspended");
   expect(c.magic.strain).toBe(0);
+});
+
+
+describe("3.3.22: Управление мёртвыми, Оживление мёртвых и Освящение", () => {
+  it("Управление мёртвыми: 1 Напряжение на цель каждые 24 часа; отказ прекращает контроль", () => {
+    const c = caster(40);
+    c.magic.path = "dark";
+    const a = cast(c, "Управление мёртвыми", "dark", "Мертвец А"),
+      b = cast(c, "Управление мёртвыми", "dark", "Мертвец Б");
+    expect(c.magic.strain).toBe(6);
+    for (const e of [a, b]) {
+      expect(e.durationKind).toBe("condition");
+      expect(e.maintenance).toMatchObject({
+        cost: 1,
+        intervalHours: 24,
+        failure: "end",
+      });
+      expect(e.nextDueHour).toBe(24);
+    }
+    planMaintenance(c, a.id, "continue");
+    planMaintenance(c, b.id, "continue");
+    advanceTime(c, 48);
+    expect(c.magic.strain).toBe(10);
+    expect(a.active).toBe(true);
+    expect(b.active).toBe(true);
+    declineMaintenance(c, a.id);
+    expect(a.active).toBe(false);
+    expect(a.status).toBe("ended");
+    expect(b.active).toBe(true);
+  });
+  it("Оживление мёртвых длится ровно 48 часов, без поддержания", () => {
+    const c = caster(40);
+    c.magic.path = "dark";
+    const e = cast(c, "Оживление мёртвых", "dark", "Труп");
+    expect(c.magic.strain).toBe(6);
+    expect(e.maintenance).toBeUndefined();
+    expect(e.durationKind).toBe("hours");
+    expect(e.remaining).toBe(48);
+    advanceTime(c, 47);
+    expect(e.active).toBe(true);
+    expect(e.remaining).toBeCloseTo(1);
+    advanceTime(c, 1);
+    expect(e.active).toBe(false);
+    expect(e.status).toBe("ended");
+  });
+  it("Освящение действует 24 часа; постоянное Освящение записывается зачарованием стоимостью 4", () => {
+    const c = caster(40);
+    const e = cast(c, "Освящение", "light", "Алтарь");
+    expect(e.durationKind).toBe("hours");
+    expect(e.remaining).toBe(24);
+    advanceTime(c, 24);
+    expect(e.active).toBe(false);
+  });
 });

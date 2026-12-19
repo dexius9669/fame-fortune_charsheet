@@ -219,6 +219,7 @@ const recordKinds = [
   { value: "project", label: "Долговременные проекты" },
   { value: "debt", label: "Долги и обязательства" },
   { value: "valuable", label: "Камни, украшения и ценности" },
+  { value: "material", label: "Природные материалы" },
 ];
 const emptyHints: Record<string, string> = {
   goal: "Запишите деяние, которое персонаж обещал совершить.",
@@ -227,6 +228,7 @@ const emptyHints: Record<string, string> = {
   project: "Долгие замыслы, сроки и условия их исполнения.",
   debt: "Обещания, долги и обязательства перед другими.",
   valuable: "Камни, украшения и ценности с известной стоимостью.",
+  material: "Записи о пробуждении и применении природных магических материалов.",
 };
 export function Records({ c, change }: ScreenProps) {
   const [recordLimit, setRecordLimit] = useState(100);

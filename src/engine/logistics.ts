@@ -4,7 +4,7 @@ import {
   itemDefinition,
   owned,
   isAccessible,
-  waterAmount,
+  waterDailySupplies,
   ammunitionType,
   containerType,
   containerCount,
@@ -106,7 +106,7 @@ export function logistics(c: Character) {
   const water = sum(
     available
       .filter((x) => itemDefinition(x).id === "waterskin")
-      .map((x) => x.quantity * waterAmount(x)),
+      .map((x) => x.quantity * waterDailySupplies(x)),
   );
   const animals = c.companions.filter(
     (x) => x.kind === "animal" && isAccessible(c, x.id),

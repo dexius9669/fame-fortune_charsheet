@@ -4,7 +4,7 @@ import { ActiveEffects } from "./MagicEffects";
 import { formulaText, roundText } from "./text";
 import { useState } from "react";
 import { catalogs, groupNames, spellById } from "../data";
-import { makeRecord, newId, recordRuling } from "../model/character";
+import { makeRecord, recordRuling } from "../model/character";
 import { fmtDays } from "../engine/core";
 import { activeItems } from "../engine/equipment";
 import { educationResult, makeStudy } from "../engine/education";
@@ -13,6 +13,9 @@ import {
   arts,
   assistanceAvailable,
   enchantmentUsage,
+  recordEnchantment,
+  recordPermanentConsecration,
+  permanentConsecrationCost,
   formulaLearningErrors,
   interruptCast,
   knownSpells,
@@ -35,6 +38,93 @@ import {
   type ScreenProps,
 } from "./shared";
 import { count } from "./text";
+
+function AnimalPatron({ c, change }: Pick<ScreenProps, "c" | "change">) {
+  if (!c.magic.arts?.length && c.mode !== "campaign") return null;
+  const patron = c.magic.animalPatron ?? {
+    species: "",
+    active: false,
+    activity: "",
+    obligations: "",
+    abilities: "",
+    call: "",
+    loss: "",
+    notes: "",
+  };
+  const update = (patch: Partial<typeof patron>) =>
+    change((d) => {
+      d.magic.animalPatron = {
+        ...patron,
+        ...(d.magic.animalPatron ?? {}),
+        ...patch,
+      };
+    });
+  return (
+    <details className="section details">
+      <summary>
+        Покровители животных
+        {patron.species.trim() ? ` · ${patron.species}` : " · не выбран"}
+        {patron.active ? " · союз действует" : ""}
+      </summary>
+      <p className="hint">
+        Необязательное соглашение с покровителем обыкновенных диких зверей, птиц
+        или пресмыкающихся. Действующий союз даёт +1 к спасброскам против Чар.
+        Способности, Зов и последствия нарушения обязательств записываются
+        вручную; броски и превращения движок не разыгрывает.
+      </p>
+      <div className="fields two">
+        <Field
+          label="Вид покровителя"
+          value={patron.species}
+          onChange={(s) => update({ species: s })}
+        />
+        <Field
+          label="Активность и обычаи вида"
+          value={patron.activity}
+          onChange={(s) => update({ activity: s })}
+        />
+      </div>
+      <Check
+        label="Союз действует: +1 к спасброскам против Чар"
+        value={patron.active}
+        onChange={(v) => update({ active: v })}
+      />
+      <Field
+        label="Обязательства перед покровителем"
+        value={patron.obligations}
+        multiline
+        onChange={(s) => update({ obligations: s })}
+      />
+      <Field
+        label="Способности, облик и язык животных"
+        value={patron.abilities}
+        multiline
+        onChange={(s) => update({ abilities: s })}
+      />
+      <div className="fields two">
+        <Field
+          label="Записи Зова (2 Напряжения за раунд)"
+          value={patron.call}
+          multiline
+          onChange={(s) => update({ call: s })}
+        />
+        <Field
+          label="Потеря союза и восстановление"
+          value={patron.loss}
+          multiline
+          onChange={(s) => update({ loss: s })}
+        />
+      </div>
+      <Field
+        label="Заметки о покровителе"
+        value={patron.notes}
+        multiline
+        onChange={(s) => update({ notes: s })}
+      />
+    </details>
+  );
+}
+
 export function Magic({ c, change }: ScreenProps) {
   const [query, setQuery] = useState(""),
     [group, setGroup] = useState("common"),
@@ -373,6 +463,7 @@ export function Magic({ c, change }: ScreenProps) {
           </details>
         )}
       </Section>
+      <AnimalPatron c={c} change={change} />
       {hasArts.length > 0 && (
         <Section title="Подготовка магии">
           <div className="fields two">
@@ -459,6 +550,13 @@ export function Magic({ c, change }: ScreenProps) {
               Предел: {limit}.{" "}
               {spellSaveModifier(c, formula) === -1 &&
                 "Меч заклинаний: −1 к спасброскам против ваших Чар."}
+            </p>
+          )}
+          {formula?.name === "Управление мёртвыми" && (
+            <p className="hint">
+              Поддержание стоит 1 Напряжение за каждого подчинённого мертвеца
+              каждые 24 часа. Для нескольких целей создайте отдельную запись на
+              каждого мертвеца; отказ от поддержания освобождает его от власти.
             </p>
           )}
           <button
@@ -698,31 +796,38 @@ export function Magic({ c, change }: ScreenProps) {
             <button
               disabled={!enchantName.trim() || !enchantNotes.trim()}
               onClick={() =>
-                change((d) => {
-                  const use = enchantmentUsage(d);
-                  if (
-                    (enchantKind === "item" ? use.annual : use.focuses) +
-                      enchantCost >
-                    strainLimit(d)
-                  )
-                    throw new Error(
-                      "Новая работа превышает соответствующий предел изготовления.",
-                    );
-                  d.magic.enchantments.push({
-                    id: newId(),
+                change((d) =>
+                  recordEnchantment(d, {
                     name: enchantName,
-                    kind: enchantKind,
+                    kind: enchantKind as "item" | "focus" | "ward",
                     cost: enchantCost,
                     completionDay: d.magic.timeHours / 24,
-                    active: true,
                     notes: enchantNotes,
                     pattern: enchantPattern,
-                  });
-                })
+                  }),
+                )
               }
             >
               Записать завершённое зачарование
             </button>
+            <button
+              onClick={() =>
+                change((d) =>
+                  recordPermanentConsecration(
+                    d,
+                    enchantName.trim(),
+                    enchantNotes.trim(),
+                  ),
+                )
+              }
+            >
+              Записать постоянное Освящение · {permanentConsecrationCost} Напряжения
+            </button>
+            <p className="hint">
+              Постоянное Освящение записывается как зачарование предмета
+              стоимостью {permanentConsecrationCost}; укажите место или предмет
+              в названии и при необходимости добавьте заметку.
+            </p>
             {c.magic.enchantments.map((x) => (
               <details key={x.id}>
                 <summary>

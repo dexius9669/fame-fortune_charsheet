@@ -112,6 +112,9 @@ export const courseById = Object.fromEntries(
 export const spellById = Object.fromEntries(
   catalogs.spells.map((x) => [x.id, x]),
 );
+export const naturalMaterialById = Object.fromEntries(
+  catalogs.naturalMaterials.map((x) => [x.id, x]),
+);
 export const groupNames: Record<SpellGroup, string> = {
   common: "Общие Чары",
   special: "Особые Чары",
@@ -134,4 +137,5 @@ export const categoryNames: Record<string, string> = {
   "animal-armor": "Броня животных",
   amulet: "Амулеты",
   talisman: "Талисманы",
+  "natural-material": "Природные материалы",
 };

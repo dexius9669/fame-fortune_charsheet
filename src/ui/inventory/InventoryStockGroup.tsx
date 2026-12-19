@@ -44,7 +44,9 @@ export function InventoryStockGroup({
     groupConsumable =
       ["torches", "ration", "ration-tinned", "oil"].includes(
         groupDefinition.id,
-      ) || !!first.feedFor;
+      ) ||
+      groupDefinition.category === "natural-material" ||
+      !!first.feedFor;
   const water = groupDefinition.id === "waterskin",
     stock = water ? waterStock(c, ids) : null;
   return (

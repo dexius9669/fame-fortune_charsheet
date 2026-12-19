@@ -6,6 +6,7 @@ import {
   type RangeZone,
 } from "../engine/combat";
 import { plus } from "../engine/core";
+import { weaponDedicationSummary } from "../engine/magic";
 import {
   ammunitionType,
   ammunitionVariants,
@@ -257,6 +258,7 @@ function WeaponActions({
   const [spend, setSpend] = useState(false);
   const def = itemDefinition(item);
   const use = weaponUse(c, item);
+  const dedication = weaponDedicationSummary(item);
   const kind = !def.ranged
     ? null
     : def.training === "crossbow"
@@ -282,6 +284,14 @@ function WeaponActions({
   return (
     <div id="selected-weapon" className="weapon-details">
       {def.body && <p>{def.body}</p>}
+      {dedication.baseB > 0 && (
+        <p className="hint">
+          Годовой учёт прибавки Б: {dedication.annualCost}
+          {dedication.dedicated &&
+            ` · посвящение против «${dedication.target}»: Б +${dedication.favored}; против остальных: Б +${dedication.other}`}
+          .
+        </p>
+      )}
       {use.ranged && def.ranges && (
         <p>
           {def.ranges.join(" / ")} м{def.rate ? ` · ${def.rate}` : ""}

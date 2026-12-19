@@ -20,6 +20,7 @@ export const inventorySections = [
   { id: "worn", name: "Надето" },
   { id: "weapons", name: "Вооружение" },
   { id: "self", name: "При себе" },
+  { id: "materials", name: "Природные материалы" },
   { id: "supplies", name: "Расходные материалы" },
 ];
 export const inventoryGroupFor = (item: Item) =>
@@ -29,8 +30,10 @@ export const inventoryGroupFor = (item: Item) =>
       ? "weapons"
       : item.equipped && canEquip(item)
         ? "worn"
-        : ammunitionType(item) ||
-            ["provisions"].includes(itemDefinition(item).category) ||
-            ["waterskin", "torches", "oil"].includes(itemDefinition(item).id)
-          ? "supplies"
-          : "self";
+        : itemDefinition(item).category === "natural-material"
+          ? "materials"
+          : ammunitionType(item) ||
+              ["provisions"].includes(itemDefinition(item).category) ||
+              ["waterskin", "torches", "oil"].includes(itemDefinition(item).id)
+            ? "supplies"
+            : "self";

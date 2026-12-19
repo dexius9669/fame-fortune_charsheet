@@ -1,7 +1,7 @@
 import { preparationState } from "../model/preparation";
 import { z } from "zod";
 import { characterSchema, type Character } from "../model/character";
-import { courseById, gearById, spellById } from "../data";
+import { courseById, gearById, naturalMaterialById, spellById } from "../data";
 import { reconcilePreparation } from "../engine/magic";
 import { migrateCharacter } from "./migrations";
 import {
@@ -76,11 +76,34 @@ export function validateCharacter(input: unknown): Character {
     new Set(c.education.map((x) => x.id)).size !== c.education.length
   )
     throw new Error("Внутри персонажа повторяются идентификаторы записей.");
-  for (const item of c.items)
-    if (!item.custom && !Object.hasOwn(gearById, item.catalogId))
+  for (const item of c.items) {
+    const materialCatalog = item.catalogId.startsWith("natural:")
+      ? item.catalogId.slice(8)
+      : "";
+    if (
+      item.naturalMaterialId &&
+      !Object.hasOwn(naturalMaterialById, item.naturalMaterialId)
+    )
+      throw new Error(
+        "Неизвестный природный материал: " + item.naturalMaterialId,
+      );
+    if (materialCatalog && !Object.hasOwn(naturalMaterialById, materialCatalog))
+      throw new Error("Неизвестный природный материал: " + materialCatalog);
+    if (
+      item.naturalMaterialId &&
+      materialCatalog &&
+      item.naturalMaterialId !== materialCatalog
+    )
+      throw new Error("Противоречивое определение природного материала.");
+    if (
+      !item.custom &&
+      !Object.hasOwn(gearById, item.catalogId) &&
+      !(materialCatalog && Object.hasOwn(naturalMaterialById, materialCatalog))
+    )
       throw new Error(
         "Неизвестный предмет без собственного определения: " + item.name,
       );
+  }
   for (const entry of c.education)
     if (
       !entry.custom &&

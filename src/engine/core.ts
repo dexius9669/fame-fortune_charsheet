@@ -1,4 +1,5 @@
 import { formatDuration, numberText } from "../presentation/text";
+import { naturalMaterialTraitModifiers } from "./natural-materials";
 import {
   origins,
   physicalTraits,
@@ -183,6 +184,8 @@ export function effectiveScores(c: Character): Record<Trait, number> {
   if (has("Ворон")) result.mind = Math.ceil(result.mind * 1.2);
   if (activated("Бык", "strength")) result.strength *= 2;
   if (activated("Изумруд", "mind")) result.mind *= 2;
+  const material = naturalMaterialTraitModifiers(c, permanentScores(c));
+  for (const t of traits) result[t] += material[t];
   if (activated("Жёлтый", "yellow"))
     for (const t of traits) result[t] = Math.max(12, result[t]);
   return result;
