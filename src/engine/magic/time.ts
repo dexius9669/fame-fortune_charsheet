@@ -9,6 +9,7 @@ import {
   endItemPropertyEffect,
   stopItemEffect,
   syncUndeadEffect,
+  isUndeadControl,
 } from "./effects";
 import { ticks, TICKS_PER_HOUR, at } from "./clock";
 import {
@@ -56,7 +57,22 @@ export function failMaintenance(c: Character, e: MagicEffect, reason: string) {
     e.status = "suspended";
     e.linkState = "suspended";
     e.result = reason;
-  } else endMagicEffect(c, e.id, reason);
+    return;
+  }
+  if (isUndeadControl(e) && e.undeadTargets?.length) {
+    const now = ticks(c.magic.timeHours);
+    const due = e.undeadTargets.filter((t) => ticks(t.nextDueHour) <= now);
+    if (due.length && due.length < e.undeadTargets.length) {
+      e.undeadTargets = e.undeadTargets.filter(
+        (t) => ticks(t.nextDueHour) > now,
+      );
+      syncUndeadEffect(e);
+      e.active = true;
+      e.status = "active";
+      return;
+    }
+  }
+  endMagicEffect(c, e.id, reason);
 }
 /** An unresolved boundary suspends benefits and stops the clock until a choice is recorded. */
 function settleBoundary(c: Character) {

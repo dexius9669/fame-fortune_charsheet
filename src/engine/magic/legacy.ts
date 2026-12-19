@@ -7,7 +7,13 @@ import {
 import { type Character, newId, recordRuling } from "../../model/character";
 import { spellById } from "../../data";
 import type { DurationKind } from "../magic-items";
-import { ensurePreparationEffect, syncUndeadEffect } from "./effects";
+import {
+  ensurePreparationEffect,
+  syncUndeadEffect,
+  isLiveEffect,
+  isUndeadControl,
+  isUndeadAnimation,
+} from "./effects";
 import { ticks } from "./clock";
 import { failMaintenance } from "./time";
 
@@ -164,6 +170,7 @@ export function reviewLegacyEffect(
     failures?: number;
     permanent?: boolean;
     undeadCount?: number;
+    animationIds?: string[];
   },
 ) {
   const e = c.magic.effects.find((x) => x.id === id);
@@ -201,6 +208,29 @@ export function reviewLegacyEffect(
       details.undeadCount > 1000)
   )
     throw new Error("Укажите целое число подчинённых мертвецов от 1 до 1000.");
+  const selectedAnimations =
+    name === "Управление мёртвыми" ? [...new Set(details.animationIds ?? [])] : [];
+  if (name === "Управление мёртвыми") {
+    if (selectedAnimations.length !== (details.animationIds?.length ?? 0))
+      throw new Error("Запись «Оживления мёртвых» выбрана повторно.");
+    const controlledElsewhere = new Set(
+      c.magic.effects
+        .filter((x) => x.id !== e.id && isUndeadControl(x) && isLiveEffect(x))
+        .flatMap((x) => (x.undeadTargets ?? []).map((t) => t.animationEffectId))
+        .filter((x): x is string => !!x),
+    );
+    for (const animationId of selectedAnimations) {
+      const animation = c.magic.effects.find((x) => x.id === animationId);
+      if (!animation || !isUndeadAnimation(animation))
+        throw new Error("Выбранное «Оживление мёртвых» не найдено.");
+      if (!animation.active && animation.status !== "active")
+        throw new Error("Выбранное «Оживление мёртвых» уже завершено.");
+      if (controlledElsewhere.has(animationId))
+        throw new Error(
+          "Выбранное «Оживление мёртвых» уже подчинено другим контролем.",
+        );
+    }
+  }
   recordRuling(c, "Уточнение старого магического воздействия", reason);
   e.durationKind = details.kind;
   e.remaining = details.remaining;
@@ -230,23 +260,36 @@ export function reviewLegacyEffect(
       permanent: details.permanent ?? false,
     };
   } else if (name === "Управление мёртвыми") {
+    const wasPending = e.status === "pending";
     const count = details.undeadCount ?? e.targetCount ?? 1;
-    e.undeadTargets = Array.from({ length: count }, () => ({
-      id: newId(),
-      nextDueHour: details.nextDueHour!,
-    }));
+    e.undeadTargets = selectedAnimations.length
+      ? selectedAnimations.map((animationId) => ({
+          id: newId(),
+          animationEffectId: animationId,
+          nextDueHour: details.nextDueHour!,
+        }))
+      : Array.from({ length: count }, () => ({
+          id: newId(),
+          nextDueHour: details.nextDueHour!,
+        }));
     e.maintenance = {
-      cost: count,
+      cost: e.undeadTargets.length,
       intervalHours: 24,
       failure: "end",
       choice: "ask",
     };
     syncUndeadEffect(e);
+    e.nextDueHour = details.nextDueHour!;
     e.durationKind = "condition";
     delete e.remaining;
     delete e.animationEffectId;
-    e.active = true;
-    e.status = "active";
+    if (!wasPending) {
+      e.active = true;
+      e.status = "active";
+    } else {
+      e.active = false;
+      e.status = "pending";
+    }
   } else if (
     ["Ветер", "Песня Ветра"].includes(name ?? "") &&
     details.application === "sails"

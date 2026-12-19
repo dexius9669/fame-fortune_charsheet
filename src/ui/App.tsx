@@ -78,16 +78,18 @@ export function App() {
   const repo = savedState.repository;
   const [error, setError] = useState(""),
     [status, setStatus] = useState(""),
+    [importWarnings, setImportWarnings] = useState<string[]>([]),
     [theme, setTheme] = useState(initialTheme),
     [tab, setTab] = useState("sheet"),
     [dice, setDice] = useState("");
   const characters = useCharacterManager(session, () => setTab("sheet"));
   const importer = useRepositoryImport(
     session,
-    (message) => {
+    (message, warnings = []) => {
       characters.close();
       setTab("sheet");
       setStatus(message);
+      setImportWarnings(warnings);
     },
     setError,
   );
@@ -228,6 +230,10 @@ export function App() {
           state={savedState}
           session={session}
           restorePrevious={importer.restorePrevious}
+        />
+        <Errors
+          errors={[...savedState.warnings, ...importWarnings]}
+          title="Восстановление данных"
         />
         {!c ? (
           <main id="workspace" className="welcome">

@@ -462,6 +462,54 @@ test("VIII-R05 старое отсутствие контекста требуе
     .selectOption("outside");
   expect((await saved(page)).combat.inEncounter).toBe(false);
 });
+test("RR02: старая запись Управления мёртвыми уточняет выбранную связь", async ({
+  page,
+}) => {
+  const c = caster(100);
+  c.magic.path = "dark";
+  const a = cast(c, "Оживление мёртвых", "dark", "Труп А");
+  const control = cast(c, "Управление мёртвыми", "dark", "Труп А");
+  delete control.undeadTargets;
+  delete control.targetCount;
+  delete control.timingVersion;
+  control.animationEffectId = a.id;
+  control.maintenance = {
+    cost: 1,
+    intervalHours: 24,
+    failure: "end",
+    choice: "ask",
+  };
+  await load(page, c);
+  await magic(page);
+  const row = page.locator(`[data-effect="${control.id}"]`);
+  await row.getByText("Подробнее · условия и результат", { exact: true }).click();
+  await expect(row.locator(".check").filter({ hasText: "прежняя подсказка" })).toContainText(
+    "Труп А",
+  );
+  await row
+    .getByLabel("Основание уточнения старого воздействия", { exact: true })
+    .fill("Связь с выбранным оживлением подтверждена Рефери");
+  await row
+    .getByRole("button", { name: "Уточнить старое воздействие", exact: true })
+    .click();
+  const after = await saved(page);
+  const reviewed = after.magic.effects.find((x) => x.id === control.id)!;
+  expect(reviewed.reviewRequired).toEqual([]);
+  expect(reviewed.undeadTargets).toHaveLength(1);
+  expect(reviewed.undeadTargets![0]).toMatchObject({
+    animationEffectId: a.id,
+    nextDueHour: 24,
+  });
+  expect(reviewed.animationEffectId).toBeUndefined();
+  await page.reload();
+  await magic(page);
+  const reloaded = (await saved(page)).magic.effects.find(
+    (x) => x.id === control.id,
+  )!;
+  expect(reloaded.undeadTargets).toHaveLength(1);
+  expect(reloaded.undeadTargets![0].animationEffectId).toBe(a.id);
+});
+
 test("главный лист: щит и доспех названы в источниках БЗ", async ({
   page,
 }, testInfo) => {
@@ -478,13 +526,10 @@ test("главный лист: щит и доспех названы в исто
   c.combat.activeWeaponId = sword.id;
   await load(page, c);
   const row = page.locator(`[data-shield="${shield.id}"]`);
+  const baseSources = page.locator(".defense-sources-base");
   await expect(row).toContainText(shield.name);
-  await expect(page.locator(".defense-sources")).toContainText(
-    armor.name + " +2",
-  );
-  await expect(page.locator(".defense-sources")).toContainText(
-    shield.name + " +1",
-  );
+  await expect(baseSources).toContainText(armor.name + " +2");
+  await expect(baseSources).toContainText(shield.name + " +1");
   await expect(page.locator(".defense-value")).toContainText("Базовый БЗ +3");
   await expect(page.getByText(/свой топор 0/)).toHaveCount(0);
   for (const theme of ["dark", "light"]) {
@@ -504,12 +549,8 @@ test("главный лист: щит и доспех названы в исто
     .click();
   await page.getByRole("button", { name: "Взять в руку", exact: true }).click();
   await expect(row).toContainText("Выбранное оружие требует двух рук");
-  await expect(page.locator(".defense-sources")).toContainText(
-    "Двуручный топор в руках -1",
-  );
-  await expect(page.locator(".defense-sources")).not.toContainText(
-    shield.name + " +1",
-  );
+  await expect(baseSources).toContainText("Двуручный топор в руках -1");
+  await expect(baseSources).not.toContainText(shield.name + " +1");
 });
 test("действия состояния: Добавить состояние открывает свою форму, Отдых и усталость — свои параметры", async ({
   page,

@@ -357,27 +357,43 @@ export function specificSavingBonus(
   return { bonus, immune };
 }
 /** Specific magical protections and general protection vs Charms share one save purpose. */
-const compatibleMagicContexts = new Set<SaveContext>([
+export type SaveSource = "charm" | "other";
+export const compatibleMagicContexts = new Set<SaveContext>([
   "enchantment",
   "hatred",
   "memory",
 ]);
-export function savingBonus(c: Character, context: SaveContext = "general") {
-  const specific = specificSavingBonus(c, context);
-  if (!compatibleMagicContexts.has(context)) return specific;
-  const magic = specificSavingBonus(c, "magic");
+function combinesGeneralMagic(context: SaveContext, source?: SaveSource) {
+  return source ? source === "charm" : compatibleMagicContexts.has(context);
+}
+function combinedSavingBonus(
+  specific: { bonus: number; immune: boolean },
+  magic: { bonus: number; immune: boolean },
+) {
   return {
     bonus: Math.max(specific.bonus, magic.bonus),
-    immune: specific.immune,
+    immune: specific.immune || magic.immune,
   };
 }
-export function saveContextSources(c: Character, context: SaveContext) {
+export function savingBonus(
+  c: Character,
+  context: SaveContext = "general",
+  source?: SaveSource,
+) {
+  const specific = specificSavingBonus(c, context);
+  if (!combinesGeneralMagic(context, source)) return specific;
+  const magic = specificSavingBonus(c, "magic");
+  return combinedSavingBonus(specific, magic);
+}
+export function saveContextSources(
+  c: Character,
+  context: SaveContext,
+  source?: SaveSource,
+) {
   const raw = rawSavingBonus(c, context);
-  if (!compatibleMagicContexts.has(context)) return raw.sources;
+  if (!combinesGeneralMagic(context, source)) return raw.sources;
   const magic = rawSavingBonus(c, "magic");
-  return magic.bonus > raw.bonus
-    ? magic.sources
-    : [...new Set([...raw.sources, ...magic.sources])];
+  return [...new Set([...raw.sources, ...magic.sources])];
 }
 
 /** Losing contact clears the temporary projection; irreversible results stay in the ledger. */

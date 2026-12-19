@@ -301,9 +301,13 @@ describe("код-ревью 3.3.22: фураж и нагрузка", () => {
     broken.character.items.find(
       (x: { id: string }) => x.id === fodderId,
     ).feedFor = "missing-animal";
-    expect(() => validateCharacter(broken.character)).toThrow(
-      /потребитель/,
-    );
+    const warnings: string[] = [];
+    const repaired = validateCharacter(broken.character, warnings);
+    expect(
+      repaired.items.find((x) => x.id === fodderId)?.feedFor,
+    ).toBeUndefined();
+    expect(warnings.join(" ")).toMatch(/Потеряна связь корма/);
+    expect(repaired.items.find((x) => x.id === fodderId)?.quantity).toBe(2);
   });
   it("R10: обычные самоцветы считают начатые 12, остальные материалы требуют оценки", () => {
     for (const [quantity, load] of [

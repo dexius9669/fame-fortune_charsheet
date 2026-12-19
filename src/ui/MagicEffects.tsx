@@ -7,6 +7,7 @@ import {
   assistanceAvailable,
   endMagicEffect,
   maintenanceCost,
+  maintenanceNextCost,
   maintenanceSupport,
   planMaintenance,
   declineMaintenance,
@@ -73,6 +74,30 @@ const durations = [
   ["instant", "Мгновенно"],
 ].map(([value, label]) => ({ value, label }));
 function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
+  const controlledElsewhere = new Set(
+    c.magic.effects
+      .filter(
+        (x) =>
+          x.id !== e.id &&
+          spellById[x.formulaId]?.name === "Управление мёртвыми" &&
+          (x.active ||
+            ["active", "pending", "due", "suspended"].includes(x.status ?? "")),
+      )
+      .flatMap((x) => (x.undeadTargets ?? []).map((t) => t.animationEffectId))
+      .filter((x): x is string => !!x),
+  );
+  const legacyAnimationCandidates = c.magic.effects.filter(
+    (x) =>
+      x.id !== e.id &&
+      spellById[x.formulaId]?.name === "Оживление мёртвых" &&
+      (x.active || x.status === "active") &&
+      !controlledElsewhere.has(x.id),
+  );
+  const legacyAnimationHint =
+    e.animationEffectId &&
+    legacyAnimationCandidates.some((x) => x.id === e.animationEffectId)
+      ? [e.animationEffectId]
+      : [];
   const [result, setResult] = useState(""),
     [profit, setProfit] = useState(0),
     [kind, setKind] = useState<DurationKind>(e.durationKind ?? "condition"),
@@ -82,12 +107,16 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
     [confirmed, setConfirmed] = useState(false),
     [reason, setReason] = useState(""),
     [age, setAge] = useState(0),
-    [due, setDue] = useState(0),
+    [due, setDue] = useState(
+      Math.max(0, (e.nextDueHour ?? c.magic.timeHours) - c.magic.timeHours),
+    ),
     [saveDue, setSaveDue] = useState(0),
     [link, setLink] = useState<"active" | "suspended" | "broken">("suspended"),
     [application, setApplication] = useState<"combat" | "sails">("combat"),
     [failures, setFailures] = useState(0),
     [permanent, setPermanent] = useState(false),
+    [legacyAnimationIds, setLegacyAnimationIds] =
+      useState<string[]>(legacyAnimationHint),
     [undeadCount, setUndeadCount] = useState(e.targetCount ?? 1);
   const formula = spellById[e.formulaId];
   const formulaName = formula?.name;
@@ -99,6 +128,7 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
     isWind = ["Ветер", "Песня Ветра"].includes(formulaName ?? "");
   const m = e.maintenance,
     cost = maintenanceCost(c, e),
+    nextCost = maintenanceNextCost(c, e),
     needsReview = !!e.reviewRequired?.length;
   const live = e.active || e.status === "due" || e.status === "suspended";
   const helpers = maintenanceSupport(c, e),
@@ -175,15 +205,18 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
         <div className="maintenance">
           <p>
             Поддержание:{" "}
-            {count(m.cost, "Напряжение", "Напряжения", "Напряжений")}{" "}
+            {cost === null
+              ? "формула недоступна"
+              : count(cost, "Напряжение", "Напряжения", "Напряжений")}{" "}
             {m.intervalHours === 24
               ? "каждые 24 часа"
               : m.intervalHours === 1
                 ? "за каждый последующий час"
                 : "за каждый раунд"}
             .
-            {cost !== m.cost &&
-              ` Фактическая стоимость: ${cost === null ? "формула недоступна" : cost}.`}
+            {nextCost !== cost &&
+              nextCost !== null &&
+              ` Сумма ближайшего платежа: ${count(nextCost, "Напряжение", "Напряжения", "Напряжений")}.`}
             {e.status !== "suspended" &&
               ` Следующая оплата: ${m.pending ? "сейчас" : "через " + until(e.nextDueHour - c.magic.timeHours)}.`}
           </p>
@@ -449,13 +482,43 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
               />
             )}
             {formulaName === "Управление мёртвыми" && (
-              <Num
-                label="Мертвецов под контролем"
-                value={undeadCount}
-                min={1}
-                max={1000}
-                onChange={setUndeadCount}
-              />
+              <>
+                <p className="hint">
+                  Выберите конкретные записи «Оживления мёртвых», которые
+                  подчиняет контроль. Прежняя связь показана только как
+                  подсказка и требует подтверждения.
+                </p>
+                {e.animationEffectId && !legacyAnimationHint.length && (
+                  <p className="hint">
+                    Прежняя запись связи недоступна; выберите записи вручную.
+                  </p>
+                )}
+                {legacyAnimationCandidates.map((animation) => (
+                  <Check
+                    key={animation.id}
+                    label={`${animation.target || "Мертвец"} · запись ${animation.id.slice(0, 8)}${animation.id === e.animationEffectId ? " · прежняя подсказка" : ""}`}
+                    value={legacyAnimationIds.includes(animation.id)}
+                    onChange={(v) =>
+                      setLegacyAnimationIds(
+                        v
+                          ? [...legacyAnimationIds, animation.id]
+                          : legacyAnimationIds.filter(
+                              (id) => id !== animation.id,
+                            ),
+                      )
+                    }
+                  />
+                ))}
+                {!legacyAnimationIds.length && (
+                  <Num
+                    label="Мертвецов без привязанной записи оживления"
+                    value={undeadCount}
+                    min={1}
+                    max={1000}
+                    onChange={setUndeadCount}
+                  />
+                )}
+              </>
             )}
             {hasResistance && (
               <>
@@ -509,8 +572,13 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
                     failures,
                     permanent,
                     undeadCount:
-                      formulaName === "Управление мёртвыми"
+                      formulaName === "Управление мёртвыми" &&
+                      !legacyAnimationIds.length
                         ? undeadCount
+                        : undefined,
+                    animationIds:
+                      formulaName === "Управление мёртвыми"
+                        ? legacyAnimationIds
                         : undefined,
                   }),
                 )

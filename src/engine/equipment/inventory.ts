@@ -188,6 +188,15 @@ export function useWeapon(c: Character, id: string) {
     throw new Error("Оружие недоступно.");
   c.combat.activeWeaponId = id;
 }
+export function clearFeedAssignments(
+  c: Character,
+  carrierIds: Iterable<string>,
+) {
+  const ids = new Set(carrierIds);
+  if (!ids.size) return;
+  for (const item of c.items)
+    if (item.feedFor && ids.has(item.feedFor)) delete item.feedFor;
+}
 export function removeCarrier(
   c: Character,
   id: string,
@@ -226,6 +235,7 @@ export function removeCarrier(
       coins: { ...carrier.coins },
     });
   }
+  clearFeedAssignments(c, [id]);
   c.companions = c.companions.filter((x) => x.id !== id);
   releaseTransport(c, id);
 }

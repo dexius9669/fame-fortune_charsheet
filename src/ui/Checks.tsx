@@ -11,9 +11,11 @@ import {
 import {
   activeSaveBonuses,
   saveContextLabels,
+  saveContextSources,
   savingBonus,
   specificSavingBonus,
   type SaveContext,
+  type SaveSource,
 } from "../engine/magic-items";
 import { activeNaturalMaterialEffects } from "../engine/natural-materials";
 import { Select } from "./shared";
@@ -65,14 +67,38 @@ const forms = [5, 4, 3, 2, 1].map(
   (roll) => [roll === 5 ? "5–6" : String(roll), madnessForm(roll)] as const,
 );
 
+const defaultCharmContexts = new Set<SaveContext>([
+  "enchantment",
+  "hatred",
+  "memory",
+]);
 export function Checks({ c }: { c: Character }) {
   const m = checkModifiers(c);
   const [saveContext, setSaveContext] = useState<SaveContext>("magic");
-  const contextual = savingBonus(c, saveContext);
+  const [saveSource, setSaveSource] = useState<SaveSource | "">("");
+  const source =
+    saveSource || (defaultCharmContexts.has(saveContext) ? "charm" : "other");
+  const contextual = savingBonus(c, saveContext, source);
   const specific = specificSavingBonus(c, saveContext);
   const generalMagic = specificSavingBonus(c, "magic");
+  const contextualSources = saveContextSources(c, saveContext, source);
   const contextBonuses = activeSaveBonuses(c);
   const materials = activeNaturalMaterialEffects(c);
+  const sourceOptions =
+    saveContext === "lightning"
+      ? [
+          { value: "charm", label: "Чары «Молния»" },
+          { value: "other", label: "Иной источник электричества" },
+        ]
+      : saveContext === "madness"
+        ? [
+            { value: "charm", label: "Чары «Безумие»" },
+            { value: "other", label: "Иной источник безумия" },
+          ]
+        : [
+            { value: "charm", label: "Чары" },
+            { value: "other", label: "Иной источник" },
+          ];
   return (
     <details className="section details checks">
       <summary>Проверки: спасброски, Мораль и Рассудок</summary>
@@ -105,17 +131,28 @@ export function Checks({ c }: { c: Character }) {
           <Select
             label="Ситуативный спасбросок"
             value={saveContext}
-            onChange={(s) => setSaveContext(s as SaveContext)}
+            onChange={(s) => {
+              setSaveContext(s as SaveContext);
+              setSaveSource("");
+            }}
             options={saveContextLabels.map((x) => ({
               value: x.context,
               label: x.label,
             }))}
+          />
+          <Select
+            label="Источник воздействия"
+            value={source}
+            onChange={(s) => setSaveSource(s as SaveSource)}
+            options={sourceOptions}
           />
           <p role="status">
             Ситуативный спасбросок ·{" "}
             {saveContextLabels.find((x) => x.context === saveContext)?.label}:
             поправка {plus(contextual.bonus)}
             {contextual.immune ? " · Невосприимчивость" : ""}.
+            {contextualSources.length > 0 &&
+              ` Источник: ${contextualSources.join(" · ")}.`}
             {contextual.bonus !== specific.bonus && generalMagic.bonus > 0 && (
               <>
                 {" "}

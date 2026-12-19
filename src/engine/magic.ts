@@ -15,6 +15,7 @@ export {
   spellSaveModifier,
   maintenanceCost,
   maintenanceDueCost,
+  maintenanceNextCost,
   maintenanceSupport,
   addStrainIncrease,
   enchantmentUsage,

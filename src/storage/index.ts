@@ -3,6 +3,7 @@ import { z } from "zod";
 import { characterSchema, type Character } from "../model/character";
 import { courseById, gearById, naturalMaterialById, spellById } from "../data";
 import { reconcilePreparation } from "../engine/magic";
+import { ticks } from "../engine/magic/clock";
 import {
   strengthTrainingCostFor,
   strengthTrainingStart,
@@ -49,7 +50,10 @@ function safeKeys(value: unknown, depth = 0) {
       safeKeys(child, depth + 1);
     }
 }
-export function validateCharacter(input: unknown): Character {
+export function validateCharacter(
+  input: unknown,
+  warnings?: string[],
+): Character {
   safeKeys(input);
   const parsed = characterSchema.safeParse(migrateCharacter(input));
   if (!parsed.success) {
@@ -230,8 +234,12 @@ export function validateCharacter(input: unknown): Character {
       !c.companions.some(
         (x) => x.id === item.feedFor && x.kind === "animal",
       )
-    )
-      throw new Error("Указан отсутствующий потребитель корма: " + item.name);
+    ) {
+      delete item.feedFor;
+      warnings?.push(
+        `Потеряна связь корма «${item.name}» с отсутствующим животным; назначение снято, запас сохранён.`,
+      );
+    }
   }
   for (const item of c.items)
     if (item.containerId && item.status === "owned" && item.quantity > 0) {
@@ -295,13 +303,10 @@ export function validateCharacter(input: unknown): Character {
                 "Некорректная связь «Управления мёртвыми» с «Оживлением мёртвых».",
               );
             const animationLive =
-              animation.active ||
-              ["active", "pending", "due", "suspended"].includes(
-                animation.status ?? "",
-              );
+              animation.active || animation.status === "active";
             if (live && !animationLive)
               throw new Error(
-                "Живой контроль мёртвых ссылается на завершённое «Оживление мёртвых».",
+                "Живой контроль мёртвых ссылается на завершённое или неразрешённое «Оживление мёртвых».",
               );
             if (live && liveControlAnimations.has(target.animationEffectId))
               throw new Error(
@@ -318,12 +323,26 @@ export function validateCharacter(input: unknown): Character {
             throw new Error(
               "У «Управления мёртвыми» отсутствует поддержание.",
             );
-          effect.targetCount = effect.undeadTargets.length;
-          if (effect.maintenance)
-            effect.maintenance.cost = effect.undeadTargets.length;
-          effect.nextDueHour = Math.min(
-            ...effect.undeadTargets.map((x) => x.nextDueHour),
-          );
+          if (live) {
+            effect.targetCount = effect.undeadTargets.length;
+            if (effect.maintenance)
+              effect.maintenance.cost = effect.undeadTargets.length;
+            effect.nextDueHour = Math.min(
+              ...effect.undeadTargets.map((x) => x.nextDueHour),
+            );
+            if (effect.maintenance && effect.status === "pending")
+              effect.maintenance.pending = false;
+            if (
+              effect.maintenance &&
+              effect.status !== "pending" &&
+              (effect.status === "due" || effect.maintenance.pending) &&
+              ticks(effect.nextDueHour) > ticks(c.magic.timeHours)
+            ) {
+              effect.status = "active";
+              effect.active = true;
+              effect.maintenance.pending = false;
+            }
+          }
         } else {
           delete effect.targetCount;
           if (effect.maintenance) effect.maintenance.cost = 0;
@@ -333,6 +352,13 @@ export function validateCharacter(input: unknown): Character {
           "Уточните, какие записи «Оживления мёртвых» подчинены, и срок следующей оплаты.",
         ];
       }
+      if (
+        effect.maintenance &&
+        effect.maintenance.intervalHours !== 24
+      )
+        throw new Error(
+          "Для «Управления мёртвыми» поддержание оплачивается каждые 24 часа.",
+        );
       if (
         effect.animationEffectId &&
         !c.magic.effects.some(
@@ -388,17 +414,20 @@ export function loadRepository(storage?: Pick<Storage, "getItem">): {
   repository: Repository;
   error: string;
   raw: string;
+  warnings: string[];
 } {
   let raw = "";
   try {
     raw = (storage ?? localStorage).getItem(STORAGE_KEY) ?? "";
-    if (!raw) return { repository: emptyRepository(), error: "", raw: "" };
+    if (!raw)
+      return { repository: emptyRepository(), error: "", raw: "", warnings: [] };
     const value = JSON.parse(raw);
     safeKeys(value);
     const parsed = repositorySchema.parse(value);
+    const warnings: string[] = [];
     const repository: Repository = {
       ...parsed,
-      characters: parsed.characters.map(validateCharacter),
+      characters: parsed.characters.map((x) => validateCharacter(x, warnings)),
     };
     if (
       new Set(repository.characters.map((x) => x.id)).size !==
@@ -411,7 +440,7 @@ export function loadRepository(storage?: Pick<Storage, "getItem">): {
         : repository.activeId !== ""
     )
       throw new Error("Активный персонаж отсутствует в сохранении.");
-    return { repository, error: "", raw };
+    return { repository, error: "", raw, warnings };
   } catch (e) {
     return {
       repository: emptyRepository(),
@@ -419,6 +448,7 @@ export function loadRepository(storage?: Pick<Storage, "getItem">): {
         "Не удалось прочитать локальное сохранение. " +
         (e instanceof Error ? e.message : String(e)),
       raw,
+      warnings: [],
     };
   }
 }
@@ -567,7 +597,8 @@ export function importJson(text: string) {
           : null;
   if (!Array.isArray(items) || items.length > 1000)
     throw new Error("Неизвестный формат файла.");
-  const validated = items.map(validateCharacter);
+  const warnings: string[] = [];
+  const validated = items.map((x) => validateCharacter(x, warnings));
   if (new Set(validated.map((c) => c.id)).size !== validated.length)
     throw new Error(
       "В файле повторяются идентификаторы персонажей. Импорт отменён целиком.",
@@ -584,6 +615,7 @@ export function importJson(text: string) {
   return {
     characters: validated,
     activeId,
+    warnings,
     format:
       data.format === "psiu-backup"
         ? ("backup" as const)

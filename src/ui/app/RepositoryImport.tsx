@@ -13,7 +13,7 @@ const dateText = (date: string) =>
 
 export function useRepositoryImport(
   session: RepositorySession,
-  onComplete: (message: string) => void,
+  onComplete: (message: string, warnings?: string[]) => void,
   setError: (message: string) => void,
 ) {
   const repo = session.getSnapshot().repository;
@@ -57,6 +57,7 @@ export function useRepositoryImport(
       setPendingImport(null);
       onComplete(
         imported ? `Данные JSON приняты: ${imported}.` : "Импорт пропущен.",
+        result.warnings,
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -94,10 +95,11 @@ export function useRepositoryImport(
   };
   const restorePrevious = () => {
     try {
-      const previous = session.previous();
+      const previous = session.previousWithWarnings();
       setPendingImport({
-        characters: previous.characters,
-        activeId: previous.activeId,
+        characters: previous.repository.characters,
+        activeId: previous.repository.activeId,
+        warnings: previous.warnings,
         format: "backup",
       });
     } catch (e) {
@@ -128,7 +130,7 @@ export function useRepositoryImport(
       return;
     session.restore(pendingImport.characters, pendingImport.activeId);
     setPendingImport(null);
-    onComplete("Данные резервной копии приняты.");
+    onComplete("Данные резервной копии приняты.", pendingImport.warnings);
   };
   return {
     repository: repo,

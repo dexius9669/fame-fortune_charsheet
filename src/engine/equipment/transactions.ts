@@ -21,6 +21,7 @@ import {
   useWeapon,
   makePrimary,
   removeCarrier,
+  clearFeedAssignments,
 } from "./inventory";
 import { releaseTransport } from "../harness";
 import { refusesVoluntaryRemoval, releaseMagicContact } from "../magic-items";
@@ -142,6 +143,7 @@ export function returnPurchase(c: Character, id: string) {
       contents.containerId = "";
   creditMoney(c.money, sum(receipt.map((x) => x.paidBronze)));
   c.items = c.items.filter((x) => !removed.has(x.id));
+  clearFeedAssignments(c, carrierIds);
   c.companions = c.companions.filter((x) => !carrierIds.has(x.id));
   for (const x of c.companions)
     if (x.draftFor && carrierIds.has(x.draftFor))
@@ -232,6 +234,7 @@ export function undoPurchasePack(c: Character, id: string) {
     if (isCarrierItem(part)) {
       const ids = part.carrierIds ?? [part.id];
       const returned = ids.slice(-quantity);
+      clearFeedAssignments(c, returned);
       c.companions = c.companions.filter((x) => !returned.includes(x.id));
       for (const carrier of c.companions)
         if (returned.includes(carrier.draftFor ?? ""))

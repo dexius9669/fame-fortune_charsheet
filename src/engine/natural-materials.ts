@@ -113,7 +113,8 @@ export function naturalMaterialGear(material: NaturalMaterial): Gear {
     priceBronze: null,
     packSize: gemstone ? 12 : 1,
     load: gemstone ? 1 : null,
-    loadGroup: gemstone ? `${naturalMaterialCatalogPrefix}${material.id}` : "",
+    // Ordinary gemstones of one carrier share one started-12 group.
+    loadGroup: gemstone ? `${naturalMaterialCatalogPrefix}gemstones` : "",
     line: material.line,
     body: material.body,
   };

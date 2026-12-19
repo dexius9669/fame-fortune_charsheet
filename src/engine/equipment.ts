@@ -30,6 +30,7 @@ export {
   makePrimary,
   useWeapon,
   removeCarrier,
+  clearFeedAssignments,
   mountCarrier,
   coinWallets,
   moveCoins,

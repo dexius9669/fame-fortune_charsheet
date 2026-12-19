@@ -17,6 +17,7 @@ export interface SessionSnapshot {
   dirty: boolean;
   message: string;
   recoveryRaw: string;
+  warnings: string[];
 }
 type Exclusive = (work: () => void) => Promise<void>;
 // Web Locks serializes read/check/backup/write across tabs of this origin.
@@ -49,6 +50,7 @@ export class RepositorySession {
       state: loaded.error ? "error" : "saved",
       message: loaded.error,
       recoveryRaw: loaded.error ? loaded.raw : "",
+      warnings: loaded.warnings,
     };
   }
   getSnapshot = () => this.snapshot;
@@ -159,6 +161,7 @@ export class RepositorySession {
         state: "error",
         message: loaded.error,
         recoveryRaw: loaded.raw,
+        warnings: [],
       });
       return;
     }
@@ -172,6 +175,7 @@ export class RepositorySession {
       state: "saved",
       message: "",
       recoveryRaw: "",
+      warnings: loaded.warnings,
     });
   };
   restore(characters: Repository["characters"], activeId: string) {
@@ -189,14 +193,22 @@ export class RepositorySession {
       },
       dirty: true,
       state: this.snapshot.state === "conflict" ? "conflict" : "pending",
+      warnings: [],
     });
     if (this.snapshot.state !== "conflict") void this.flush();
   }
-  previous() {
+  private loadPrevious() {
     const raw = (this.storage ?? localStorage).getItem(BACKUP_KEY);
     if (!raw) throw new Error("Предыдущей резервной записи нет.");
     const loaded = loadRepository({ getItem: () => raw });
     if (loaded.error) throw new Error(loaded.error);
-    return loaded.repository;
+    return loaded;
+  }
+  previous() {
+    return this.loadPrevious().repository;
+  }
+  previousWithWarnings() {
+    const loaded = this.loadPrevious();
+    return { repository: loaded.repository, warnings: loaded.warnings };
   }
 }

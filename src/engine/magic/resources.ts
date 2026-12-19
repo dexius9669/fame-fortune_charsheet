@@ -120,6 +120,29 @@ export function maintenanceDueCost(
   }
   return maintenanceCost(c, effect);
 }
+/** Cost of the nearest upcoming payment for one effect. */
+export function maintenanceNextCost(
+  c: Character,
+  effect: MagicEffect,
+): number | null {
+  if (!effect.maintenance) return 0;
+  if (
+    spellById[effect.formulaId]?.name === "Управление мёртвыми" &&
+    effect.undeadTargets?.length
+  ) {
+    const earliest = Math.min(
+      ...effect.undeadTargets.map((t) => ticks(t.nextDueHour)),
+    );
+    const count = effect.undeadTargets.filter(
+      (t) => ticks(t.nextDueHour) === earliest,
+    ).length;
+    if (effect.sourceItemId) return count;
+    const formula = spellById[effect.formulaId];
+    const multiplier = formula ? traditionMultiplier(c, formula.group) : null;
+    return multiplier === null ? null : count * multiplier;
+  }
+  return maintenanceCost(c, effect);
+}
 export function maintenanceSupport(c: Character, effect: MagicEffect) {
   if (effect.sourceItemId) return [];
   const group = spellById[effect.formulaId]?.group;

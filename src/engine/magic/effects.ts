@@ -129,11 +129,11 @@ function removeUndeadTargets(
   const remaining = targets.filter((x) => !predicate(x));
   if (remaining.length === targets.length) return false;
   control.undeadTargets = remaining;
+  syncUndeadEffect(control);
   if (!remaining.length) {
     endMagicEffect(c, control.id, emptyReason);
     return true;
   }
-  syncUndeadEffect(control);
   if (
     (control.status === "due" || control.maintenance?.pending) &&
     ticks(control.nextDueHour) > ticks(c.magic.timeHours)
@@ -305,8 +305,11 @@ export function setUndeadControlCount(c: Character, id: string, count: number) {
   if (!Number.isSafeInteger(count) || count < 0 || count > 1000)
     throw new Error("Укажите целое число мертвецов от 0 до 1000.");
   if (count === 0) {
-    if (effect.active || effect.status === "due" || effect.status === "suspended")
+    if (effect.active || effect.status === "due" || effect.status === "suspended") {
+      effect.undeadTargets = [];
+      syncUndeadEffect(effect);
       endMagicEffect(c, effect.id, "Контроль над мертвецами прекращён");
+    }
     return;
   }
   if (
@@ -338,10 +341,19 @@ export function setUndeadControlCount(c: Character, id: string, count: number) {
         nextDueHour: at(c.magic.timeHours, 24),
       });
   if (!effect.undeadTargets.length) {
+    syncUndeadEffect(effect);
     endMagicEffect(c, effect.id, "Контроль над мертвецами прекращён");
     return;
   }
   syncUndeadEffect(effect);
+  if (
+    (effect.status === "due" || effect.maintenance?.pending) &&
+    ticks(effect.nextDueHour) > ticks(c.magic.timeHours)
+  ) {
+    effect.status = "active";
+    effect.active = true;
+    effect.maintenance.pending = false;
+  }
 }
 export function resolveMagicEffect(
   c: Character,
@@ -414,6 +426,16 @@ export function resolveEffect(
       ? "ended"
       : "active";
   effect.active = effect.status === "active";
+  if (!success && isUndeadControl(effect)) {
+    effect.undeadTargets = [];
+    delete effect.targetCount;
+    delete effect.animationEffectId;
+    if (effect.maintenance) {
+      effect.maintenance.cost = 0;
+      effect.maintenance.pending = false;
+    }
+  } else if (!success && isUndeadAnimation(effect))
+    releaseControlsForAnimation(c, effect, "Оживление не подействовало");
   if (effect.sourceItemId) {
     const item = c.items.find((x) => x.id === effect.sourceItemId);
     if (
@@ -438,6 +460,35 @@ export function resolveEffect(
     }
   }
 }
+function releaseControlsForAnimation(
+  c: Character,
+  animation: MagicEffect,
+  reason: string,
+) {
+  for (const control of [...c.magic.effects]) {
+    if (!isUndeadControl(control)) continue;
+    const linkedTargets =
+      control.undeadTargets?.filter(
+        (x) => x.animationEffectId === animation.id,
+      ) ?? [];
+    const legacyLinked =
+      !control.undeadTargets &&
+      !control.reviewRequired?.length &&
+      control.animationEffectId === animation.id;
+    if (!linkedTargets.length && !legacyLinked) continue;
+    if (!isLiveEffect(control)) continue;
+    if (legacyLinked) {
+      endMagicEffect(c, control.id, reason);
+      continue;
+    }
+    removeUndeadTargets(
+      c,
+      control,
+      (target) => target.animationEffectId === animation.id,
+      reason,
+    );
+  }
+}
 export function endMagicEffect(
   c: Character,
   id: string,
@@ -451,29 +502,14 @@ export function endMagicEffect(
   if (effect.maintenance) effect.maintenance.pending = false;
   if (effect.resistance) effect.resistance.pending = false;
   effect.result = reason;
-  if (isUndeadAnimation(effect)) {
-    for (const control of [...c.magic.effects]) {
-      if (!isUndeadControl(control)) continue;
-      const linkedTargets =
-        control.undeadTargets?.filter(
-          (x) => x.animationEffectId === effect.id,
-        ) ?? [];
-      const legacyLinked =
-        !control.undeadTargets && control.animationEffectId === effect.id;
-      if (!linkedTargets.length && !legacyLinked) continue;
-      if (!isLiveEffect(control)) continue;
-      if (legacyLinked) {
-        endMagicEffect(c, control.id, "Прекращено оживление");
-        continue;
-      }
-      removeUndeadTargets(
-        c,
-        control,
-        (target) => target.animationEffectId === effect.id,
-        "Прекращено оживление",
-      );
-    }
+  if (isUndeadControl(effect)) {
+    effect.undeadTargets = [];
+    delete effect.targetCount;
+    delete effect.animationEffectId;
+    if (effect.maintenance) effect.maintenance.cost = 0;
   }
+  if (isUndeadAnimation(effect))
+    releaseControlsForAnimation(c, effect, "Прекращено оживление");
   if (effect.sourceItemId) {
     const item = c.items.find((x) => x.id === effect.sourceItemId);
     if (item && item.magic.activeMode === effect.property) {

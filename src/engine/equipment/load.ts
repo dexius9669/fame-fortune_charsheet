@@ -179,7 +179,11 @@ export function inventoryLoad(
     if (d.loadGroup)
       group(
         d.loadGroup + JSON.stringify(item.magic),
-        d.loadGroup === "rations" ? "Дневные рационы" : item.name,
+        d.loadGroup === "rations"
+          ? "Дневные рационы"
+          : d.loadGroup === "natural:gemstones"
+            ? "Обычные самоцветы"
+            : item.name,
         (item.quantity / (d.loadGroup === "rations" ? 7 : d.packSize)) * d.load,
         item.id,
       );

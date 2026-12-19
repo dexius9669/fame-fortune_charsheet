@@ -214,7 +214,7 @@ export function Armament(props: ScreenProps) {
           </strong>
           {protection.right && <span className="no-wrap"> · 2к6 на 9+</span>}
         </p>
-        <ul className="defense-sources">
+        <ul className="defense-sources defense-sources-base">
           {protection.components
             .filter((part) => part.modifier !== 0)
             .map((part, index) => {
@@ -300,7 +300,7 @@ export function Armament(props: ScreenProps) {
               : "нет применимого БЗ"}
             .
           </p>
-          <ul className="defense-sources">
+          <ul className="defense-sources defense-sources-situational">
             {situational.components
               .filter((part) => part.modifier !== 0)
               .map((part, index) => (
