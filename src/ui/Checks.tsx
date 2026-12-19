@@ -132,6 +132,7 @@ export function Checks({ c }: { c: Character }) {
                   <li key={x.context}>
                     {x.label}: {plus(x.bonus)}
                     {x.immune ? " · Невосприимчивость" : ""}
+                    {x.source ? ` · Источник: ${x.source}` : ""}
                   </li>
                 ))}
               </ul>

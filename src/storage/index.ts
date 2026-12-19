@@ -13,6 +13,7 @@ import {
   containerType,
   containerCapacity,
   containerCount,
+  isFeedStock,
   owned,
 } from "../engine/equipment";
 import {
@@ -221,6 +222,17 @@ export function validateCharacter(input: unknown): Character {
   for (const item of c.items)
     if (ammunitionType(item) && !Number.isSafeInteger(item.quantity))
       throw new Error("Количество боеприпасов должно быть целым.");
+  for (const item of c.items) {
+    if (!item.feedFor) continue;
+    if (!isFeedStock(item))
+      throw new Error("Корм назначен не предмету фуража: " + item.name);
+    if (
+      !c.companions.some(
+        (x) => x.id === item.feedFor && x.kind === "animal",
+      )
+    )
+      throw new Error("Указан отсутствующий потребитель корма: " + item.name);
+  }
   for (const item of c.items)
     if (item.containerId && item.status === "owned" && item.quantity > 0) {
       const container = owned(c).find((x) => x.id === item.containerId);
@@ -256,6 +268,7 @@ export function validateCharacter(input: unknown): Character {
   ])
     if (new Set(list.map((x) => x.id)).size !== list.length)
       throw new Error("Внутри персонажа повторяются идентификаторы записей.");
+  const liveControlAnimations = new Set<string>();
   for (const effect of c.magic.effects) {
     const spellName = spellById[effect.formulaId]?.name;
     const live =
@@ -281,12 +294,30 @@ export function validateCharacter(input: unknown): Character {
               throw new Error(
                 "Некорректная связь «Управления мёртвыми» с «Оживлением мёртвых».",
               );
+            const animationLive =
+              animation.active ||
+              ["active", "pending", "due", "suspended"].includes(
+                animation.status ?? "",
+              );
+            if (live && !animationLive)
+              throw new Error(
+                "Живой контроль мёртвых ссылается на завершённое «Оживление мёртвых».",
+              );
+            if (live && liveControlAnimations.has(target.animationEffectId))
+              throw new Error(
+                "Запись «Оживления мёртвых» подчинена несколькими контролями.",
+              );
+            if (live) liveControlAnimations.add(target.animationEffectId);
           }
         if (!effect.undeadTargets.length && live)
           throw new Error(
             "У «Управления мёртвыми» не указаны подчинённые мертвецы.",
           );
         if (effect.undeadTargets.length) {
+          if (live && !effect.maintenance)
+            throw new Error(
+              "У «Управления мёртвыми» отсутствует поддержание.",
+            );
           effect.targetCount = effect.undeadTargets.length;
           if (effect.maintenance)
             effect.maintenance.cost = effect.undeadTargets.length;

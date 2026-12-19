@@ -262,9 +262,10 @@ export function recordNaturalMaterialOutcome(
 export function naturalMaterialSavingEffect(
   c: Character,
   context: string,
-): { bonus: number; immune: boolean } {
+): { bonus: number; immune: boolean; sources: string[] } {
   let bonus = 0,
     immune = false;
+  const sources = new Set<string>();
   for (const item of c.items) {
     const material = naturalMaterialOf(item);
     if (
@@ -276,30 +277,47 @@ export function naturalMaterialSavingEffect(
       continue;
     if (material.id === "шкура-беитира") {
       if (item.naturalActive !== true && !item.equipped) continue;
-      if (context === "weather")
+      if (context === "weather") {
         bonus = Math.max(bonus, naturalMaterialAwakened(item) ? 3 : 1);
+        sources.add(material.name);
+      }
       continue;
     }
     if (!naturalMaterialEffectActive(item)) continue;
     const id = material.id;
-    if (id === "беитириус" && context === "lightning") bonus = Math.max(bonus, 3);
-    else if (id === "лисья-шкура" && context === "enchantment")
+    if (id === "беитириус" && context === "lightning") {
+      bonus = Math.max(bonus, 3);
+      sources.add(material.name);
+    } else if (id === "лисья-шкура" && context === "enchantment") {
       bonus = Math.max(bonus, 2);
-    else if (
+      sources.add(material.name);
+    } else if (
       id === "портулак" &&
       ["enchantment", "madness"].includes(context)
-    )
+    ) {
       bonus = Math.max(bonus, 2);
-    else if (id === "рябина" && context === "magic") bonus = Math.max(bonus, 1);
-    else if (id === "белый-кремень" && context === "possession")
+      sources.add(material.name);
+    } else if (id === "рябина" && context === "magic") {
+      bonus = Math.max(bonus, 1);
+      sources.add(material.name);
+    } else if (id === "белый-кремень" && context === "possession") {
       immune = true;
-    else if (id === "бирюза" && context === "hatred") immune = true;
-    else if (id === "лазурит" && ["madness", "hatred"].includes(context))
+      sources.add(material.name);
+    } else if (id === "бирюза" && context === "hatred") {
       immune = true;
-    else if (id === "сердце-чибиса" && context === "memory") immune = true;
-    else if (id === "пух-птенца-рух" && context === "fear") immune = true;
+      sources.add(material.name);
+    } else if (id === "лазурит" && ["madness", "hatred"].includes(context)) {
+      immune = true;
+      sources.add(material.name);
+    } else if (id === "сердце-чибиса" && context === "memory") {
+      immune = true;
+      sources.add(material.name);
+    } else if (id === "пух-птенца-рух" && context === "fear") {
+      immune = true;
+      sources.add(material.name);
+    }
   }
-  return { bonus, immune };
+  return { bonus, immune, sources: [...sources] };
 }
 export function activeNaturalMaterialEffects(c: Character) {
   return c.items.flatMap((item) => {

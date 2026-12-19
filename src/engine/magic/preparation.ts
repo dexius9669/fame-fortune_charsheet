@@ -47,6 +47,8 @@ export function startCast(
     );
   if (modifiers(c).blocksMagic)
     throw new Error("Текущее состояние препятствует подготовке магии.");
+  // Current Charms have no explicit non-verbal exceptions in the catalog;
+  // Runes are traced/drawn and are not blocked automatically.
   if (naturalMaterialBlocksSpeech(c) && formula.group !== "rune")
     throw new Error(
       formula.group === "song"

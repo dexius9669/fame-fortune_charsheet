@@ -10,7 +10,9 @@ export function pendingMagicEvents(c: Character) {
       e.maintenance?.pending ||
       e.resistance?.pending ||
       e.status === "pending" ||
-      (!!e.reviewRequired?.length && e.active),
+      (!!e.reviewRequired?.length &&
+        (e.active ||
+          ["active", "due", "suspended", "pending"].includes(e.status ?? ""))),
   );
 }
 export function requireResolvedEvents(c: Character) {

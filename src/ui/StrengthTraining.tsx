@@ -14,6 +14,11 @@ export function StrengthTraining({
   compact = false,
 }: Pick<ScreenProps, "c" | "change"> & { compact?: boolean }) {
   const stored = c.generation.strengthTraining;
+  const legacyCampaign =
+    c.mode === "campaign" &&
+    !!stored &&
+    stored.levels > 0 &&
+    stored.startStrength === undefined;
   const base =
     c.mode === "campaign" && stored?.startStrength !== undefined
       ? stored.startStrength
@@ -27,14 +32,23 @@ export function StrengthTraining({
     <div className={`strength-training${compact ? " compact" : ""}`}>
       <h3>Повышение Силы за счёт начального образования</h3>
       <p>
-        Сила: <b>{base}</b>
-        {levels > 0 && (
+        {legacyCampaign ? (
           <>
-            {" "}
-            → <b>{current}</b> (+{levels}; {fmtDays(spent)})
+            Начальная тренировка Силы: +{levels} за {fmtDays(spent)}; исходная
+            Сила в старой записи не зафиксирована.
+          </>
+        ) : (
+          <>
+            Сила: <b>{base}</b>
+            {levels > 0 && (
+              <>
+                {" "}
+                → <b>{current}</b> (+{levels}; {fmtDays(spent)})
+              </>
+            )}
+            .
           </>
         )}
-        .
       </p>
       {c.mode === "creation" ? (
         <>

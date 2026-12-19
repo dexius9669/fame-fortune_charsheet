@@ -271,6 +271,7 @@ export function activeSaveBonuses(c: Character) {
       context,
       label,
       ...savingBonus(c, context),
+      source: saveContextSources(c, context).join(" · "),
     }))
     .filter((x) => x.bonus !== 0 || x.immune);
 }
@@ -281,10 +282,45 @@ export function animalPatronActive(c: Character) {
     (hasSorcery(c) || !!patron.refereeException?.trim())
   );
 }
-export function specificSavingBonus(
+function itemSaveContribution(
   c: Character,
-  context: SaveContext = "general",
-) {
+  x: Item,
+  context: SaveContext,
+): { bonus: number; immune: boolean } {
+  const id = x.magic.effectId,
+    save = x.magic.save;
+  const immune =
+    (id === "Агат" && context === "poison") ||
+    (id === "Жабий камень" && context === "curse") ||
+    (id === "Воздух" && context === "soul") ||
+    (id === "Топаз" && context === "fear") ||
+    (id === "Алмаз" &&
+      x.magic.activeMode === "protection" &&
+      ["madness", "illusion"].includes(context));
+  let bonus = 0;
+  if (["Колокольчики", "Жабий камень", "Воздух"].includes(id))
+    bonus = context === "magic" ? save : 0;
+  else if (id === "Распятие")
+    bonus = ["magic", "dark-disaster"].includes(context)
+      ? Math.max(1, save)
+      : 0;
+  else if (id === "Жёлудь")
+    bonus = context === "lightning" ? Math.max(3, save) : save;
+  else if (id === "Агат" && ["weather", "lightning"].includes(context))
+    bonus = Math.max(2, save);
+  else if (id === "Бык" && !x.magic.activeMode) bonus = 0;
+  else if (
+    id === "Бык" &&
+    x.magic.activeMode &&
+    ["weather", "lightning"].includes(context)
+  )
+    bonus = Math.max(1, save);
+  else if (x.magic.gift === "Меч заклинаний")
+    bonus = context === "magic" && !hasSorcery(c) ? 1 : 0;
+  else bonus = Math.max(save, context === "magic" ? x.magic.M : 0);
+  return { bonus, immune };
+}
+function rawSavingBonus(c: Character, context: SaveContext) {
   const active = c.items.filter(
     (x) =>
       x.status === "owned" &&
@@ -292,45 +328,33 @@ export function specificSavingBonus(
       x.location === "self" &&
       x.equipped,
   );
-  const bonuses = active.map((x) => {
-    const id = x.magic.effectId,
-      save = x.magic.save;
-    if (["Колокольчики", "Жабий камень", "Воздух"].includes(id))
-      return context === "magic" ? save : 0;
-    if (id === "Распятие")
-      return ["magic", "dark-disaster"].includes(context)
-        ? Math.max(1, save)
-        : 0;
-    if (id === "Жёлудь")
-      return context === "lightning" ? Math.max(3, save) : save;
-    if (id === "Агат" && ["weather", "lightning"].includes(context))
-      return Math.max(2, save);
-    if (id === "Бык" && !x.magic.activeMode) return 0;
-    if (
-      id === "Бык" &&
-      x.magic.activeMode &&
-      ["weather", "lightning"].includes(context)
-    )
-      return Math.max(1, save);
-    if (x.magic.gift === "Меч заклинаний")
-      return context === "magic" && !hasSorcery(c) ? 1 : 0;
-    return Math.max(save, context === "magic" ? x.magic.M : 0);
-  });
-  if (animalPatronActive(c) && context === "magic") bonuses.push(1);
+  let bonus = 0,
+    immune = false;
+  const sources = new Set<string>();
+  for (const item of active) {
+    const contribution = itemSaveContribution(c, item, context);
+    bonus = Math.max(bonus, contribution.bonus);
+    immune = immune || contribution.immune;
+    if (contribution.bonus > 0 || contribution.immune)
+      sources.add(item.name);
+  }
+  if (animalPatronActive(c) && context === "magic") {
+    bonus = Math.max(bonus, 1);
+    const species = c.magic.animalPatron?.species.trim();
+    sources.add(species ? `Покровитель: ${species}` : "Покровитель животных");
+  }
   const material = naturalMaterialSavingEffect(c, context);
-  const immune =
-    material.immune ||
-    active.some(
-      (x) =>
-        (x.magic.effectId === "Агат" && context === "poison") ||
-        (x.magic.effectId === "Жабий камень" && context === "curse") ||
-        (x.magic.effectId === "Воздух" && context === "soul") ||
-        (x.magic.effectId === "Топаз" && context === "fear") ||
-        (x.magic.effectId === "Алмаз" &&
-          x.magic.activeMode === "protection" &&
-          ["madness", "illusion"].includes(context)),
-    );
-  return { bonus: Math.max(0, ...bonuses, material.bonus), immune };
+  bonus = Math.max(bonus, material.bonus);
+  immune = immune || material.immune;
+  for (const source of material.sources) sources.add(source);
+  return { bonus, immune, sources: [...sources] };
+}
+export function specificSavingBonus(
+  c: Character,
+  context: SaveContext = "general",
+) {
+  const { bonus, immune } = rawSavingBonus(c, context);
+  return { bonus, immune };
 }
 /** Specific magical protections and general protection vs Charms share one save purpose. */
 const compatibleMagicContexts = new Set<SaveContext>([
@@ -346,6 +370,14 @@ export function savingBonus(c: Character, context: SaveContext = "general") {
     bonus: Math.max(specific.bonus, magic.bonus),
     immune: specific.immune,
   };
+}
+export function saveContextSources(c: Character, context: SaveContext) {
+  const raw = rawSavingBonus(c, context);
+  if (!compatibleMagicContexts.has(context)) return raw.sources;
+  const magic = rawSavingBonus(c, "magic");
+  return magic.bonus > raw.bonus
+    ? magic.sources
+    : [...new Set([...raw.sources, ...magic.sources])];
 }
 
 /** Losing contact clears the temporary projection; irreversible results stay in the ledger. */

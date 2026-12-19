@@ -10,6 +10,7 @@ import {
   containerType,
   containerCount,
   containerCapacity,
+  isFeedStock,
 } from "./equipment/items";
 import { sum } from "./core";
 
@@ -130,7 +131,9 @@ export function logistics(c: Character) {
   for (const animal of animals) {
     // A feed item carries one consumer; the same units are never counted twice.
     const feed = sum(
-      available.filter((x) => x.feedFor === animal.id).map((x) => x.quantity),
+      available
+        .filter((x) => x.feedFor === animal.id && isFeedStock(x))
+        .map((x) => x.quantity),
     );
     consumers.push({
       id: animal.id,

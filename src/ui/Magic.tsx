@@ -41,7 +41,7 @@ import {
 import { count } from "./text";
 
 function AnimalPatron({ c, change }: Pick<ScreenProps, "c" | "change">) {
-  if (!hasSorcery(c) && !c.magic.animalPatron) return null;
+  if (!arts(c).length && !c.magic.animalPatron) return null;
   const patron = c.magic.animalPatron ?? {
     species: "",
     active: false,

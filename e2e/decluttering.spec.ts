@@ -110,6 +110,58 @@ test("UX-02 защита: только БЗ, источники и фактич�
   await expect(defense).not.toContainText("Щит +1");
 });
 
+test("UX-02 контекст посвящения и доспеха цели привязан к своей строке оружия", async ({
+  page,
+}) => {
+  const c = person();
+  c.mode = "campaign";
+  c.traits.base.strength = 7;
+  const mace = makeItem("mace");
+  const sword = makeItem("shortsword");
+  sword.magic.enchanted = true;
+  sword.magic.B = 2;
+  sword.magic.dedicationTarget = "Тролли";
+  c.items.push(mace, sword);
+  await load(page, c);
+  const table = page.getByRole("table", { name: "Вооружение" });
+  const swordRow = table.locator(`tr[data-weapon="${sword.id}"]`);
+  const maceRow = table.locator(`tr[data-weapon="${mace.id}"]`);
+  const maceWounds = await maceRow.locator(".weapon-wounds").textContent();
+  await expect(
+    page.getByLabel("Доспех цели для профиля атаки", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByLabel("Контекст посвящения оружия", { exact: true }),
+  ).toHaveCount(0);
+  await swordRow.getByRole("button").click();
+  const details = page.locator("#selected-weapon");
+  const dedication = details.getByLabel(`Посвящение оружия: ${sword.name}`, {
+    exact: true,
+  });
+  await expect(dedication).toBeVisible();
+  await expect(details.getByText("Б +4")).toBeVisible();
+  await expect(details.getByText("Б +1")).toBeVisible();
+  await dedication.selectOption("favored");
+  await expect(maceRow.locator(".weapon-wounds")).toHaveText(maceWounds ?? "");
+  await maceRow.getByRole("button").click();
+  const armorTarget = page
+    .locator("#selected-weapon")
+    .getByLabel(`Доспех цели: ${mace.name}`, { exact: true });
+  await expect(armorTarget).toBeVisible();
+  await expect(
+    page
+      .locator("#selected-weapon")
+      .getByLabel(`Посвящение оружия: ${mace.name}`, { exact: true }),
+  ).toHaveCount(0);
+  await expect(page.locator("#selected-weapon")).toContainText(
+    "оружие не считается тяжёлым",
+  );
+  await armorTarget.selectOption("superheavy");
+  await expect(page.locator("#selected-weapon")).toContainText(
+    "оружие считается тяжёлым",
+  );
+});
+
 test("UX-03 проверки: компактная памятка с Моралью, Паникой, Рассудком и Безумием", async ({
   page,
 }) => {

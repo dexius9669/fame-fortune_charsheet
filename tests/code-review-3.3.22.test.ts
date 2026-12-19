@@ -32,11 +32,13 @@ import {
   setNaturalMaterialActive,
 } from "../src/engine/natural-materials";
 import {
+  saveContextSources,
   savingBonus,
   specificSavingBonus,
 } from "../src/engine/magic-items";
 import { exportCharacter, validateCharacter } from "../src/storage";
 import { Armament } from "../src/ui/Armament";
+import { Magic } from "../src/ui/Magic";
 
 function controlCast(
   c: ReturnType<typeof caster>,
@@ -193,6 +195,35 @@ describe("код-ревью 3.3.22: управление мёртвыми", () =
     expect(le.maintenance?.cost).toBe(2);
     expect(le.reviewRequired).toEqual([]);
   });
+  it("M1/M6: живой контроль без поддержания, с завершённым оживлением или дублем отклоняется", () => {
+    const c = darkCaster();
+    const a = animation(c, "Труп А");
+    const control = controlCast(c, [a.id], "А")!;
+    const raw = () => JSON.parse(exportCharacter(c)).character;
+    const withoutMaintenance = raw();
+    delete withoutMaintenance.magic.effects.find(
+      (e: { id: string }) => e.id === control.id,
+    ).maintenance;
+    expect(() => validateCharacter(withoutMaintenance)).toThrow(/поддержание/);
+
+    const endedAnimation = raw();
+    const animationRaw = endedAnimation.magic.effects.find(
+      (e: { id: string }) => e.id === a.id,
+    );
+    animationRaw.active = false;
+    animationRaw.status = "ended";
+    expect(() => validateCharacter(endedAnimation)).toThrow(/завершённое/);
+
+    const duplicated = raw();
+    const controlRaw = duplicated.magic.effects.find(
+      (e: { id: string }) => e.id === control.id,
+    );
+    duplicated.magic.effects.push({
+      ...structuredClone(controlRaw),
+      id: "second-control",
+    });
+    expect(() => validateCharacter(duplicated)).toThrow(/несколькими/);
+  });
 });
 
 describe("код-ревью 3.3.22: фураж и нагрузка", () => {
@@ -249,6 +280,31 @@ describe("код-ревью 3.3.22: фураж и нагрузка", () => {
     returnPurchase(c, fodderId);
     expect(c.items.some((x) => x.id === fodderId)).toBe(false);
   });
+  it("m2: назначение корма проверяется при импорте", () => {
+    const c = person();
+    c.money.gold = 10;
+    buyItem(c, "warhorse");
+    const horse = c.companions[0];
+    const ration = makeItem("ration");
+    ration.feedFor = horse.id;
+    c.items.push(ration);
+    expect(() =>
+      validateCharacter(JSON.parse(exportCharacter(c)).character),
+    ).toThrow(/фуража/);
+    const c2 = person();
+    c2.money.gold = 10;
+    buyItem(c2, "warhorse");
+    const horse2 = c2.companions[0];
+    const fodderId = buyItem(c2, "fodder", 2, horse2.id);
+    assignFeed(c2, fodderId, horse2.id);
+    const broken = JSON.parse(exportCharacter(c2));
+    broken.character.items.find(
+      (x: { id: string }) => x.id === fodderId,
+    ).feedFor = "missing-animal";
+    expect(() => validateCharacter(broken.character)).toThrow(
+      /потребитель/,
+    );
+  });
   it("R10: обычные самоцветы считают начатые 12, остальные материалы требуют оценки", () => {
     for (const [quantity, load] of [
       [1, 1],
@@ -300,7 +356,21 @@ describe("код-ревью 3.3.22: оружие и магия", () => {
     );
     expect(html).not.toContain("Доспех цели для профиля атаки");
     expect(html).not.toContain("Контекст посвящения оружия");
+    expect(html).not.toContain("Посвящение оружия для этой строки");
+    expect(html).not.toContain("Доспех цели для условного тяжёлого пробития");
     expect(html).toContain("Ситуативные варианты защиты");
+  });
+  it("UI R08: персонаж с одним искусством фэйри может внести исключение Рефери", () => {
+    const c = person();
+    c.mode = "campaign";
+    c.magic.arts = [
+      { id: "fae", initialLimit: 10, acquiredMind: 10, at: "Тест" },
+    ];
+    const html = renderToStaticMarkup(
+      createElement(Magic, { c, change: () => {}, notice: () => {} }),
+    );
+    expect(html).toContain("Покровители животных");
+    expect(html).toContain("Исключение Рефери");
   });
   it("R06: лисья шкура запрещает Песни и словесные Чары, но не все Руны", () => {
     const c = caster(40);
@@ -351,6 +421,8 @@ describe("код-ревью 3.3.22: оружие и магия", () => {
     expect(activeNaturalMaterialEffects(c)[0].summary).toMatch(
       /астральных.*эдимму/,
     );
+    expect(saveContextSources(c, "possession")).toContain("Белый кремень");
+    expect(saveContextSources(c, "soul")).not.toContain("Белый кремень");
     const air = charm("Воздух");
     c.items.push(air);
     equip(c, air.id, true);

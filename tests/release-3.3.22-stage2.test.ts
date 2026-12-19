@@ -263,6 +263,7 @@ describe("3.3.22: природные магические материалы", (
       label: "Против ненависти и злобы",
       bonus: 0,
       immune: true,
+      source: "Бирюза",
     });
     expect(activeNaturalMaterialEffects(c)).toMatchObject([
       { materialId: "бирюза", name: "Бирюза" },
