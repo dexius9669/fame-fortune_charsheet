@@ -228,8 +228,17 @@ export function finishCreation(c: Character) {
   const errors = creationErrors(c);
   if (errors.length) throw new Error(errors[0]);
   if ((c.generation.strengthTraining?.levels ?? 0) > 0) {
-    const days = strengthTrainingCost(c);
-    if (days !== null) c.generation.strengthTraining!.days = days;
+    const start = strengthTrainingStart(c);
+    const days = strengthTrainingCostFor(
+      start,
+      c.generation.strengthTraining!.levels,
+    );
+    if (days !== null)
+      c.generation.strengthTraining = {
+        ...c.generation.strengthTraining!,
+        startStrength: start,
+        days,
+      };
   }
   const t = permanentScores(c);
   if (c.vitals.initialWoundLimit === null)

@@ -3,7 +3,10 @@ import { z } from "zod";
 import { characterSchema, type Character } from "../model/character";
 import { courseById, gearById, naturalMaterialById, spellById } from "../data";
 import { reconcilePreparation } from "../engine/magic";
-import { strengthTrainingCostFor } from "../engine/core";
+import {
+  strengthTrainingCostFor,
+  strengthTrainingStart,
+} from "../engine/core";
 import { migrateCharacter } from "./migrations";
 import {
   ammunitionType,
@@ -64,17 +67,41 @@ export function validateCharacter(input: unknown): Character {
       throw new Error(
         "Начальная тренировка Силы недоступна при удвоенном возрасте.",
       );
-    const start =
-      c.traits.base.strength +
-      c.traits.permanent.strength -
-      c.traits.ageLoss.strength;
-    const days = strengthTrainingCostFor(start, training.levels);
-    if (days === null)
-      throw new Error(
-        "Начальная тренировка Силы ограничена значениями 2–12.",
+    if (c.mode === "creation") {
+      const days = strengthTrainingCostFor(
+        strengthTrainingStart(c),
+        training.levels,
       );
-    training.days = days;
-  } else if (training) training.days = 0;
+      if (days === null)
+        throw new Error(
+          "Начальная тренировка Силы ограничена значениями 2–12.",
+        );
+      training.days = days;
+      delete training.startStrength;
+    } else if (training.startStrength === undefined) {
+      // Legacy campaign records kept their fixed spending even without a start value.
+      if (training.days <= 0)
+        throw new Error(
+          "Не указана зафиксированная стоимость начальной тренировки Силы.",
+        );
+    } else {
+      const days = strengthTrainingCostFor(
+        training.startStrength,
+        training.levels,
+      );
+      if (days === null)
+        throw new Error(
+          "Начальная тренировка Силы ограничена значениями 2–12.",
+        );
+      if (training.days !== days)
+        throw new Error(
+          "Стоимость начальной тренировки Силы не совпадает с зафиксированными данными.",
+        );
+    }
+  } else if (training) {
+    training.days = 0;
+    delete training.startStrength;
+  }
   for (const id of c.magic.known)
     if (!Object.hasOwn(spellById, id))
       throw new Error(

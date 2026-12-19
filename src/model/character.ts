@@ -304,6 +304,8 @@ export const characterSchema = z
           .object({
             levels: nonnegative.int().max(12).default(0),
             days: nonnegative.default(0),
+            /** Fixed at finishCreation; later trait changes never rewrite history. */
+            startStrength: finite.optional(),
           })
           .passthrough()
           .optional(),

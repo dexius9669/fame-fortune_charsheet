@@ -2,9 +2,15 @@ import { describe, expect, it } from "vitest";
 import { catalogs } from "../src/data";
 import {
   effectiveScores,
+  permanentScores,
   strengthTrainingDays,
   woundLimit,
 } from "../src/engine/core";
+import {
+  changeTrait,
+  finishCreation,
+  setStrengthTraining,
+} from "../src/engine/character";
 import {
   buyItem,
   itemDefinition,
@@ -46,7 +52,14 @@ import {
   logisticsRecommendations,
 } from "../src/engine/logistics";
 import { waterStock } from "../src/engine/expedition";
-import { exportCharacter, importJson, validateCharacter } from "../src/storage";
+import {
+  STORAGE_KEY,
+  exportCharacter,
+  importJson,
+  loadRepository,
+  saveRepository,
+  validateCharacter,
+} from "../src/storage";
 import { caster, charm } from "./viii-1-helpers";
 import { person } from "./helpers";
 import type { Character } from "../src/model/character";
@@ -533,18 +546,91 @@ describe("3.3.22: валидация начальной тренировки С�
     c.generation.strengthTraining = { levels: 1, days: 0 };
     expect(() => validateCharacter(exported(c))).toThrow(/удвоенном/);
   });
-  it("нормализует дни тренировки при импорте и в кампании", () => {
+  it("сохраняет зафиксированные дни и стартовую Силу независимо от поздних поправок", () => {
     const c = person();
     c.mode = "campaign";
-    c.generation.strengthTraining = { levels: 1, days: 0 };
+    c.generation.strengthTraining = { levels: 1, days: 60, startStrength: 2 };
     const d = validateCharacter(exported(c));
-    expect(d.generation.strengthTraining!.days).toBeGreaterThan(0);
-    expect(strengthTrainingDays(d)).toBe(d.generation.strengthTraining!.days);
-    c.generation.strengthTraining = { levels: 1, days: 999 };
-    const e = validateCharacter(exported(c));
-    expect(e.generation.strengthTraining!.days).toBe(
-      d.generation.strengthTraining!.days,
-    );
+    expect(d.generation.strengthTraining).toEqual({
+      levels: 1,
+      days: 60,
+      startStrength: 2,
+    });
+    expect(strengthTrainingDays(d)).toBe(60);
+    // Legacy record without startStrength keeps its already fixed spending.
+    c.generation.strengthTraining = { levels: 1, days: 60 };
+    const legacy = validateCharacter(exported(c));
+    expect(legacy.generation.strengthTraining).toEqual({
+      levels: 1,
+      days: 60,
+    });
+    c.generation.strengthTraining = { levels: 1, days: 0 };
+    expect(() => validateCharacter(exported(c))).toThrow(/стоимость/);
+    c.generation.strengthTraining = {
+      levels: 1,
+      days: 999,
+      startStrength: 2,
+    };
+    expect(() => validateCharacter(exported(c))).toThrow(/не совпадает/);
     expect(roundtrip(d)).toEqual(d);
+  });
+  it("2→3 с последующей постоянной поправкой −1 открывает обоих персонажей из хранилища", () => {
+    const memory = () => {
+      const data = new Map<string, string>();
+      return {
+        data,
+        getItem: (key: string) => data.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          data.set(key, value);
+        },
+      };
+    };
+    const c = person();
+    c.traits.base.strength = 2;
+    setStrengthTraining(c, 1);
+    finishCreation(c);
+    expect(c.generation.strengthTraining).toEqual({
+      levels: 1,
+      days: 60,
+      startStrength: 2,
+    });
+    changeTrait(c, "strength", -1);
+    expect(permanentScores(c).strength).toBe(2);
+    const other = person();
+    other.identity.name = "Второй";
+    other.mode = "campaign";
+    const store = memory();
+    const saved = saveRepository(
+      { version: 1, revision: 0, activeId: c.id, characters: [c, other] },
+      0,
+      store,
+    );
+    const loaded = loadRepository(store);
+    expect(loaded.error).toBe("");
+    expect(loaded.repository.characters).toHaveLength(2);
+    expect(loaded.repository.characters[0].generation.strengthTraining).toEqual(
+      { levels: 1, days: 60, startStrength: 2 },
+    );
+    expect(saved.revision).toBe(1);
+    expect(store.data.has(STORAGE_KEY)).toBe(true);
+  });
+  it("5→7 сохраняет 180 дней после поздней постоянной поправки +2", () => {
+    const c = person();
+    Object.assign(c.traits.base, { strength: 5, health: 5, dexterity: 5 });
+    setStrengthTraining(c, 2);
+    finishCreation(c);
+    expect(c.generation.strengthTraining).toEqual({
+      levels: 2,
+      days: 180,
+      startStrength: 5,
+    });
+    changeTrait(c, "strength", 2);
+    const restored = roundtrip(c);
+    expect(restored.generation.strengthTraining).toEqual({
+      levels: 2,
+      days: 180,
+      startStrength: 5,
+    });
+    expect(strengthTrainingDays(restored)).toBe(180);
   });
 });

@@ -13,7 +13,11 @@ export function StrengthTraining({
   change,
   compact = false,
 }: Pick<ScreenProps, "c" | "change"> & { compact?: boolean }) {
-  const base = strengthTrainingStart(c);
+  const stored = c.generation.strengthTraining;
+  const base =
+    c.mode === "campaign" && stored?.startStrength !== undefined
+      ? stored.startStrength
+      : strengthTrainingStart(c);
   const levels = strengthTrainingLevels(c);
   const current = base + levels;
   const spent = strengthTrainingDays(c);
