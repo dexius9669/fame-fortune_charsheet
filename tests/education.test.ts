@@ -10,10 +10,12 @@ import {
 import { person, trained, magician } from "./helpers";
 import { arts } from "../src/engine/magic";
 import {
+  educationOffer,
   educationTopicLabel,
   includedTraining,
   studyTopic,
 } from "../src/presentation/education";
+import { courseById } from "../src/data";
 
 describe("Три примера начального образования из книги", () => {
   it("Егерь: 46 месяцев 12 дней, остаток 1 месяц 18 дней", () => {
@@ -344,5 +346,43 @@ describe("Названия полей специализации програм�
   it("Инженерная область показывается авторским названием без добавки", () => {
     const c = person();
     expect(studyTopic(makeStudy(c, "engineer", "Военная"))).toBe("Военная");
+  });
+});
+
+describe("Валидация тем открытых курсов и грантов", () => {
+  it.each([
+    ["animal-training", "animal-training:"],
+    ["veterinary", ""],
+    ["ship-role", ""],
+    ["craft:музыкант", "music"],
+    ["sailor", "weapon:dagger"],
+  ])("пустая тема %s — ошибка и отсутствие грантов", (id, grant) => {
+    const c = person();
+    trained(c, id, "");
+    const result = educationResult(c);
+    expect(result.issues.map((x) => x.code)).toContain("topic_required");
+    const entry = result.entries.at(-1)!;
+    expect(entry.grants).toEqual([]);
+    if (grant) expect(result.known.has(grant)).toBe(false);
+  });
+  it("невалидная тема Инженера не даёт скидку следующей специализации", () => {
+    const clean = person();
+    const bad = person();
+    trained(bad, "engineer", "Флотская");
+    expect(educationResult(bad).issues.map((x) => x.code)).toContain(
+      "engineer_topic_invalid",
+    );
+    expect(educationResult(bad).known.has("engineer:флотская")).toBe(false);
+    expect(makeStudy(bad, "engineer", "Военная").assignedDays).toBe(
+      makeStudy(clean, "engineer", "Военная").assignedDays,
+    );
+  });
+  it("educationOffer не сообщает «Доступно» при обязательной теме", () => {
+    const c = person();
+    const offer = educationOffer(c, courseById["animal-training"], "");
+    expect(offer.available).toBe(false);
+    expect(offer.topicRequired).toBe(true);
+    expect(offer.reason).not.toBe("Доступно");
+    expect(offer.reason).toContain("Укажите");
   });
 });

@@ -130,7 +130,10 @@ export function educationOffer(
   const budgetError = c.mode === "creation" && time > education.remaining;
   const topicRequired = needsTopic(target.id) && !topic.trim();
   const topicErrors = errors.filter(
-    (x) => !/Укажите язык|сначала необходимо знать устный язык/.test(x),
+    (x) =>
+      !/Укажите (?:тему, язык, область или специальность курса|язык)|сначала необходимо знать устный язык/.test(
+        x,
+      ),
   );
   const reason = same
     ? "Уже выбрано"
@@ -138,11 +141,13 @@ export function educationOffer(
       ? "Входит в освоенную подготовку"
       : errors.length
         ? errors.join(" ")
-        : budgetError
-          ? "Недостаточно времени"
-          : plan.days < plan.fullDays
-            ? plan.reason
-            : "Доступно";
+        : topicRequired
+          ? "Укажите тему, язык, область или специальность курса."
+          : budgetError
+            ? "Недостаточно времени"
+            : plan.days < plan.fullDays
+              ? plan.reason
+              : "Доступно";
   return {
     entry,
     plan,

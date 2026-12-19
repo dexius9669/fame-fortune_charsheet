@@ -3,6 +3,7 @@ import { z } from "zod";
 import { characterSchema, type Character } from "../model/character";
 import { courseById, gearById, naturalMaterialById, spellById } from "../data";
 import { reconcilePreparation } from "../engine/magic";
+import { strengthTrainingCostFor } from "../engine/core";
 import { migrateCharacter } from "./migrations";
 import {
   ammunitionType,
@@ -57,6 +58,23 @@ export function validateCharacter(input: unknown): Character {
     );
   }
   const c = parsed.data;
+  const training = c.generation.strengthTraining;
+  if (training && training.levels > 0) {
+    if (c.generation.doubled)
+      throw new Error(
+        "Начальная тренировка Силы недоступна при удвоенном возрасте.",
+      );
+    const start =
+      c.traits.base.strength +
+      c.traits.permanent.strength -
+      c.traits.ageLoss.strength;
+    const days = strengthTrainingCostFor(start, training.levels);
+    if (days === null)
+      throw new Error(
+        "Начальная тренировка Силы ограничена значениями 2–12.",
+      );
+    training.days = days;
+  } else if (training) training.days = 0;
   for (const id of c.magic.known)
     if (!Object.hasOwn(spellById, id))
       throw new Error(

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { catalogs } from "../src/data";
-import { effectiveScores, woundLimit } from "../src/engine/core";
+import {
+  effectiveScores,
+  strengthTrainingDays,
+  woundLimit,
+} from "../src/engine/core";
 import {
   itemDefinition,
   makeItem,
@@ -472,5 +476,35 @@ describe("3.3.22: начертательная магия", () => {
         notes: "Сверх предела",
       }),
     ).toThrow(/предел/);
+  });
+});
+
+describe("3.3.22: валидация начальной тренировки Силы", () => {
+  const exported = (c: Character) => JSON.parse(exportCharacter(c)).character;
+  it("отклоняет импорт с Силой выше 12", () => {
+    const c = person();
+    c.traits.base.strength = 12;
+    c.generation.strengthTraining = { levels: 12, days: 0 };
+    expect(() => validateCharacter(exported(c))).toThrow(/2–12/);
+  });
+  it("отклоняет тренировку при удвоенном возрасте", () => {
+    const c = person();
+    c.generation.doubled = true;
+    c.generation.strengthTraining = { levels: 1, days: 0 };
+    expect(() => validateCharacter(exported(c))).toThrow(/удвоенном/);
+  });
+  it("нормализует дни тренировки при импорте и в кампании", () => {
+    const c = person();
+    c.mode = "campaign";
+    c.generation.strengthTraining = { levels: 1, days: 0 };
+    const d = validateCharacter(exported(c));
+    expect(d.generation.strengthTraining!.days).toBeGreaterThan(0);
+    expect(strengthTrainingDays(d)).toBe(d.generation.strengthTraining!.days);
+    c.generation.strengthTraining = { levels: 1, days: 999 };
+    const e = validateCharacter(exported(c));
+    expect(e.generation.strengthTraining!.days).toBe(
+      d.generation.strengthTraining!.days,
+    );
+    expect(roundtrip(d)).toEqual(d);
   });
 });

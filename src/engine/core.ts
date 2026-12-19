@@ -109,8 +109,8 @@ export function strengthTrainingCost(c: Character): number | null {
 }
 export function strengthTrainingDays(c: Character) {
   const stored = c.generation.strengthTraining;
-  if (c.mode !== "creation" && stored && stored.levels > 0)
-    return stored.days ?? strengthTrainingCost(c) ?? 0;
+  if (c.mode !== "creation" && stored && stored.levels > 0 && stored.days > 0)
+    return stored.days;
   return strengthTrainingCost(c) ?? 0;
 }
 export function ageRow(age: number) {

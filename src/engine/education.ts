@@ -57,6 +57,17 @@ export function courseNeedsTopic(id: string) {
     ...openTopicCourses,
   ].includes(id);
 }
+export const validEngineerTopics = [
+  "гражданская",
+  "военная",
+  "морская гражданская",
+  "морская военная",
+];
+const topicIssueCodes: EducationIssueCode[] = [
+  "topic_required",
+  "engineer_topic_invalid",
+  "bow_topic_invalid",
+];
 function studyKey(id: string, topic: string) {
   return ["literacy", "engineer", ...openTopicCourses].includes(id)
     ? topicKey(id, topic)
@@ -204,7 +215,14 @@ export function planCourse(
     base = 90;
     reason = "Уже освоено обращение в ближнем бою";
   }
-  if (id === "engineer" && [...known].some((x) => x.startsWith("engineer:"))) {
+  if (
+    id === "engineer" &&
+    [...known].some(
+      (x) =>
+        x.startsWith("engineer:") &&
+        validEngineerTopics.includes(x.slice("engineer:".length)),
+    )
+  ) {
     base = 1350;
     reason = "Другая инженерная область";
   }
@@ -334,22 +352,14 @@ export function educationResult(c: Character) {
         code: "spoken_language_required",
         message: "Для грамотности сначала необходимо знать устный язык.",
       });
-    if (
-      ["literacy", "language", "lore", "engineer"].includes(entry.courseId) &&
-      !entry.topic.trim()
-    )
+    if (courseNeedsTopic(entry.courseId) && !entry.topic.trim())
       issues.push({
         code: "topic_required",
-        message: "Укажите язык, область или специальность курса.",
+        message: "Укажите тему, язык, область или специальность курса.",
       });
     if (
       entry.courseId === "engineer" &&
-      ![
-        "гражданская",
-        "военная",
-        "морская гражданская",
-        "морская военная",
-      ].includes(normalized(entry.topic))
+      !validEngineerTopics.includes(normalized(entry.topic))
     )
       issues.push({
         code: "engineer_topic_invalid",
@@ -395,7 +405,10 @@ export function educationResult(c: Character) {
         code: "study_progress_exceeded",
         message: "Пройденное время превышает назначенный срок.",
       });
-    if (complete)
+    if (
+      complete &&
+      !issues.some((issue) => topicIssueCodes.includes(issue.code))
+    )
       for (const grant of grantsFor(entry, c.identity.nativeLanguage)) {
         known.add(grant);
         grants.push(grant);

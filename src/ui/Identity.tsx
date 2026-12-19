@@ -17,6 +17,7 @@ import {
   quality,
   rollOrigin,
   rollTraits,
+  strengthTrainingDays,
   sum,
 } from "../engine/core";
 import { scores } from "../engine/equipment";
@@ -178,7 +179,7 @@ export function Identity({ c, change }: ScreenProps) {
           Исходные броски сохраняются отдельно. Числовые поправки Черт
           применяются только там, где их прямо задают правила.
           {(c.generation.strengthTraining?.levels ?? 0) > 0 &&
-            ` Включая начальную тренировку Силы +${c.generation.strengthTraining!.levels} (${fmtDays(c.generation.strengthTraining!.days ?? 0)}).`}
+            ` Включая начальную тренировку Силы +${c.generation.strengthTraining!.levels} (${fmtDays(strengthTrainingDays(c))}).`}
         </p>
       </Section>
       <details className="section details" open={!creation}>
