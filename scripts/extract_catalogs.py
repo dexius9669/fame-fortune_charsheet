@@ -309,7 +309,7 @@ for (line, row), identifier in zip(animal_rows, animal_ids):
 # New ships from the 3.3.22 vessel table are intentionally not added.
 gear.append(dict(
     id='boat', name='Небольшая лодка по реке', category='transport', priceBronze=2500,
-    packSize=1, load=0, loadGroup='', line=1390,
+    packSize=1, load=0, loadGroup='', line=1460,
     body='Вместимость 40; гексов/день 4; против течения 2; корм —; вода —',
     availability='common', capacity=40, speed=4, feed=0, water=0,
 ))

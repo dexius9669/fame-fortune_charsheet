@@ -19,6 +19,8 @@ import { Check, Field, Num, Rule, Select, type ScreenProps } from "../shared";
 function availabilityText(material: (typeof catalogs.naturalMaterials)[number]) {
   if (!material.availability)
     return "Доступность: местная фауна, охота и торговля (2к6 — Рефери)";
+  if (!material.awakeningRequired)
+    return `Доступность (2к6): ${material.availability.unawakened}`;
   return `Доступность (2к6): непробуждённый ${material.availability.unawakened}; пробуждённый ${material.availability.awakened}`;
 }
 
@@ -51,7 +53,10 @@ export function NaturalMaterialsCatalog({ change }: ScreenProps) {
         <Select
           label="Природный материал"
           value={chosen?.id ?? ""}
-          onChange={(s) => setMaterialId(s)}
+          onChange={(s) => {
+            setMaterialId(s);
+            setAwakened(false);
+          }}
           options={materials.map((x) => ({
             value: x.id,
             label: `${x.name} · ${naturalMaterialCategories[x.category]}`,
@@ -78,7 +83,13 @@ export function NaturalMaterialsCatalog({ change }: ScreenProps) {
         disabled={!chosen}
         onClick={() =>
           change((d) => {
-            d.items.push(makeNaturalMaterialItem(chosen.id, quantity, awakened));
+            d.items.push(
+              makeNaturalMaterialItem(
+                chosen.id,
+                quantity,
+                chosen.awakeningRequired && awakened,
+              ),
+            );
           })
         }
       >
@@ -161,7 +172,12 @@ export function NaturalMaterialItemCard({
             />
           ) : (
             <Check
-              label="Пассивное свойство действует (включено вручную)"
+              label={
+                material.awakeningRequired && !awakened &&
+                material.id !== "шкура-беитира"
+                  ? `Пассивное свойство действует (сначала отметьте пробуждение: ${material.name})`
+                  : `Пассивное свойство действует (включено вручную: ${material.name})`
+              }
               value={item.naturalActive === true}
               disabled={
                 material.awakeningRequired &&

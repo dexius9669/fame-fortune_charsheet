@@ -1,4 +1,5 @@
-// Independent transcription of rules 3.3.16, Appendix III (6862–7101).
+// Independent transcription of rules 3.3.22, Appendix III, «Амулеты и талисманы»
+// (docs/source-rules.md:8148–…).
 // Never import the implementation's property catalog to derive expectations.
 export const amuletOracle = [
   {

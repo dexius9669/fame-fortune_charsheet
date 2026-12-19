@@ -387,13 +387,15 @@ function ShopContent({
                     {!creation &&
                       "; наличие и проверку 2к6 определяет Рефери, покупка не блокируется."}
                   </p>
-                  {orderPrice !== null && (
-                    <p className="hint">
-                      Заказ отсутствующего оружия у мастера:{" "}
-                      {formatMoney(orderPrice)} (+50% к исходной цене{" "}
-                      {formatMoney(g.priceBronze!)}).
-                    </p>
-                  )}
+                  {orderPrice !== null &&
+                    availabilityOf(g) !== "common" && (
+                      <p className="hint">
+                        Если оружия нет в наличии, заказ у мастера:{" "}
+                        {formatMoney(orderPrice)} (+50% к исходной цене{" "}
+                        {formatMoney(g.priceBronze!)}). Обычное наличие
+                        оплачивается по обычной цене.
+                      </p>
+                    )}
                   {heavy && (
                     <p className="danger">
                       {g.category === "armor"

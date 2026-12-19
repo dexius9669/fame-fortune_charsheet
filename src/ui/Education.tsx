@@ -11,7 +11,11 @@ import {
   makeStudy,
   resolveCourse,
 } from "../engine/education";
-import { courseSummary, studyTopic } from "../presentation/education";
+import {
+  courseSummary,
+  educationTopicLabel,
+  studyTopic,
+} from "../presentation/education";
 import { gearById } from "../data";
 import { syncArts } from "../engine/magic";
 import {
@@ -117,7 +121,7 @@ export function Education({ c, change, notice }: ScreenProps) {
                           />
                         ) : (
                           <Field
-                            label="Уточнение курса"
+                            label={educationTopicLabel(entry.courseId)}
                             value={entry.topic}
                             onChange={(s) =>
                               change((d) => {

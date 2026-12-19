@@ -133,7 +133,7 @@ function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
       </p>
       {!needsReview && live && m && formulaName === "Управление мёртвыми" && (
         <Num
-          label="Мертвецов под контролем (0 — отпустить всех)"
+          label={`Мертвецов под контролем: ${e.target || e.name} (0 — отпустить всех)`}
           min={0}
           max={1000}
           value={e.targetCount ?? m.cost}

@@ -261,6 +261,14 @@ export function OriginStep(props: ScreenProps) {
                     </dd>
                   </dl>
                   <button
+                    disabled={
+                      (c.generation.strengthTraining?.levels ?? 0) > 0
+                    }
+                    title={
+                      (c.generation.strengthTraining?.levels ?? 0) > 0
+                        ? "Сначала отмените повышение Силы за счёт начального образования."
+                        : undefined
+                    }
                     onClick={() =>
                       change((d) => {
                         doubleAge(d);
@@ -270,6 +278,12 @@ export function OriginStep(props: ScreenProps) {
                   >
                     Удвоить возраст
                   </button>
+                  {(c.generation.strengthTraining?.levels ?? 0) > 0 && (
+                    <p className="hint">
+                      Сначала отмените повышение Силы за счёт начального
+                      образования.
+                    </p>
+                  )}
                 </div>
               </div>
             )}

@@ -273,6 +273,8 @@ test("UX-05 технические номера строк исходника н
 }) => {
   await load(page, uxCharacter());
   await expect(
-    page.locator(".micro", { hasText: /Правила 3\.3_16, строка/ }),
+    page.locator(".micro", {
+      hasText: /Правила 3\.\d+(?:[._]\d+)*,\s*строка/,
+    }),
   ).toHaveCount(0);
 });

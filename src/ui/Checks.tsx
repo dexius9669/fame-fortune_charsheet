@@ -109,6 +109,7 @@ export function Checks({ c }: { c: Character }) {
             }))}
           />
           <p role="status">
+            Ситуативный спасбросок ·{" "}
             {saveContextLabels.find((x) => x.context === saveContext)?.label}:
             поправка {plus(contextual.bonus)}
             {contextual.immune ? " · Невосприимчивость" : ""}.

@@ -40,7 +40,8 @@ import {
 import { count } from "./text";
 
 function AnimalPatron({ c, change }: Pick<ScreenProps, "c" | "change">) {
-  if (!c.magic.arts?.length && c.mode !== "campaign") return null;
+  if (!arts(c).length && c.mode !== "campaign" && !c.magic.animalPatron)
+    return null;
   const patron = c.magic.animalPatron ?? {
     species: "",
     active: false,
@@ -89,6 +90,14 @@ function AnimalPatron({ c, change }: Pick<ScreenProps, "c" | "change">) {
         value={patron.active}
         onChange={(v) => update({ active: v })}
       />
+      {patron.active && (
+        <button onClick={() => update({ active: false })}>
+          Союз разорван · отметить прекращение
+        </button>
+      )}
+      {patron.active && !patron.species.trim() && (
+        <p className="warning">Укажите вид покровителя для действующего союза.</p>
+      )}
       <Field
         label="Обязательства перед покровителем"
         value={patron.obligations}

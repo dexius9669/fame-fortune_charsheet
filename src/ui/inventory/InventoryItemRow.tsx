@@ -26,6 +26,8 @@ import {
   setWater,
   transferItem,
   waterAmount,
+  waterDailySupplies,
+  waterskinCapacity,
 } from "../../engine/equipment";
 import { Check, Field, Num, Rule, Select, type ScreenProps } from "../shared";
 
@@ -102,7 +104,9 @@ export function InventoryItemRow({
           if (water)
             status.push(
               waterAmount(item)
-                ? `${Math.round(waterAmount(item) * 100)}% воды`
+                ? waterskinCapacity(item) > 1
+                  ? `${waterDailySupplies(item)} из ${waterskinCapacity(item)} дн. запасов`
+                  : `${Math.round(waterAmount(item) * 100)}% воды`
                 : "Пуст",
             );
           if (container)

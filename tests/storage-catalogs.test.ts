@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { catalogs, courseById, gearById } from "../src/data";
 import { newId, makeRecord } from "../src/model/character";
@@ -333,6 +333,25 @@ describe("Полнота и нормативные значения катало
     expect(restored.items.find((x) => x.id === ration.id)?.name).toBe(
       "Мой личный паёк",
     );
+  });
+  it("полный справочник разделов удалён и не возвращается", () => {
+    expect(existsSync("src/data/sections.json")).toBe(false);
+    expect("sections" in catalogs).toBe(false);
+  });
+  it("сохраняет старые ID формул, курсов и оберегов 3.3.16", () => {
+    const legacy = JSON.parse(
+      readFileSync("tests/fixtures/legacy-3.3.16-ids.json", "utf8"),
+    ) as { spells: string[]; courses: string[]; magicItems: string[] };
+    expect(legacy.spells).toHaveLength(125);
+    expect(legacy.courses).toHaveLength(70);
+    expect(legacy.magicItems).toHaveLength(36);
+    const ids = (rows: { id: string }[]) => new Set(rows.map((x) => x.id));
+    const spellIds = ids(catalogs.spells),
+      courseIds = ids(catalogs.courses),
+      itemIds = ids(catalogs.magicItems);
+    expect(legacy.spells.filter((id) => !spellIds.has(id))).toEqual([]);
+    expect(legacy.courses.filter((id) => !courseIds.has(id))).toEqual([]);
+    expect(legacy.magicItems.filter((id) => !itemIds.has(id))).toEqual([]);
   });
   it("сохраняет руническую письменность в исходнике", () => {
     const source = readFileSync("docs/source-rules.md", "utf8");
