@@ -65,8 +65,52 @@ export function rollOrigin(c: Character, random: Random = Math.random) {
 export function doubleAge(c: Character) {
   if (c.mode !== "creation" || c.generation.doubled)
     throw new Error("Возраст удваивают один раз до завершения создания.");
+  if ((c.generation.strengthTraining?.levels ?? 0) > 0)
+    throw new Error(
+      "Сначала отмените повышение Силы за счёт начального образования.",
+    );
   c.generation.doubled = true;
   c.age = c.generation.baseAge * 2;
+}
+export function strengthTrainingStart(c: Character) {
+  return (
+    c.traits.base.strength +
+    c.traits.permanent.strength -
+    c.traits.ageLoss.strength
+  );
+}
+export function strengthTrainingLevels(c: Character) {
+  return c.generation.strengthTraining?.levels ?? 0;
+}
+export function strengthTrainingCostFor(
+  start: number,
+  levels: number,
+): number | null {
+  if (!Number.isInteger(levels) || levels < 0) return null;
+  if (levels === 0) return 0;
+  if (!Number.isFinite(start) || !Number.isInteger(start) || start < 2 || start > 12)
+    return null;
+  let strength = start,
+    days = 0;
+  for (let i = 0; i < levels; i++) {
+    const cost = traitTrainingDays(strength);
+    if (cost === null) return null;
+    days += cost;
+    strength++;
+  }
+  return days;
+}
+export function strengthTrainingCost(c: Character): number | null {
+  return strengthTrainingCostFor(
+    strengthTrainingStart(c),
+    strengthTrainingLevels(c),
+  );
+}
+export function strengthTrainingDays(c: Character) {
+  const stored = c.generation.strengthTraining;
+  if (c.mode !== "creation" && stored && stored.levels > 0)
+    return stored.days ?? strengthTrainingCost(c) ?? 0;
+  return strengthTrainingCost(c) ?? 0;
 }
 export function ageRow(age: number) {
   if (age < 20 || age >= 70) return null;
@@ -100,12 +144,15 @@ export function educationBudget(c: Character) {
   };
 }
 export function permanentScores(c: Character): Record<Trait, number> {
-  return Object.fromEntries(
+  const result = Object.fromEntries(
     traits.map((t) => [
       t,
       c.traits.base[t] + c.traits.permanent[t] - c.traits.ageLoss[t],
     ]),
   ) as Record<Trait, number>;
+  // Initial education may raise Strength before derived stats are calculated.
+  result.strength += strengthTrainingLevels(c);
+  return result;
 }
 export function baseScores(c: Character): Record<Trait, number> {
   const p = permanentScores(c);

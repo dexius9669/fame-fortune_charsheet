@@ -1,9 +1,67 @@
 import type { Character, Item } from "../model/character";
+import type { Gear } from "../data";
 import { modifiers, strengthCategory, scores } from "./core";
 import { activeItems, itemDefinition } from "./equipment/items";
 import { educationResult } from "./education";
 
 export type RangeZone = "close" | "medium" | "far";
+export type DefenseContext =
+  | "melee"
+  | "heavy"
+  | "ranged"
+  | "piercing-close"
+  | "special-piercing";
+export interface WeaponContextOptions {
+  item?: Item;
+  throwing?: boolean;
+  range?: RangeZone;
+  targetArmor?: "light" | "medium" | "heavy" | "superheavy" | null;
+  twoHands?: boolean;
+}
+export function weaponHoldsTwoHands(d: Gear, item?: Item) {
+  return !!d.twoHanded || item?.hands === "two";
+}
+/**
+ * "Counts as heavy" applies only to penetration/БЗ contests. It never changes
+ * the weapon's category for the Strength penalty (mace and bastard stay grade 1).
+ */
+export function countsAsHeavyMelee(
+  d: Gear,
+  options: WeaponContextOptions = {},
+) {
+  if (d.category !== "weapon") return false;
+  const throwing = options.throwing ?? false;
+  if (d.ranged || throwing) return false;
+  const twoHands = options.twoHands ?? weaponHoldsTwoHands(d, options.item);
+  if ((d.grade ?? 0) >= 2) return true;
+  if (d.heavyWhenTwoHands && twoHands) return true;
+  return (
+    d.heavyVsArmor === "superheavy" && options.targetArmor === "superheavy"
+  );
+}
+export function isPiercingRanged(
+  d: Gear,
+  options: WeaponContextOptions = {},
+) {
+  return (
+    d.category === "weapon" &&
+    !!d.ranged &&
+    !(options.throwing ?? false) &&
+    !!d.piercing
+  );
+}
+export function weaponDefenseContext(
+  d: Gear,
+  options: WeaponContextOptions = {},
+): DefenseContext {
+  if (isPiercingRanged(d, options))
+    return (options.range ?? "close") === "close"
+      ? "piercing-close"
+      : "ranged";
+  if (countsAsHeavyMelee(d, options)) return "heavy";
+  if (d.ranged || options.throwing) return "ranged";
+  return "melee";
+}
 export function attackProfile(
   c: Character,
   item: Item,
@@ -22,12 +80,14 @@ export function attackProfile(
   const meleeSkill = rawTraining.startsWith("throw-")
     ? rawTraining.slice(6)
     : rawTraining;
+  const twoHands = weaponHoldsTwoHands(d, item);
   const skill = throwing
     ? throwingSkill
-    : d.id === "bastard" && item.hands === "two"
+    : d.heavyWhenTwoHands && twoHands
       ? "greatsword"
       : meleeSkill || "unarmed";
   const trained = training[skill] ?? -1;
+  // Conditional "counts as heavy" never changes the category or Strength penalty.
   const strengthPenalty = -Math.max(
     0,
     (d.grade ?? 0) - strengthCategory(scores(c).strength),
@@ -73,6 +133,9 @@ export function attackProfile(
     skill,
     training: trained,
     strengthPenalty,
+    heavy: countsAsHeavyMelee(d, { throwing, twoHands }),
+    piercing: isPiercingRanged(d, { throwing }),
+    defenseContext: weaponDefenseContext(d, { throwing, range, twoHands }),
     helmet,
     magic,
     rangePenalty,

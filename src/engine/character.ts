@@ -7,7 +7,15 @@ import {
   creationStages,
   type CreationStage,
 } from "../model/character";
-import { ageLossRequired, ageRow, permanentScores, woundFormula } from "./core";
+import {
+  ageLossRequired,
+  ageRow,
+  permanentScores,
+  strengthTrainingCost,
+  strengthTrainingCostFor,
+  strengthTrainingStart,
+  woundFormula,
+} from "./core";
 import {
   educationResult,
   recalculateRemainingCourse,
@@ -26,6 +34,8 @@ export type CreationIssueCode =
   | "age_loss_invalid"
   | "age_outside_table"
   | "age_choice_required"
+  | "strength_training_forbidden_doubled"
+  | "strength_training_invalid"
   | "education_budget_exceeded"
   | "education_approval_required"
   | "capital_roll_required"
@@ -101,6 +111,21 @@ export function creationIssues(c: Character): CreationIssue[] {
       "origin",
       "Возраст вне таблицы требует решения Рефери.",
     );
+  const trainingLevels = c.generation.strengthTraining?.levels ?? 0;
+  if (trainingLevels > 0) {
+    if (c.generation.doubled)
+      add(
+        "strength_training_forbidden_doubled",
+        "origin",
+        "При удвоенном возрасте начальное образование нельзя тратить на повышение Силы.",
+      );
+    if (strengthTrainingCost(c) === null)
+      add(
+        "strength_training_invalid",
+        "education",
+        "Повышение Силы за счёт начального образования ограничено значениями 2–12.",
+      );
+  }
   const education = educationResult(c);
   if (education.remaining < 0)
     add(
@@ -169,9 +194,43 @@ export function creationIssues(c: Character): CreationIssue[] {
 export function creationErrors(c: Character) {
   return issueMessages(creationIssues(c));
 }
+export function setStrengthTraining(c: Character, levels: number) {
+  if (c.mode !== "creation")
+    throw new Error(
+      "Повышение Силы за счёт начального образования доступно только при создании персонажа.",
+    );
+  if (!Number.isSafeInteger(levels) || levels < 0)
+    throw new Error("Укажите неотрицательное целое число повышений Силы.");
+  if (levels === 0) {
+    delete c.generation.strengthTraining;
+    return;
+  }
+  if (c.generation.doubled)
+    throw new Error(
+      "При удвоенном возрасте начальное образование нельзя тратить на повышение Силы.",
+    );
+  const days = strengthTrainingCostFor(strengthTrainingStart(c), levels);
+  if (days === null)
+    throw new Error(
+      "Повышение Силы за счёт начального образования ограничено значениями 2–12.",
+    );
+  c.generation.strengthTraining = { levels, days };
+}
+export function changeStrengthTraining(c: Character, delta: number) {
+  if (!Number.isSafeInteger(delta))
+    throw new Error("Изменение числа повышений Силы должно быть целым.");
+  setStrengthTraining(
+    c,
+    (c.generation.strengthTraining?.levels ?? 0) + delta,
+  );
+}
 export function finishCreation(c: Character) {
   const errors = creationErrors(c);
   if (errors.length) throw new Error(errors[0]);
+  if ((c.generation.strengthTraining?.levels ?? 0) > 0) {
+    const days = strengthTrainingCost(c);
+    if (days !== null) c.generation.strengthTraining!.days = days;
+  }
   const t = permanentScores(c);
   if (c.vitals.initialWoundLimit === null)
     c.vitals.initialWoundLimit = woundFormula(

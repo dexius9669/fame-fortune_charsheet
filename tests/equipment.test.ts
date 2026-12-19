@@ -18,6 +18,15 @@ import {
 } from "../src/engine/equipment";
 import { attackProfile } from "../src/engine/combat";
 import { creditMoney, moneyValue } from "../src/engine/core";
+import { gearById } from "../src/data";
+import {
+  availabilityName,
+  availabilityOf,
+  availabilityThreshold,
+  shopGoods,
+  weaponOrderPrice,
+} from "../src/presentation/shop";
+import type { Gear } from "../src/data";
 
 describe("Магазин и деньги", () => {
   it("покупает на точный остаток и возвращает точную цену", () => {
@@ -60,6 +69,28 @@ describe("Магазин и деньги", () => {
     expect(p.strengthPenalty).toBe(-2);
     expect(p.advantages).toBe(false);
     expect(equipmentWarnings(c).join(" ")).toContain("выше допустимой");
+  });
+  it("показывает доступность, пороги 2к6 и наценку заказа, не меняя покупку", () => {
+    const noAvailability = { ...gearById.mace } as Gear;
+    delete noAvailability.availability;
+    expect(availabilityOf(noAvailability)).toBe("common");
+    expect(availabilityName(gearById.mace)).toBe("Обычный");
+    expect(availabilityName(gearById.longbow)).toBe("Редкий");
+    expect(availabilityThreshold("common")).toBe("без броска");
+    expect(availabilityThreshold("uncommon")).toBe("2к6: 7+");
+    expect(availabilityThreshold("rare")).toBe("2к6: 9+");
+    expect(availabilityThreshold("very-rare")).toBe("2к6: 10+");
+    expect(availabilityThreshold("unavailable")).toBe("нет в продаже");
+    expect(weaponOrderPrice(gearById.greatsword)).toBe(2700);
+    expect(weaponOrderPrice(gearById["armor-heavy"])).toBeNull();
+    const c = person();
+    c.money.gold = 1;
+    buyItem(c, "greatsword");
+    expect(c.items[0].paidBronze).toBe(1800);
+    expect(shopGoods(c).map((g) => g.id)).toContain("kaltrops");
+    expect(shopGoods(c).map((g) => g.id)).toContain("fodder");
+    expect(shopGoods(c).some((g) => g.id === "poleaxe")).toBe(false);
+    expect(gearById["ration-tinned"].name).toBe("Сушёный паёк на 7 дней");
   });
 });
 describe("Нагрузка и скорости на границах", () => {

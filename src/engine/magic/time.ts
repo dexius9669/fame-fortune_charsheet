@@ -195,7 +195,9 @@ export function rest(
     c.vitals.waterDamageApplied = 0;
   }
   if (safe && elapsed >= 24 && healthStatus(c) !== "Погиб") {
-    const multiplier = (healer ? 2 : 1) * (lifeSavior(c) ? 2 : 1);
+    // Healer care and the sword gift "Спаситель жизни" give the same ×2
+    // natural-healing benefit and never stack with each other.
+    const multiplier = healer || lifeSavior(c) ? 2 : 1;
     c.vitals.wounds = Math.max(
       0,
       c.vitals.wounds - Math.floor(elapsed / 24) * multiplier,

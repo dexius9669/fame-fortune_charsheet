@@ -106,7 +106,7 @@ export function Armament(props: ScreenProps) {
                 const grip =
                   def.twoHanded || item.hands === "two"
                     ? " · двуручный хват"
-                    : def.id === "bastard"
+                    : def.heavyWhenTwoHands
                       ? " · одноручный хват"
                       : "";
                 return (
@@ -294,7 +294,7 @@ function WeaponActions({
         >
           {held ? "Убрать оружие" : "Взять в руку"}
         </button>
-        {def.id === "bastard" && !def.twoHanded && (
+        {def.heavyWhenTwoHands && !def.twoHanded && (
           <Select
             label="Хват оружия"
             value={item.hands}

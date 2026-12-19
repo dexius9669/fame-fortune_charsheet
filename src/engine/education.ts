@@ -4,6 +4,7 @@ import {
   educationBudget,
   intellectMultiplier,
   permanentScores,
+  strengthTrainingDays,
   sum,
 } from "./core";
 
@@ -57,8 +58,7 @@ export function courseNeedsTopic(id: string) {
   ].includes(id);
 }
 function studyKey(id: string, topic: string) {
-  return ["literacy", "engineer", ...openTopicCourses].includes(id) ||
-    id.startsWith("craft:")
+  return ["literacy", "engineer", ...openTopicCourses].includes(id)
     ? topicKey(id, topic)
     : id;
 }
@@ -163,6 +163,16 @@ export function planCourse(
     ],
     "weapon:greatsword": ["weapon:sword", 180, "После одноручного меча"],
     "weapon:pike": ["weapon:spear", 180, "После обычного копья"],
+    "craft:кораблестроитель": [
+      "craft:плотник",
+      810,
+      "После подготовки плотника",
+    ],
+    "craft:плотник": [
+      "craft:кораблестроитель",
+      810,
+      "После подготовки кораблестроителя",
+    ],
   };
   const related = relation[id];
   if (related && has(related[0])) {
@@ -334,11 +344,17 @@ export function educationResult(c: Character) {
       });
     if (
       entry.courseId === "engineer" &&
-      !["гражданская", "военная"].includes(normalized(entry.topic))
+      ![
+        "гражданская",
+        "военная",
+        "морская гражданская",
+        "морская военная",
+      ].includes(normalized(entry.topic))
     )
       issues.push({
         code: "engineer_topic_invalid",
-        message: "Выберите инженерную область: гражданская или военная.",
+        message:
+          "Выберите инженерную область: гражданская, военная, морская гражданская или морская военная.",
       });
     if (
       entry.courseId === "soldier-bow" &&
@@ -430,11 +446,12 @@ export function educationResult(c: Character) {
   }
   for (const key of known)
     if (key.startsWith("weapon:")) weaponModifiers[key.slice(7)] = 1;
-  const spent = sum(entries.map((x) => x.spent)),
+  const strengthDays = strengthTrainingDays(c),
+    spent = sum(entries.map((x) => x.spent)) + strengthDays,
     budget = educationBudget(c);
-  const initialSpent = sum(
-    entries.filter((x) => x.entry.initial).map((x) => x.spent),
-  );
+  const initialSpent =
+    sum(entries.filter((x) => x.entry.initial).map((x) => x.spent)) +
+    strengthDays;
   const issues = entries.flatMap((x) =>
     x.issues.map((issue) => ({
       ...issue,
@@ -446,6 +463,7 @@ export function educationResult(c: Character) {
     weaponModifiers,
     entries,
     spent,
+    strengthTrainingDays: strengthDays,
     budget,
     remaining: c.mode === "creation" ? budget.total - spent : 0,
     initialSpent,

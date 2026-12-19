@@ -177,6 +177,8 @@ export function Identity({ c, change }: ScreenProps) {
         <p className="hint">
           Исходные броски сохраняются отдельно. Числовые поправки Черт
           применяются только там, где их прямо задают правила.
+          {(c.generation.strengthTraining?.levels ?? 0) > 0 &&
+            ` Включая начальную тренировку Силы +${c.generation.strengthTraining!.levels} (${fmtDays(c.generation.strengthTraining!.days ?? 0)}).`}
         </p>
       </Section>
       <details className="section details" open={!creation}>

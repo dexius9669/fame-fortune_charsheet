@@ -27,6 +27,7 @@ import { scores } from "../engine/equipment";
 import { inheritanceProbability } from "../engine/inheritance";
 import { Identity, OriginScreen } from "./Identity";
 import { Inheritance } from "./Inheritance";
+import { StrengthTraining } from "./StrengthTraining";
 import { Check, Field, Num, Section, type ScreenProps } from "./shared";
 import { ageText } from "./text";
 
@@ -215,6 +216,7 @@ export function OriginStep(props: ScreenProps) {
               Происхождение определяет время подготовки; конкретные возможности
               обучения согласуются с Рефери.
             </p>
+            <StrengthTraining {...props} compact />
             {!c.generation.doubled && (
               <div className="age-comparison">
                 <div>

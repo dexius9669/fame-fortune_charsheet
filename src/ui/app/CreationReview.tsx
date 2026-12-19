@@ -48,6 +48,16 @@ export function CreationReview({
           Использовано: {fmtDays(edu.spent)}. Всего: {fmtDays(edu.budget.total)}
           . Остаток {fmtDays(Math.max(0, edu.remaining))} после завершения
           теряется.
+          {edu.strengthTrainingDays > 0 && (
+            <>
+              {" "}
+              В том числе повышение Силы:{" "}
+              {(c.generation.strengthTraining?.levels ?? 0) > 0
+                ? `+${c.generation.strengthTraining!.levels}`
+                : ""}{" "}
+              за {fmtDays(edu.strengthTrainingDays)}.
+            </>
+          )}
         </dd>
         <dt>Языки</dt>
         <dd>

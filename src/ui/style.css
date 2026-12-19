@@ -2103,6 +2103,31 @@ dl.trait-table {
   font-size: var(--text-lg);
 }
 
+.strength-training {
+  margin-top: var(--s3);
+  padding-top: var(--s3);
+  border-top: var(--border-w) solid var(--border);
+}
+
+.strength-training h3 {
+  margin: 0 0 var(--s1);
+  font-size: var(--text-md);
+}
+
+.strength-training p {
+  margin: var(--s1) 0;
+}
+
+.strength-training .stepper-row {
+  flex-wrap: wrap;
+  padding: var(--s1) 0;
+  border-bottom: 0;
+}
+
+.strength-training.compact .micro {
+  font-size: var(--text-xs);
+}
+
 .budget-values {
   display: flex;
   flex-wrap: wrap;

@@ -9,7 +9,11 @@ import {
 } from "../src/engine/education";
 import { person, trained, magician } from "./helpers";
 import { arts } from "../src/engine/magic";
-import { educationTopicLabel, studyTopic } from "../src/presentation/education";
+import {
+  educationTopicLabel,
+  includedTraining,
+  studyTopic,
+} from "../src/presentation/education";
 
 describe("Три примера начального образования из книги", () => {
   it("Егерь: 46 месяцев 12 дней, остаток 1 месяц 18 дней", () => {
@@ -160,6 +164,76 @@ describe("Программы, зачёт, родственное обучени�
     expect(e.studiedDays).toBe(67.5);
   });
 });
+describe("Программы и специализации 3.3.22", () => {
+  it.each([
+    ["craft:каменщик", 1080],
+    ["craft:кораблестроитель", 1080],
+    ["craft:контрабандист", 120],
+    ["craft:слежка", 90],
+  ])("новая программа %s — %s дней", (id, days) => {
+    const c = person();
+    expect(makeStudy(c, id).assignedDays).toBe(days);
+  });
+  it("Плотник и Кораблестроитель сокращают друг друга до 27 месяцев", () => {
+    for (const [known, next] of [
+      ["craft:плотник", "craft:кораблестроитель"],
+      ["craft:кораблестроитель", "craft:плотник"],
+    ]) {
+      const c = person();
+      expect(makeStudy(c, next).assignedDays).toBe(1080);
+      trained(c, known);
+      expect(makeStudy(c, next).assignedDays).toBe(810);
+    }
+  });
+  it("Дрессировка остаётся отдельным курсом 12 месяцев; Животновод сокращает до 6", () => {
+    const c = person();
+    expect(makeStudy(c, "animal-training", "Волки").assignedDays).toBe(360);
+    trained(c, "breeder");
+    expect(makeStudy(c, "animal-training", "Собаки").assignedDays).toBe(180);
+    expect(educationTopicLabel("animal-training")).toBe("Вид животного");
+  });
+  it("Инженер: четыре специализации, другая область — 45 месяцев", () => {
+    const topics = [
+      "Гражданская",
+      "Военная",
+      "Морская гражданская",
+      "Морская военная",
+    ];
+    for (const topic of topics) {
+      const c = person();
+      const entry = makeStudy(c, "engineer", topic);
+      entry.requirementsConfirmed = true;
+      c.education.push(entry);
+      expect(entry.assignedDays).toBe(1800);
+      expect(educationResult(c).issues.map((x) => x.code)).not.toContain(
+        "engineer_topic_invalid",
+      );
+    }
+    const c = person();
+    trained(c, "engineer", topics[2]!);
+    expect(makeStudy(c, "engineer", "Морская военная").assignedDays).toBe(
+      1350,
+    );
+    const bad = makeStudy(c, "engineer", "Флотская");
+    bad.requirementsConfirmed = true;
+    c.education.push(bad);
+    expect(educationResult(c).issues.map((x) => x.code)).toContain(
+      "engineer_topic_invalid",
+    );
+  });
+  it("новые ремёсла дают описание, но не числовые бонусы движка", () => {
+    const c = person();
+    trained(c, "craft:контрабандист");
+    trained(c, "craft:слежка");
+    const result = educationResult(c);
+    expect(result.known.has("craft:контрабандист")).toBe(true);
+    expect(result.known.has("craft:слежка")).toBe(true);
+    expect(result.weaponModifiers).toEqual({});
+    expect(includedTraining(c)).toContain("Контрабандист");
+    expect(includedTraining(c)).toContain("Слежка");
+  });
+});
+
 describe("Перерывы и завершение", () => {
   it("14 дней допустимы, 15 теряют половину только один раз", () => {
     const c = person();

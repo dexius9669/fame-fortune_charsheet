@@ -292,6 +292,13 @@ export const characterSchema = z
         educationApproved: z.boolean().default(false),
         manualReason: string,
         unavailableDays: nonnegative,
+        strengthTraining: z
+          .object({
+            levels: nonnegative.int().max(12).default(0),
+            days: nonnegative.default(0),
+          })
+          .passthrough()
+          .optional(),
         inheritance: z
           .object({
             itemIds: z.array(string).default([]),
@@ -600,6 +607,7 @@ export function createCharacter(manual = false): Character {
       educationApproved: false,
       manualReason: manual ? "Перенос существующего персонажа" : "",
       unavailableDays: 0,
+      strengthTraining: { levels: 0, days: 0 },
       inheritance: {
         itemIds: [],
         checked: false,

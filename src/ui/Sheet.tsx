@@ -279,6 +279,11 @@ export function Health({
                   value={healer}
                   onChange={setHealer}
                 />
+                <p className="hint">
+                  Уход лекаря и свойство меча «Спаситель жизни» дают
+                  одинаковое заживление ×2 за сутки и не сочетаются друг с
+                  другом.
+                </p>
               </div>
             </div>
             <div className="toolbar">

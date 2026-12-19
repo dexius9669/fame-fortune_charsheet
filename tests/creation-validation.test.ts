@@ -7,6 +7,7 @@ import {
   creationStageIssues,
   creationStepStatus,
   finishCreation,
+  setStrengthTraining,
   type CreationIssueCode,
 } from "../src/engine/character";
 import { rollCapital, rollOrigin, rollTraits } from "../src/engine/core";
@@ -221,6 +222,20 @@ describe("Ошибки создания принадлежат этапам не
     expect(creationStepStatus(c)).toEqual([true, true, true, true, true]);
   });
 
+  it("повышение Силы при удвоенном возрасте блокирует происхождение и завершение", () => {
+    const c = readyCharacter();
+    setStrengthTraining(c, 1);
+    c.generation.doubled = true;
+    expect(codes(c, "origin")).toContain(
+      "strength_training_forbidden_doubled",
+    );
+    expect(codes(c, "review")).toContain("strength_training_forbidden_doubled");
+    expect(() => finishCreation(c)).toThrow(/удвоенн/);
+    setStrengthTraining(c, 0);
+    expect(codes(c, "origin")).not.toContain(
+      "strength_training_forbidden_doubled",
+    );
+  });
   it("перерасход образования остаётся ошибкой образования и завершения", () => {
     const c = readyCharacter();
     const entry = makeStudy(c, "smith");

@@ -58,7 +58,9 @@ export {
 export { inventoryLoad, encumbrance, movement } from "./equipment/load";
 export {
   type DefenseContext,
+  type DefenseAgainstOptions,
   defense,
+  defenseAgainst,
   equipmentWarnings,
 } from "./equipment/protection";
 export { lifeSavior, addWounds, healWounds, healthStatus } from "./health";

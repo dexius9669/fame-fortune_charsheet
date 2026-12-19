@@ -16,6 +16,7 @@ import {
   moneyValue,
   originFromRoll,
   payMoney,
+  permanentScores,
   quality,
   raiseNaturalWounds,
   roll2d6,
@@ -23,13 +24,25 @@ import {
   rollOrigin,
   rollTraits,
   strengthCategory,
+  strengthTrainingCost,
   traitTrainingDays,
   weakened,
   woundFormula,
   woundLimit,
 } from "../src/engine/core";
-import { changeTrait, finishCreation } from "../src/engine/character";
-import { addWounds, healWounds, healthStatus } from "../src/engine/equipment";
+import {
+  changeStrengthTraining,
+  changeTrait,
+  finishCreation,
+  setStrengthTraining,
+} from "../src/engine/character";
+import { educationResult } from "../src/engine/education";
+import {
+  addWounds,
+  healWounds,
+  healthStatus,
+  movement,
+} from "../src/engine/equipment";
 import { person, randomDice } from "./helpers";
 
 describe("Честные независимые 2к6", () => {
@@ -231,6 +244,58 @@ describe("Исторические пределы, Ослабление и ги�
     expect(deprivationDamage(336, "food", "half")).toBe(1);
   });
 });
+describe("Повышение Силы за счёт начального образования", () => {
+  it("пример книги 5→7 за 6 месяцев влияет на предел ранений и Вместимость", () => {
+    const c = person();
+    Object.assign(c.traits.base, { strength: 5, health: 5, dexterity: 5 });
+    c.generation.origin = "common";
+    expect(woundLimit(c)).toBe(2);
+    expect(movement(c).capacity).toBe(9);
+    setStrengthTraining(c, 2);
+    expect(c.generation.strengthTraining).toEqual({ levels: 2, days: 180 });
+    expect(strengthTrainingCost(c)).toBe(180);
+    expect(permanentScores(c).strength).toBe(7);
+    expect(woundLimit(c)).toBe(3);
+    expect(movement(c).capacity).toBe(11);
+    const edu = educationResult(c);
+    expect(edu.strengthTrainingDays).toBe(180);
+    expect(edu.spent).toBe(180);
+    expect(edu.remaining).toBe(educationBudget(c).total - 180);
+    finishCreation(c);
+    expect(c.vitals.initialWoundLimit).toBe(3);
+    expect(() => changeStrengthTraining(c, 1)).toThrow();
+    expect(() => setStrengthTraining(c, 0)).toThrow();
+  });
+  it("соблюдает границы 2–12 и отмену повышений", () => {
+    const c = person();
+    c.traits.base.strength = 2;
+    setStrengthTraining(c, 10);
+    expect(c.generation.strengthTraining).toEqual({
+      levels: 10,
+      days: 2160,
+    });
+    expect(permanentScores(c).strength).toBe(12);
+    expect(() => changeStrengthTraining(c, 1)).toThrow();
+    changeStrengthTraining(c, -10);
+    expect(c.generation.strengthTraining).toBeUndefined();
+    expect(permanentScores(c).strength).toBe(2);
+    const maxed = person();
+    maxed.traits.base.strength = 12;
+    expect(() => changeStrengthTraining(maxed, 1)).toThrow();
+    expect(() => changeStrengthTraining(maxed, -1)).toThrow();
+    expect(() => setStrengthTraining(person(), -1)).toThrow();
+  });
+  it("запрещает повышение Силы при удвоенном возрасте и после завершения", () => {
+    const c = person();
+    setStrengthTraining(c, 1);
+    expect(() => doubleAge(c)).toThrow(/Отмените|отмените/);
+    c.generation.doubled = true;
+    expect(() => changeStrengthTraining(c, 1)).toThrow(/удвоен/);
+    changeStrengthTraining(c, -1);
+    expect(c.generation.strengthTraining).toBeUndefined();
+  });
+});
+
 describe("Физические монеты и целочисленная оплата", () => {
   it("вычитает точную сумму и не делает самопроизвольной конвертации", () => {
     const coins = { gold: 2, silver: 20, bronze: 12 };

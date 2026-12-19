@@ -19,6 +19,7 @@ import {
 import { CourseDetails, LearnedEducation } from "./EducationDetails";
 import { Education as EducationEditor } from "./Education";
 import { InitialMagic } from "./InitialMagic";
+import { StrengthTraining } from "./StrengthTraining";
 import {
   Check,
   Errors,
@@ -308,6 +309,7 @@ export function Education(props: ScreenProps & { openMagic?: () => void }) {
                       value={Math.min(education.budget.total, education.spent)}
                       max={education.budget.total || 1}
                     />
+                    <StrengthTraining {...props} compact />
                   </>
                 )}
                 <div className="selected-courses">

@@ -21,12 +21,21 @@ const summaries: Record<string, string> = {
   wrestling: "Захваты, броски и удержания",
   unarmed: "Удары руками, ногами, локтями и коленями",
   veterinary: "Уход и лечение животных знакомого вида",
-  "animal-training": "Обучение знакомых домашних животных",
+  "animal-training": "Дрессировка животных выбранного вида и обучение командам",
   "ship-role": "Выбранная роль в управлении судном",
   ranger: "Охота, следопытство, добыча пропитания, ручной топор",
   sailor: "Судовая практика, кинжал, плавание и язык морского общения",
   merchant: "Торговля, арифметика, грамотность на одном известном языке",
-  engineer: "Строительство, арифметика, грамотность",
+  engineer:
+    "Инженерное дело выбранной области, арифметика, грамотность.",
+  "craft:каменщик":
+    "Каменная кладка, кирпич, раствор и оценка состояния кладки",
+  "craft:кораблестроитель":
+    "Судовое снаряжение, ремонт и постройка деревянных судов по проекту",
+  "craft:контрабандист":
+    "Тайники, сокрытие и маскировка грузов, обнаружение спрятанного",
+  "craft:слежка":
+    "Скрытное наблюдение и преследование в поселениях",
   sorcery:
     "Колдовство, грамотность, арифметика, магический язык и три Общие формулы",
   "soldier-spear": "Копьё, кинжал и Владение Щитом",
@@ -60,7 +69,13 @@ export function defaultTopic(c: Character, id: string) {
 }
 export const needsTopic = courseNeedsTopic;
 export function courseTopics(c: Character, id: string) {
-  if (id === "engineer") return ["Гражданская", "Военная"];
+  if (id === "engineer")
+    return [
+      "Гражданская",
+      "Военная",
+      "Морская гражданская",
+      "Морская военная",
+    ];
   if (id === "soldier-bow") return ["shortbow", "longbow", "compositebow"];
   if (id === "literacy" || id === "merchant")
     return languageList(c)
@@ -210,7 +225,7 @@ export function educationTopicLabel(id: string) {
   if (id === "engineer") return "Инженерная область";
   if (id === "soldier-bow") return "Вид лука";
   if (id === "language") return "Изучаемый язык";
-  if (id === "riding") return "Вид животного";
+  if (id === "riding" || id === "animal-training") return "Вид животного";
   if (id === "lore") return "Область знаний";
   if (id === "sailor") return "Язык морского общения";
   return "Область подготовки";

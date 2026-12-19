@@ -394,6 +394,28 @@ describe("Фэйри, стартовые формулы и отдых", () => {
     expect(item.magic.poolUsed).toBe(0);
   });
 
+  it.each([
+    [false, false, 2],
+    [true, false, 1],
+    [false, true, 1],
+    [true, true, 1],
+  ])(
+    "уход лекаря=%s и Спаситель жизни=%s не складываются: остаётся %s ранения из 3",
+    (healer, gift, expected) => {
+      const c = person();
+      c.vitals.initialWoundLimit = 4;
+      c.vitals.wounds = 3;
+      if (gift) {
+        const sword = makeItem("shortsword");
+        sword.equipped = true;
+        sword.magic.gift = "Спаситель жизни";
+        c.items.push(sword);
+      }
+      rest(c, 24, true, healer);
+      expect(c.vitals.wounds).toBe(expected);
+    },
+  );
+
   it("сообщение о ранней активации предупреждает о гибели", () => {
     const c = person();
     const item = makeItem("dagger");

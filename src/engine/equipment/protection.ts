@@ -1,16 +1,18 @@
 import { type Character, type Item } from "../../model/character";
+import type { Gear } from "../../data";
+import {
+  weaponDefenseContext,
+  weaponHoldsTwoHands,
+  type DefenseContext,
+  type RangeZone,
+} from "../combat";
 import { activeItems, itemDefinition, owned } from "./items";
 import { strengthCategory, scores, modifiers, plus, sum } from "../core";
 import { savingBonus } from "../magic-items";
 import { movement } from "./load";
 import { carrierLoads } from "../logistics";
 
-export type DefenseContext =
-  | "melee"
-  | "heavy"
-  | "ranged"
-  | "piercing-close"
-  | "special-piercing";
+export type { DefenseContext };
 /** Base defense never inherits opponent facts from a saved character. Contextual bonuses require explicit arguments. */
 export function defense(
   c: Character,
@@ -165,6 +167,51 @@ export function defense(
         : "Нет применимых прибавок к защите.") +
       " Ослабление и Усталость не уменьшают БЗ.",
   };
+}
+export interface DefenseAgainstOptions {
+  throwing?: boolean;
+  range?: RangeZone;
+  attackerHasMagic?: boolean;
+  weaponId?: string;
+}
+/** Resolve the defender's БЗ context from the attacker's actual weapon properties. */
+export function defenseAgainst(
+  c: Character,
+  attacker: Item | Gear,
+  options: DefenseAgainstOptions = {},
+) {
+  const item =
+    "catalogId" in attacker && "magic" in attacker
+      ? (attacker as Item)
+      : undefined;
+  const d = item ? itemDefinition(item) : (attacker as Gear);
+  const armor = activeItems(c).find(
+    (x) => itemDefinition(x).category === "armor",
+  );
+  const armorDef = armor ? (itemDefinition(armor).defense ?? 0) : 0;
+  const targetArmor =
+    armorDef >= 4
+      ? "superheavy"
+      : armorDef === 3
+        ? "heavy"
+        : armorDef === 2
+          ? "medium"
+          : armorDef === 1
+            ? "light"
+            : null;
+  const context = weaponDefenseContext(d, {
+    item,
+    throwing: options.throwing,
+    range: options.range,
+    targetArmor,
+    twoHands: item ? weaponHoldsTwoHands(d, item) : !!d.twoHanded,
+  });
+  return defense(
+    c,
+    context,
+    options.weaponId,
+    options.attackerHasMagic ?? false,
+  );
 }
 export function equipmentWarnings(c: Character) {
   const warnings: string[] = [];

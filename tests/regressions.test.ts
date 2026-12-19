@@ -81,6 +81,19 @@ describe("Регрессии комплексной проверки", () => {
     club.magic.B = 3;
     expect(attackProfile(c, club).wounds).toBe(0);
   });
+  it("лекарь и Спаситель жизни дают однократное ×2 заживление, не ×4", () => {
+    const c = person();
+    c.vitals.initialWoundLimit = 4;
+    c.vitals.wounds = 3;
+    const sword = makeItem("shortsword");
+    sword.equipped = true;
+    sword.magic.gift = "Спаситель жизни";
+    c.items.push(sword);
+    rest(c, 24, true, true);
+    expect(c.vitals.wounds).toBe(1);
+    rest(c, 24, true, true);
+    expect(c.vitals.wounds).toBe(0);
+  });
   it("повторные одинаковые штрафы одного состояния не складываются", () => {
     const c = person(),
       state = {

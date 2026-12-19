@@ -30,6 +30,7 @@ import {
 } from "../src/engine/equipment";
 import { count } from "../src/ui/text";
 import { fmtDays } from "../src/engine/core";
+import { rest } from "../src/engine/magic";
 
 const rich = () => {
   const c = person();
@@ -142,19 +143,27 @@ describe("POL-R01: совместимость фильтров в обоих р�
 });
 
 describe("POL-R02: конечные и открытые специализации", () => {
-  it.each(["Гражданская", "Военная"])("после %s инженерии", (first) => {
+  const engineerTopics = [
+    "Гражданская",
+    "Военная",
+    "Морская гражданская",
+    "Морская военная",
+  ];
+  it.each(engineerTopics)("после %s инженерии", (first) => {
     const c = rich();
     c.mode = "campaign";
     const initial = educationAvailability(c, courseById.engineer);
+    expect(initial.offers.map((x) => x.topic)).toEqual(engineerTopics);
     expect(initial.offers.every((x) => x.offer.time === 1800)).toBe(true);
     trained(c, "engineer", first);
-    const other = first === "Гражданская" ? "Военная" : "Гражданская";
+    const other = engineerTopics.find((x) => x !== first)!;
     const next = educationAvailability(c, courseById.engineer);
     expect(next.available).toBe(true);
     expect(next.selected?.topic).toBe(other);
     expect(next.selected?.offer.time).toBe(1350);
     expect(educationOffer(c, courseById.engineer, first).available).toBe(false);
-    trained(c, "engineer", other);
+    for (const topic of engineerTopics.filter((x) => x !== first))
+      trained(c, "engineer", topic);
     expect(educationAvailability(c, courseById.engineer).available).toBe(false);
   });
   it("незавершённая область не сокращает другую и не дублируется", () => {
@@ -455,6 +464,18 @@ describe("POL-R05: история и кампанийные услуги", () =>
       historical,
     );
   });
+});
+
+it("3.3.22: уход лекаря и «Спаситель жизни» не дают удвоение заживления ×4", () => {
+  const c = person();
+  c.vitals.initialWoundLimit = 4;
+  c.vitals.wounds = 3;
+  const sword = makeItem("shortsword");
+  sword.equipped = true;
+  sword.magic.gift = "Спаситель жизни";
+  c.items.push(sword);
+  rest(c, 24, true, true);
+  expect(c.vitals.wounds).toBe(1);
 });
 
 it("POL-R04: прежняя команда изменения комплектов использует общую проверку и фактическую оплату", () => {

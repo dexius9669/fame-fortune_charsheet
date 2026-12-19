@@ -71,7 +71,9 @@ for (const mode of ["creation", "campaign"] as const)
     );
   });
 
-test("POL-R02: обе инженерные области и реальные сроки", async ({ page }) => {
+test("POL-R02: четыре инженерные области и реальные сроки", async ({
+  page,
+}) => {
   const c = rich();
   trained(c, "engineer", "Гражданская");
   c.mode = "campaign";
@@ -86,6 +88,12 @@ test("POL-R02: обе инженерные области и реальные с
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Гражданская — освоено");
   await expect(dialog).toContainText("Военная — доступно, 3 года 9 месяцев");
+  await expect(dialog).toContainText(
+    "Морская гражданская — доступно, 3 года 9 месяцев",
+  );
+  await expect(dialog).toContainText(
+    "Морская военная — доступно, 3 года 9 месяцев",
+  );
   await expect(page.getByLabel("Инженерная область")).toHaveValue("Военная");
   await page.getByLabel("Инженерная область").selectOption("Гражданская");
   await expect(
@@ -99,9 +107,10 @@ test("POL-R02: обе инженерные области и реальные с
   expect(state.education.at(-1)?.assignedDays).toBe(1350);
   expect(state.education.at(-1)?.topic).toBe("Военная");
   expect(state.education.at(-1)?.completed).toBe(false);
+  // Two more specializations remain available after one completed and one started.
   await expect(
     page.locator('.course-catalog-row[data-course="engineer"]'),
-  ).toHaveCount(0);
+  ).toHaveCount(1);
   const advanced = page.locator("details.section").filter({
     has: page.locator("summary", { hasText: "Дополнительно: свои курсы" }),
   });
@@ -113,7 +122,7 @@ test("POL-R02: обе инженерные области и реальные с
   await page.getByLabel("Только доступное обучение", { exact: true }).uncheck();
   await expect(
     row.getByRole("button", { name: "Добавить: Инженер", exact: true }),
-  ).toBeDisabled();
+  ).toBeEnabled();
 });
 
 test("POL-R02: Лучник осваивает другой лук отдельным курсом", async ({

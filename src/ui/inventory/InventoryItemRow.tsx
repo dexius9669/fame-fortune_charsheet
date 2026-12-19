@@ -330,19 +330,17 @@ export function InventoryItemRow({
                 change((d) => transferItem(d, item.id, item.quantity, s))
               }
             />
-            {def.id === "bastard" && (
+            {def.heavyWhenTwoHands && (
               <Select
                 label="Хват оружия"
                 value={item.hands}
                 options={
                   def.twoHanded
                     ? [{ value: "two", label: "Две руки" }]
-                    : def.id === "bastard"
-                      ? [
-                          { value: "one", label: "Одна рука" },
-                          { value: "two", label: "Две руки" },
-                        ]
-                      : [{ value: "one", label: "Одна рука" }]
+                    : [
+                        { value: "one", label: "Одна рука" },
+                        { value: "two", label: "Две руки" },
+                      ]
                 }
                 onChange={(s) =>
                   edit(item.id, (x) => {
