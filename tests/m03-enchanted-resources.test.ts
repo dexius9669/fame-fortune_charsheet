@@ -16,7 +16,7 @@ describe("M02 additive: activeMode учитывает признак enchanted",
     item.magic.activeMode = "yellow";
     expect(strainLimit(c)).toBe(5);
     expect(itemPool(c, item)).toBe(3);
-    expect(assistanceAvailable(c, item)).toBe(0);
+    expect(assistanceAvailable(c, item)).toBe(3);
     item.magic.enchanted = false;
     expect(strainLimit(c)).toBe(3);
     expect(itemPool(c, item)).toBe(0);

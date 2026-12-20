@@ -69,7 +69,11 @@ export function assistanceAvailable(c: Character, item: Item) {
   if (["Лотос", "Жемчужина"].includes(effect) && !caster) return 0;
   if (effect === "Луна" && item.magic.activeMode === "discount")
     return Infinity;
-  return item.magic.poolKind !== "none" || item.magic.gift === "Меч заклинаний"
+  const separatePool =
+    item.magic.poolKind !== "none" ||
+    item.magic.gift === "Меч заклинаний" ||
+    (effect === "Жёлтый" && item.magic.activeMode === "yellow");
+  return separatePool
     ? Math.max(0, itemPool(c, item) - item.magic.poolUsed)
     : item.magic.usesLeft > 0
       ? item.magic.absorbs

@@ -270,5 +270,17 @@ describe("карточка магического предмета", () => {
     );
     expect(html).toContain("Отдельный запас Напряжения");
     expect(html).toContain("0 / 3");
+    expect(html).toContain("Доступно: 3");
+    item.magic.poolUsed = 1;
+    const used = renderToStaticMarkup(
+      createElement(MagicItemCard, {
+        c,
+        change: () => {},
+        notice: () => {},
+        item,
+      }),
+    );
+    expect(used).toContain("1 / 3");
+    expect(used).toContain("Доступно: 2");
   });
 });

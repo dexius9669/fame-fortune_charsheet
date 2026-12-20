@@ -110,8 +110,9 @@ export function weaponAnnualCost(baseB: number, dedicated = false) {
 }
 
 export function weaponDedicationSummary(item: Item) {
-  const target = item.magic.dedicationTarget?.trim() ?? "";
-  const baseB = item.magic.B;
+  const enchanted = item.magic.enchanted;
+  const target = enchanted ? (item.magic.dedicationTarget?.trim() ?? "") : "";
+  const baseB = enchanted ? item.magic.B : 0;
   const dedicated = !!target && baseB > 0;
   return {
     target,

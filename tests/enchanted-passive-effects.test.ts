@@ -7,7 +7,13 @@ import {
 } from "../src/engine/core";
 import { addWounds, equip, healthStatus, makeItem } from "../src/engine/equipment";
 import { attackProfile, weaponUse } from "../src/engine/combat";
-import { itemPool, assistanceAvailable, strainLimit, spellSaveModifier } from "../src/engine/magic";
+import {
+  itemPool,
+  assistanceAvailable,
+  strainLimit,
+  spellSaveModifier,
+  weaponDedicationSummary,
+} from "../src/engine/magic";
 import {
   itemProperties,
   savingBonus,
@@ -245,9 +251,10 @@ describe("P2: Жёлтый действует только у владеющег
     expect(strainLimit(c)).toBe(5);
     expect(woundLimit(c)).toBe(5);
     expect(itemPool(c, item)).toBe(3);
-    // assistanceAvailable keeps its legacy 0 for Жёлтый (itemPool drives the pool);
-    // the applied-properties view exposes the available part of that pool.
-    expect(assistanceAvailable(c, item)).toBe(0);
+    expect(assistanceAvailable(c, item)).toBe(3);
+    item.magic.poolUsed = 1;
+    expect(assistanceAvailable(c, item)).toBe(2);
+    item.magic.poolUsed = 0;
     const entries = appliedItemProperties(c);
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({
@@ -258,6 +265,56 @@ describe("P2: Жёлтый действует только у владеющег
       pool: { used: 0, max: 3, available: 3 },
     });
     expect(itemProperties(c, item).map((x) => x.id)).toContain("yellow");
+  });
+
+  it("незачарованное оружие с остаточными B и посвящением не даёт годовой учёт", () => {
+    const sword = makeItem("shortsword");
+    sword.magic.B = 3;
+    sword.magic.dedicationTarget = "Нежить";
+    expect(weaponDedicationSummary(sword)).toEqual({
+      target: "",
+      dedicated: false,
+      baseB: 0,
+      favored: 0,
+      other: 0,
+      baseAnnualCost: 0,
+      annualCost: 0,
+    });
+    sword.magic.enchanted = true;
+    expect(weaponDedicationSummary(sword)).toEqual({
+      target: "Нежить",
+      dedicated: true,
+      baseB: 3,
+      favored: 6,
+      other: 2,
+      baseAnnualCost: 9,
+      annualCost: 18,
+    });
+  });
+
+  it("зачарованное оружие без посвящения считает базовый годовой учёт", () => {
+    const sword = makeItem("shortsword");
+    sword.magic.enchanted = true;
+    sword.magic.B = 2;
+    sword.magic.dedicationTarget = "   ";
+    expect(weaponDedicationSummary(sword)).toMatchObject({
+      target: "",
+      dedicated: false,
+      baseB: 2,
+      favored: 4,
+      other: 1,
+      baseAnnualCost: 6,
+      annualCost: 6,
+    });
+    sword.magic.dedicationTarget = "Нежить";
+    expect(weaponDedicationSummary(sword)).toMatchObject({
+      target: "Нежить",
+      dedicated: true,
+      favored: 4,
+      other: 1,
+      baseAnnualCost: 6,
+      annualCost: 12,
+    });
   });
 
   it("в режиме создания завершённое обучение колдовству включает Жёлтого", () => {
