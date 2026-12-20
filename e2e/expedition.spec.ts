@@ -7,12 +7,12 @@ import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { person } from "../tests/helpers";
 import { setCreationStage } from "../src/engine/character";
-import { exportCharacter, importJson } from "../src/storage";
+import { exportCharacter, parseCharacterJson } from "../src/storage";
 import type { Character } from "../src/model/character";
 const fixture = (name: string) =>
-  importJson(
+  parseCharacterJson(
     readFileSync(new URL("../tests/fixtures/" + name, import.meta.url), "utf8"),
-  ).characters[0];
+  ).character;
 async function load(page: Page, c: Character) {
   await page.goto("./");
   await importCharacter(page, c, "control.json");
@@ -90,7 +90,7 @@ test("VII Альберт: один атомарный перенос, прогн
   );
   await page.reload();
   expect((await saved(page)).items).toEqual(after.items);
-  expect(importJson(exportCharacter(after)).characters[0]).toEqual(after);
+  expect(parseCharacterJson(exportCharacter(after)).character).toEqual(after);
 });
 test("VII начальная закупка: место назначения сохраняется между поиском, фильтрами и массовой покупкой", async ({
   page,
@@ -185,127 +185,128 @@ test("VII магусс: назначение упряжки из карточк�
     (await saved(page)).companions.find((x) => x.id === mule.id)?.draftFor,
   ).toBe("");
 });
-test("VII Альберт: магические предметы без колдовства, Колокольчики и три раунда Турмалина", async ({
+test("VII Альберт: магические предметы без колдовства и Турмалин через общий список воздействий", async ({
   page,
 }) => {
   const c = fixture("albert-v3.json");
   await load(page, c);
+  // No arts — no Magic tab; effects are recorded on the main sheet only.
+  await expect(
+    page.getByRole("button", { name: "Магия", exact: true }),
+  ).toHaveCount(0);
   const bell = c.items.find((x) => x.name === "Колокольчики")!,
     tour = c.items.find((x) => x.name === "Турмалин")!;
+  await inventory(page);
+  const bellRow = page.locator(`[data-item="${bell.id}"]`);
+  await bellRow
+    .getByRole("button", { name: "Подробнее: Колокольчики", exact: true })
+    .click();
   const bc = page.locator(`[data-magic-item="${bell.id}"]`);
+  await expect(bc).toBeVisible();
   await bc.getByRole("button", { name: "Снять", exact: true }).click();
   await bc.getByRole("button", { name: "Носить амулет", exact: true }).click();
+  await expect(bc).toContainText(
+    "+2 к БЗ против физических атак существ, владеющих магией",
+  );
+  await page.getByRole("button", { name: "Персонаж", exact: true }).click();
   await expect(
     page.getByLabel("Атакующее существо владеет магией", { exact: true }),
   ).toHaveCount(0);
   await expect(page.locator(".defense-value")).toContainText("БЗ +2");
-  await expect(bc).toContainText(
-    "+2 к БЗ против физических атак существ, владеющих магией",
-  );
   await page.locator(".checks > summary").click();
-  await expect(
-    page
-      .locator(".memo-table--numeric tr")
-      .filter({ hasText: "Против Чар" })
-      .locator("td")
-      .last(),
-  ).toHaveText("+1");
-  const tc = page.locator(`[data-magic-item="${tour.id}"]`);
-  await tc.locator("summary").filter({ hasText: "Пробудить талисман" }).click();
-  await expect(
-    tc.getByRole("button", {
-      name: "Пробудить · 1 раунд и 2 Напряжения",
-      exact: true,
-    }),
-  ).toHaveCount(0);
-  await tc.getByLabel("Цель", { exact: true }).fill("Вокруг Альберта");
-  await tc
-    .getByRole("button", { name: "Пробудить · 3 раунда", exact: true })
+  // Прибавка к спасброскам против Чар показана один раз и со своим источником.
+  const charm = page.locator('tr[data-save="magic"]');
+  await expect(charm.locator("td").last()).toHaveText("+1 · Колокольчики");
+  await expect(page.locator(".checks").getByText("Против Чар")).toHaveCount(1);
+  await expect(page.locator("main [data-magic-item]")).toHaveCount(0);
+  // Турмалин stays a full card in inventory; its reference property has no
+  // active-mode selector, because it changes no game values.
+  await inventory(page);
+  const tourRow = page.locator(`[data-item="${tour.id}"]`);
+  await tourRow
+    .getByRole("button", { name: "Подробнее: Турмалин", exact: true })
     .click();
-  for (let i = 0; i < 3; i++)
-    await page
-      .getByRole("button", { name: "Завершить раунд подготовки", exact: true })
-      .click();
+  const tc = page.locator(`[data-magic-item="${tour.id}"]`);
+  await expect(tc).toBeVisible();
+  await expect(tc).toContainText("На три раунда поглощает весь свет");
   await expect(
-    page.locator("section.section").filter({
-      has: page.getByRole("heading", {
-        name: "Действующие воздействия",
-        exact: true,
-      }),
-    }),
-  ).toContainText(/осталось:?\s*3 раунда/i);
+    tc.getByLabel("Активное свойство предмета", { exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Персонаж", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Добавить воздействие", exact: true })
+    .click();
+  const draft = page.locator(".active-effect-draft");
+  await draft
+    .getByLabel("Название воздействия", { exact: true })
+    .fill("Турмалин · Поглощение света");
+  await draft.getByLabel("Цель", { exact: true }).fill("Вокруг Альберта");
+  await draft
+    .getByRole("button", { name: "Сохранить воздействие", exact: true })
+    .click();
   await waitForSaved(page);
   await page.reload();
-  for (let i = 0; i < 3; i++) {
-    const time = page
-      .locator("section.section")
-      .filter({
-        has: page.getByRole("heading", {
-          name: "Действующие воздействия",
-          exact: true,
-        }),
-      })
-      .locator("summary")
-      .filter({ hasText: "Учёт игрового времени" });
-    if (
-      (await page
-        .locator("section.section")
-        .filter({
-          has: page.getByRole("heading", {
-            name: "Действующие воздействия",
-            exact: true,
-          }),
-        })
-        .locator("details")
-        .last()
-        .getAttribute("open")) === null
-    )
-      await time.click();
-    await page
-      .getByRole("button", { name: "Учесть игровой раунд", exact: true })
-      .click();
-  }
   expect(
     (await saved(page)).items.find((x) => x.id === tour.id)?.magic.activeMode,
   ).toBe("");
   expect((await saved(page)).magic.arts).toHaveLength(0);
+  expect((await saved(page)).magic.effects).toHaveLength(1);
+  const record = page.locator("[data-effect]");
+  await expect(record).toContainText("Турмалин · Поглощение света");
+  await expect(record).toContainText("Цель: Вокруг Альберта");
 });
-test("VII магусс: завершённое Зрение Мага становится действующим после разрешения", async ({
+test("VII магусс: старая подготовка не исполняется, воздействие ведётся вручную", async ({
   page,
 }) => {
   await load(page, fixture("maguss-v3.json"));
+  await expect(
+    page.getByText("Уточнить старую подготовку · решение Рефери", {
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  const magicTab = page.getByRole("button", { name: "Магия", exact: true });
+  await expect(magicTab).toBeVisible();
   await page
-    .getByText("Уточнить старую подготовку · решение Рефери", { exact: true })
+    .getByRole("button", { name: "Добавить воздействие", exact: true })
     .click();
-  await page
-    .getByLabel("Основание: подтверждено обычное сотворение", { exact: true })
-    .fill("Рефери подтверждает обычное Зрение Мага, осталось 25 минут");
-  await page
-    .getByLabel("Осталось времени по решению Рефери", { exact: true })
-    .fill("25");
-  await page
-    .getByRole("button", {
-      name: "Подтвердить старое обычное сотворение",
+  const draft = page.locator(".active-effect-draft");
+  await draft
+    .getByLabel("Название воздействия", { exact: true })
+    .fill("Зрение Мага");
+  await draft
+    .getByLabel("Сведения: условия, срок, поддержание и напоминания", {
       exact: true,
     })
+    .fill("Осталось 25 минут; окончание отмечается вручную.");
+  await draft
+    .getByRole("button", { name: "Сохранить воздействие", exact: true })
     .click();
-  const effect = page.locator("[data-effect]");
-  await expect(effect).toContainText("Ожидает разрешения результата");
-  await effect
-    .getByRole("button", { name: "Зафиксировать применение", exact: true })
-    .click();
-  await expect(effect).toContainText("25 минут");
-  await page
-    .locator("summary")
-    .filter({ hasText: "Учёт игрового времени" })
-    .click();
-  await page
-    .getByRole("button", { name: "Учесть игровую минуту", exact: true })
-    .click();
-  await expect(effect).toContainText("24 минуты");
   await waitForSaved(page);
   await page.reload();
-  await expect(page.locator("[data-effect]")).toContainText("24 минуты");
+  const record = page.locator("[data-effect]");
+  await expect(record).toContainText("Зрение Мага");
+  await expect(record).toContainText("Осталось 25 минут");
+  const stored = await saved(page);
+  expect(stored.magic.effects[0]).toMatchObject({
+    name: "Зрение Мага",
+    active: true,
+  });
+  expect(stored.magic.effects[0].notes).toBe(
+    "Осталось 25 минут; окончание отмечается вручную.",
+  );
+  await magicTab.click();
+  await expect(page.locator("main [data-effect]")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", {
+      name: "Действующие воздействия",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText("Уточнить старую подготовку · решение Рефери", {
+      exact: true,
+    }),
+  ).toHaveCount(0);
 });
 test("VII ручной ввод без причины сохраняет исторические броски отдельно", async ({
   page,
@@ -317,7 +318,7 @@ test("VII ручной ввод без причины сохраняет ист�
   await load(page, c);
   await page
     .locator("summary")
-    .filter({ hasText: "Дополнительно: ручной ввод, броски и формулы" })
+    .filter({ hasText: "Дополнительно: ручной ввод и броски" })
     .click();
   await page.getByLabel("Ум", { exact: true }).fill("10");
   await page

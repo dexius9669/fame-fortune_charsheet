@@ -1,15 +1,23 @@
 import { describe, it, expect } from "vitest";
 import {
+  campaignEducation,
+  completeStudy,
   educationResult,
   makeStudy,
   planCourse,
-  addStudyBreak,
-  completeStudy,
-  recalculateRemainingCourse,
 } from "../src/engine/education";
+import { changeTrait } from "../src/engine/character";
 import { person, trained, magician } from "./helpers";
 import { arts } from "../src/engine/magic";
-import { educationTopicLabel, studyTopic } from "../src/presentation/education";
+import {
+  educationAvailability,
+  educationOffer,
+  educationTopicLabel,
+  includedTraining,
+  studyTopic,
+} from "../src/presentation/education";
+import { catalogs, courseById } from "../src/data";
+import { exportCharacter, parseCharacterJson } from "../src/storage";
 
 describe("Три примера начального образования из книги", () => {
   it("Егерь: 46 месяцев 12 дней, остаток 1 месяц 18 дней", () => {
@@ -149,66 +157,166 @@ describe("Программы, зачёт, родственное обучени�
     trained(c, "literacy", "Драконий");
     expect(educationResult(c).errors.join(" ")).toContain("устный язык");
   });
-  it("пересчитывает оставшийся интеллектуальный курс, сохраняя долю", () => {
+  it("изменение Ума в кампании не пересчитывает пройденные и назначенные дни", () => {
     const c = person();
     c.mode = "campaign";
+    c.traits.base.mind = 10;
     const e = makeStudy(c, "language", "Эльфийский");
+    e.completed = false;
     e.studiedDays = 90;
     c.education.push(e);
-    recalculateRemainingCourse(c, e.id, 10, 7);
-    expect(e.assignedDays).toBe(135);
-    expect(e.studiedDays).toBe(67.5);
+    const assigned = e.assignedDays;
+    changeTrait(c, "mind", 2);
+    expect(e.studiedDays).toBe(90);
+    expect(e.assignedDays).toBe(assigned);
   });
 });
-describe("Перерывы и завершение", () => {
-  it("14 дней допустимы, 15 теряют половину только один раз", () => {
+describe("Программы и специализации 3.3.22", () => {
+  it.each([
+    ["craft:каменщик", 1080],
+    ["craft:кораблестроитель", 1080],
+    ["craft:контрабандист", 120],
+    ["craft:слежка", 90],
+  ])("новая программа %s — %s дней", (id, days) => {
+    const c = person();
+    expect(makeStudy(c, id).assignedDays).toBe(days);
+  });
+  it("Плотник и Кораблестроитель сокращают друг друга до 27 месяцев", () => {
+    for (const [known, next] of [
+      ["craft:плотник", "craft:кораблестроитель"],
+      ["craft:кораблестроитель", "craft:плотник"],
+    ]) {
+      const c = person();
+      expect(makeStudy(c, next).assignedDays).toBe(1080);
+      trained(c, known);
+      expect(makeStudy(c, next).assignedDays).toBe(810);
+    }
+  });
+  it("Дрессировка: 12 месяцев по умолчанию; знакомый вид после животновода — 6", () => {
+    const c = person();
+    expect(makeStudy(c, "animal-training", "Волки").assignedDays).toBe(360);
+    trained(c, "breeder");
+    expect(makeStudy(c, "animal-training", "Собаки").assignedDays).toBe(360);
+    const known = makeStudy(c, "animal-training", "Собаки");
+    known.familiar = true;
+    expect(planCourse(c, known, educationResult(c).known).days).toBe(180);
+    const withProfession = educationOffer(
+      c,
+      courseById["animal-training"],
+      "Собаки",
+      false,
+      { familiar: true },
+    );
+    expect(withProfession.plan.days).toBe(180);
+    expect(withProfession.entry.assignedDays).toBe(180);
+    expect(withProfession.entry.studiedDays).toBe(180);
+    expect(withProfession.entry.familiar).toBe(true);
+    expect(educationTopicLabel("animal-training")).toBe("Вид животного");
+  });
+  it("Дрессировка: знакомый вид без животновода остаётся 12 месяцев", () => {
+    const c = person();
+    const familiar = educationOffer(
+      c,
+      courseById["animal-training"],
+      "Волки",
+      false,
+      { familiar: true },
+    );
+    expect(familiar.plan.days).toBe(360);
+    expect(familiar.time).toBe(360);
+    expect(familiar.entry.familiar).toBe(true);
+  });
+  it("сокращение действует только когда животновод уже освоен до дрессировки", () => {
+    const c = person();
+    const early = makeStudy(c, "animal-training", "Собаки");
+    early.familiar = true;
+    c.education.push(early);
+    trained(c, "breeder");
+    expect(educationResult(c).entries[0]?.plan.days).toBe(360);
+  });
+  it("Инженер: четыре специализации, другая область — 45 месяцев", () => {
+    const topics = [
+      "Гражданская",
+      "Военная",
+      "Морская гражданская",
+      "Морская военная",
+    ];
+    for (const topic of topics) {
+      const c = person();
+      const entry = makeStudy(c, "engineer", topic);
+      entry.requirementsConfirmed = true;
+      c.education.push(entry);
+      expect(entry.assignedDays).toBe(1800);
+      expect(educationResult(c).issues.map((x) => x.code)).not.toContain(
+        "engineer_topic_invalid",
+      );
+    }
+    const c = person();
+    trained(c, "engineer", topics[2]!);
+    expect(makeStudy(c, "engineer", "Морская военная").assignedDays).toBe(1350);
+    const bad = makeStudy(c, "engineer", "Флотская");
+    bad.requirementsConfirmed = true;
+    c.education.push(bad);
+    expect(educationResult(c).issues.map((x) => x.code)).toContain(
+      "engineer_topic_invalid",
+    );
+  });
+  it("новые ремёсла дают описание, но не числовые бонусы движка", () => {
+    const c = person();
+    trained(c, "craft:контрабандист");
+    trained(c, "craft:слежка");
+    const result = educationResult(c);
+    expect(result.known.has("craft:контрабандист")).toBe(true);
+    expect(result.known.has("craft:слежка")).toBe(true);
+    expect(result.weaponModifiers).toEqual({});
+    expect(includedTraining(c)).toContain("Контрабандист");
+    expect(includedTraining(c)).toContain("Слежка");
+  });
+});
+
+describe("Отметка освоения и правила магических курсов", () => {
+  it("осваивает запись по решению стола без счётчика, анкеты и смены сроков", () => {
     const c = person();
     c.mode = "campaign";
     const e = makeStudy(c, "literacy", "Общий");
-    e.studiedDays = 100;
+    e.completed = false;
+    e.studiedDays = 10;
+    e.initialDays = 10;
     c.education.push(e);
-    addStudyBreak(c, e.id, 0, 14);
-    expect(e.studiedDays).toBe(100);
-    addStudyBreak(c, e.id, 30, 15);
-    expect(e.studiedDays).toBe(50);
-    expect(e.breaks.at(-1)?.loss).toBe(50);
-  });
-  it("превышение 60 дней за 365 суток вызывает потерю", () => {
-    const c = person();
-    c.mode = "campaign";
-    const e = makeStudy(c, "literacy");
-    e.studiedDays = 100;
-    c.education.push(e);
-    for (let i = 0; i < 5; i++) addStudyBreak(c, e.id, i * 20, 12);
-    expect(e.studiedDays).toBe(100);
-    addStudyBreak(c, e.id, 120, 1);
-    expect(e.studiedDays).toBe(50);
-  });
-  it("не теряет законченную подготовку", () => {
-    const c = person();
-    const e = trained(c, "literacy");
-    expect(() => addStudyBreak(c, e.id, 0, 15)).toThrow();
-  });
-  it("перерыв последнего года колдовства повторяет только этот год", () => {
-    const c = person();
-    c.mode = "campaign";
-    const e = makeStudy(c, "sorcery");
-    e.studiedDays = 900;
-    c.education.push(e);
-    addStudyBreak(c, e.id, 0, 1);
-    expect(e.studiedDays).toBe(720);
-  });
-  it("не завершает курс до времени или без условий", () => {
-    const c = person();
-    c.mode = "campaign";
-    const e = makeStudy(c, "literacy");
-    c.education.push(e);
-    expect(() => completeStudy(c, e.id)).toThrow();
-    e.studiedDays = e.assignedDays;
-    expect(() => completeStudy(c, e.id)).toThrow();
-    e.requirementsConfirmed = true;
+    const assigned = e.assignedDays;
     completeStudy(c, e.id);
     expect(e.completed).toBe(true);
+    expect(e.studiedDays).toBe(10);
+    expect(e.assignedDays).toBe(assigned);
+    expect(e.initialDays).toBe(10);
+    expect(e.requirementsConfirmed).toBe(false);
+  });
+  it("сохраняет отдельное правило Ума для колдовства и формул", () => {
+    const c = person();
+    c.mode = "campaign";
+    c.traits.base.mind = 9;
+    const sorcery = makeStudy(c, "sorcery");
+    const formulaEntry = makeStudy(c, "formula:" + catalogs.spells[0].id);
+    c.education.push(sorcery, formulaEntry);
+    expect(() => completeStudy(c, sorcery.id)).toThrow(
+      "Магическое обучение при Уме ниже 10 прерывается.",
+    );
+    expect(() => completeStudy(c, formulaEntry.id)).toThrow(
+      "Магическое обучение при Уме ниже 10 прерывается.",
+    );
+    changeTrait(c, "mind", 1);
+    completeStudy(c, sorcery.id);
+    expect(sorcery.completed).toBe(true);
+  });
+  it("лёгкий расчёт листа не пересчитывает сроки и выдаёт освоенные умения", () => {
+    const c = person();
+    c.mode = "campaign";
+    trained(c, "ranger");
+    const result = campaignEducation(c);
+    expect(result.known.has("ranger")).toBe(true);
+    expect(result.known.has("forest")).toBe(true);
+    expect(result.weaponModifiers.handaxe).toBe(1);
+    expect(result.entries[0]?.complete).toBe(true);
   });
 });
 
@@ -270,5 +378,133 @@ describe("Названия полей специализации програм�
   it("Инженерная область показывается авторским названием без добавки", () => {
     const c = person();
     expect(studyTopic(makeStudy(c, "engineer", "Военная"))).toBe("Военная");
+  });
+});
+
+describe("Валидация тем открытых курсов и грантов", () => {
+  it.each([
+    ["animal-training", "animal-training:"],
+    ["veterinary", ""],
+    ["ship-role", ""],
+    ["craft:музыкант", "music"],
+    ["sailor", "weapon:dagger"],
+  ])("пустая тема %s — ошибка и отсутствие грантов", (id, grant) => {
+    const c = person();
+    trained(c, id, "");
+    const result = educationResult(c);
+    expect(result.issues.map((x) => x.code)).toContain("topic_required");
+    const entry = result.entries.at(-1)!;
+    expect(entry.grants).toEqual([]);
+    if (grant) expect(result.known.has(grant)).toBe(false);
+  });
+  it("невалидная тема Инженера не даёт скидку следующей специализации", () => {
+    const clean = person();
+    const bad = person();
+    trained(bad, "engineer", "Флотская");
+    expect(educationResult(bad).issues.map((x) => x.code)).toContain(
+      "engineer_topic_invalid",
+    );
+    expect(educationResult(bad).known.has("engineer:флотская")).toBe(false);
+    expect(makeStudy(bad, "engineer", "Военная").assignedDays).toBe(
+      makeStudy(clean, "engineer", "Военная").assignedDays,
+    );
+  });
+  it("educationOffer не сообщает «Доступно» при обязательной теме", () => {
+    const c = person();
+    const offer = educationOffer(c, courseById["animal-training"], "");
+    expect(offer.available).toBe(false);
+    expect(offer.topicRequired).toBe(true);
+    expect(offer.reason).not.toBe("Доступно");
+    expect(offer.reason).toContain("Укажите");
+  });
+});
+
+describe("Параметры предложения курса в генераторе", () => {
+  it("educationOffer применяет знакомство и пересчитывает сроки, включая половину", () => {
+    const c = person();
+    trained(c, "breeder");
+    const offer = educationOffer(
+      c,
+      courseById["animal-training"],
+      "Собаки",
+      true,
+      { familiar: true },
+    );
+    expect(offer.plan.days).toBe(180);
+    expect(offer.entry.assignedDays).toBe(180);
+    expect(offer.entry.completed).toBe(false);
+    expect(offer.entry.studiedDays).toBe(90);
+    expect(offer.time).toBe(90);
+    expect(
+      educationAvailability(c, courseById["animal-training"], false, {
+        familiar: true,
+      }).offers[0]?.offer.time,
+    ).toBe(180);
+  });
+  it("educationOffer не выставляет фиктивное подтверждение требований", () => {
+    const c = person();
+    c.mode = "campaign";
+    const offer = educationOffer(c, courseById.smith);
+    expect(offer.entry.requirementsConfirmed).toBe(false);
+    expect(offer.available).toBe(true);
+  });
+  it("согласованный срок в генераторе: без причины — «указан при выборе курса»", () => {
+    const c = person();
+    const offer = educationOffer(c, courseById.literacy, "Общий", false, {
+      agreedDays: 45,
+    });
+    expect(offer.time).toBe(45);
+    expect(offer.entry.assignedDays).toBe(45);
+    expect(offer.entry.studiedDays).toBe(45);
+    expect(offer.plan.reason).toBe("Срок указан при выборе курса");
+    const entry = makeStudy(c, "literacy", "Общий");
+    entry.agreedDays = 30;
+    c.education.push(entry);
+    expect(educationResult(c).issues.map((x) => x.code)).not.toContain(
+      "agreed_duration_reason_required",
+    );
+    expect(educationResult(c).entries[0]?.plan.days).toBe(30);
+    expect(educationResult(c).entries[0]?.plan.reason).toBe(
+      "Срок указан при выборе курса",
+    );
+    entry.reason = "Решение Рефери";
+    expect(educationResult(c).entries[0]?.plan.reason).toBe(
+      "Срок согласован: Решение Рефери",
+    );
+  });
+  it("согласованный срок интеллектуального курса — итоговый и не умножается на поправку Ума", () => {
+    const c = person();
+    c.traits.base.mind = 10;
+    const fixed = educationOffer(c, courseById.literacy, "Общий", false, {
+      agreedDays: 113,
+    });
+    expect(fixed.time).toBe(113);
+    expect(fixed.plan.days).toBe(113);
+    expect(fixed.plan.fullDays).toBe(113);
+    const custom = educationOffer(c, courseById.literacy, "Общий", false, {
+      agreedDays: 100,
+    });
+    expect(custom.time).toBe(100);
+    const ordinary = educationOffer(c, courseById.literacy, "Общий");
+    expect(ordinary.time).toBe(113);
+    c.traits.base.mind = 12;
+    expect(educationOffer(c, courseById.literacy, "Общий").time).toBe(75);
+    const withCredit = makeStudy(c, "literacy", "Общий");
+    withCredit.agreedDays = 100;
+    withCredit.creditDays = 20;
+    const plan = planCourse(c, withCredit, educationResult(c).known);
+    expect(plan.days).toBe(80);
+    expect(plan.fullDays).toBe(100);
+  });
+  it("старый JSON без familiar читается как незнакомый вид", () => {
+    const c = person();
+    const entry = trained(c, "animal-training", "Собаки");
+    const raw = JSON.parse(exportCharacter(c)) as {
+      character: { education: Record<string, unknown>[] };
+    };
+    delete raw.character.education[0]!.familiar;
+    const imported = parseCharacterJson(JSON.stringify(raw)).character;
+    expect(imported.education[0]?.familiar).toBe(false);
+    expect(imported.education[0]?.id).toBe(entry.id);
   });
 });

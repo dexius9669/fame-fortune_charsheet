@@ -1,4 +1,3 @@
-import { preparationStates, preparationReasons } from "./preparation";
 import { z } from "zod";
 
 export const traits = [
@@ -70,10 +69,16 @@ const gearSchema = z
     ranged: z.boolean().optional(),
     piercing: z.boolean().optional(),
     rate: string.optional(),
+    availability: z
+      .enum(["common", "uncommon", "rare", "very-rare", "unavailable"])
+      .optional(),
+    heavyVsArmor: z.literal("superheavy").optional(),
+    heavyWhenTwoHands: z.boolean().optional(),
     capacity: nonnegative.optional(),
     speed: nonnegative.optional(),
     feed: nonnegative.optional(),
     water: nonnegative.optional(),
+    armorLoad: nonnegative.optional(),
     loadText: string.optional(),
   })
   .passthrough();
@@ -125,7 +130,7 @@ export const magicPropertiesSchema = z
     formulaIds: z.array(string).default([]),
     formulaModes: z.record(nonnegative).default({}),
     activeMode: string.default(""),
-    remainingRounds: nonnegative.default(0),
+    remainingRounds: nonnegative.optional(),
     effectId: string.default(""),
     useKind: z
       .enum([
@@ -138,7 +143,7 @@ export const magicPropertiesSchema = z
         "ward",
       ])
       .default("passive"),
-    lastUsedHour: nonnegative.nullable().default(null),
+    lastUsedHour: nonnegative.nullable().optional(),
     profitHistory: z
       .array(z.object({ hour: nonnegative, silver: nonnegative }))
       .optional(),
@@ -153,6 +158,9 @@ export const magicPropertiesSchema = z
       )
       .optional(),
     profilePending: z.boolean().default(false),
+    dedicationTarget: z.string().optional(),
+    household: z.string().optional(),
+    householdWater: z.boolean().optional(),
   })
   .passthrough();
 export type MagicProperties = z.infer<typeof magicPropertiesSchema>;
@@ -175,6 +183,10 @@ export const itemSchema = z
     purchaseAltered: z.boolean().optional(),
     containerId: string.optional(),
     waterLevel: z.number().min(0).max(1).optional(),
+    naturalMaterialId: string.optional(),
+    naturalAwakened: z.boolean().optional(),
+    naturalActive: z.boolean().optional(),
+    naturalMode: string.optional(),
     feedFor: string.optional(),
     full: z.boolean(),
     loadOverride: nonnegative.nullable(),
@@ -199,10 +211,13 @@ export const studySchema = z
     agreedDays: nonnegative.nullable(),
     reason: string,
     requirementsConfirmed: z.boolean(),
+    familiar: z.boolean().default(false),
     mentor: string,
     method: string,
     notes: string,
     tuitionBronze: integer,
+    /** Explicit training stage recorded by a table decision: −1, 0 or +1. */
+    stage: z.number().int().min(-1).max(1).optional(),
     weaponProgress: z.record(nonnegative),
     breaks: z.array(
       z.object({ start: nonnegative, days: nonnegative, loss: nonnegative }),
@@ -238,6 +253,7 @@ const companionSchema = z
     presence: z.enum(["party", "camp", "away"]).optional(),
     assignment: z.enum(["pack", "mount", "draft"]).optional(),
     draftFor: string.optional(),
+    armorLoad: nonnegative.optional(),
     upstream: z.boolean().optional(),
     rider: z.boolean(),
     passengers: nonnegative,
@@ -283,9 +299,19 @@ export const characterSchema = z
         origin: z.enum(["poor", "common", "wealthy", "noble"]),
         manual: z.boolean(),
         ageChoiceMade: z.boolean().default(false),
+        originChosen: z.boolean().default(false),
         educationApproved: z.boolean().default(false),
         manualReason: string,
         unavailableDays: nonnegative,
+        strengthTraining: z
+          .object({
+            levels: nonnegative.int().max(12).default(0),
+            days: nonnegative.default(0),
+            /** Fixed at finishCreation; later trait changes never rewrite history. */
+            startStrength: finite.optional(),
+          })
+          .passthrough()
+          .optional(),
         inheritance: z
           .object({
             itemIds: z.array(string).default([]),
@@ -373,7 +399,6 @@ export const characterSchema = z
         weaponModes: z.record(z.enum(["melee", "throw"])).optional(),
         weaponRanges: z.record(z.enum(["close", "medium", "far"])).optional(),
         attackerHasMagic: z.boolean().optional(),
-        inEncounter: z.boolean().optional(),
         closedHelmet: z.boolean(),
         knockedDown: z.boolean(),
         blind: z.boolean(),
@@ -409,114 +434,14 @@ export const characterSchema = z
           }),
         ),
         adjustment: finite,
-        timeHours: nonnegative,
-        lastRestHour: nonnegative.nullable(),
-        preparation: z
-          .object({
-            formulaId: string,
-            baseCost: nonnegative,
-            actualCost: nonnegative,
-            ownCost: nonnegative,
-            saveModifier: finite.default(0),
-            rounds: nonnegative,
-            remaining: nonnegative,
-            target: string,
-            // Retained only as historical input from the old preparation format.
-            status: string.optional(),
-            state: z.enum(preparationStates).optional(),
-            reason: z.enum(preparationReasons).optional(),
-            reasonText: string.optional(),
-            itemId: string.optional(),
-            property: string.optional(),
-            effectCreated: z.boolean().optional(),
-            applicationTarget: string.optional(),
-            application: z.enum(["combat", "sails"]).optional(),
-            carrierId: string.optional(),
-            completedHour: nonnegative.optional(),
-            timingVersion: z.literal(1).optional(),
-            reviewRequired: z.boolean().optional(),
-            restoreEffectId: string.optional(),
-            kind: z
-              .enum([
-                "formula",
-                "scroll",
-                "talisman",
-                "renewable",
-                "restoration",
-              ])
-              .default("formula"),
-          })
-          .passthrough()
-          .nullable(),
         effects: z.array(
           z
             .object({
               id: string,
               name: string,
-              formulaId: string,
-              baseCost: nonnegative,
-              nextDueHour: nonnegative,
-              active: z.boolean(),
-              notes: string,
-              durationKind: z
-                .enum([
-                  "rounds",
-                  "minutes",
-                  "hours",
-                  "days",
-                  "encounter",
-                  "concentration",
-                  "condition",
-                  "permanent",
-                  "instant",
-                ])
-                .optional(),
-              remaining: nonnegative.optional(),
-              target: string.optional(),
-              sourceItemId: string.optional(),
-              property: string.optional(),
-              status: z
-                .enum([
-                  "pending",
-                  "active",
-                  "ended",
-                  "resisted",
-                  "suspended",
-                  "due",
-                ])
-                .optional(),
-              result: string.optional(),
-              contact: z.boolean().optional(),
-              maintenancePerRound: nonnegative.optional(),
-              canEnd: z.boolean().optional(),
-              timingVersion: z.literal(1).optional(),
-              carrierId: string.optional(),
-              onsetHour: nonnegative.optional(),
-              application: z.enum(["combat", "sails"]).optional(),
-              maintenance: z
-                .object({
-                  cost: nonnegative,
-                  intervalHours: finite.positive(),
-                  failure: z.enum(["end", "suspend"]),
-                  choice: z.enum(["ask", "continue", "stop"]),
-                  pending: z.boolean().optional(),
-                  supportId: string.optional(),
-                  order: finite.optional(),
-                })
-                .optional(),
-              linkState: z.enum(["active", "suspended", "broken"]).optional(),
-              resistance: z
-                .object({
-                  intervalHours: finite.positive(),
-                  nextDueHour: nonnegative,
-                  failures: integer,
-                  permanentAfter: integer,
-                  permanent: z.boolean(),
-                  pending: z.boolean().optional(),
-                })
-                .optional(),
-              reviewRequired: z.array(string).optional(),
-              legacyTiming: z.record(z.unknown()).optional(),
+              target: string.default(""),
+              notes: string.default(""),
+              active: z.boolean().default(true),
             })
             .passthrough(),
         ),
@@ -529,10 +454,26 @@ export const characterSchema = z
             cost: nonnegative,
             completionDay: nonnegative,
             active: z.boolean(),
+            excluded: z.boolean().default(false),
             notes: string,
             pattern: string,
           }),
         ),
+        animalPatron: z
+          .object({
+            species: string.default(""),
+            active: z.boolean().default(false),
+            activity: string.optional(),
+            obligations: string.optional(),
+            abilities: string.optional(),
+            call: string.optional(),
+            loss: string.optional(),
+            notes: string.default(""),
+            /** Explicit Referee exception allowing a patron without sorcery. */
+            refereeException: string.default(""),
+          })
+          .passthrough()
+          .optional(),
       })
       .passthrough(),
     companions: z.array(companionSchema).max(5000),
@@ -560,7 +501,7 @@ export function createCharacter(manual = false): Character {
   const at = new Date().toISOString();
   return {
     schemaVersion: 3,
-    rulesVersion: "3.3.16",
+    rulesVersion: "3.3.22",
     id: newId(),
     createdAt: at,
     updatedAt: at,
@@ -591,9 +532,11 @@ export function createCharacter(manual = false): Character {
       origin: "poor",
       manual,
       ageChoiceMade: false,
+      originChosen: false,
       educationApproved: false,
       manualReason: manual ? "Перенос существующего персонажа" : "",
       unavailableDays: 0,
+      strengthTraining: { levels: 0, days: 0 },
       inheritance: {
         itemIds: [],
         checked: false,
@@ -641,7 +584,6 @@ export function createCharacter(manual = false): Character {
     moneyLocation: "self",
     items: [],
     combat: {
-      inEncounter: false,
       closedHelmet: false,
       knockedDown: false,
       blind: false,
@@ -660,12 +602,15 @@ export function createCharacter(manual = false): Character {
       strain: 0,
       increases: [],
       adjustment: 0,
-      timeHours: 0,
-      lastRestHour: null,
-      preparation: null,
       effects: [],
       methods: [],
       enchantments: [],
+      animalPatron: {
+        species: "",
+        active: false,
+        notes: "",
+        refereeException: "",
+      },
     },
     companions: [],
     records: [],

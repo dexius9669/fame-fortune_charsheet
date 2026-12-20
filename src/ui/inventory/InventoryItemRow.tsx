@@ -1,5 +1,8 @@
 import { editInventoryItem, setItemStatus } from "../../engine/equipment";
-import { refusesVoluntaryRemoval } from "../../engine/magic-items";
+import {
+  refusesVoluntaryRemoval,
+  setItemEnchanted,
+} from "../../engine/magic-items";
 import { MagicItemCard } from "../MagicItems";
 import { loadView } from "../../engine/expedition";
 import { ReceiveStockButton } from "../StockControls";
@@ -18,6 +21,8 @@ import {
   fillContainer,
   inventoryName,
   isAccessible,
+  isFeedStock,
+  assignFeed,
   itemDefinition,
   makePrimary,
   owned,
@@ -26,11 +31,19 @@ import {
   setWater,
   transferItem,
   waterAmount,
+  waterDailySupplies,
+  waterskinCapacity,
 } from "../../engine/equipment";
 import { Check, Field, Num, Rule, Select, type ScreenProps } from "../shared";
 
 import type { ReactNode } from "react";
 import { MagicItemEditor } from "./MagicItemEditor";
+import { NaturalMaterialItemCard } from "./NaturalMaterials";
+import {
+  naturalMaterialAwakened,
+  naturalMaterialEffectActive,
+  naturalMaterialOf,
+} from "../../engine/natural-materials";
 export function InventoryItemRow({
   item,
   carriers,
@@ -72,6 +85,7 @@ export function InventoryItemRow({
     container = containerType(item),
     equipped = canEquip(item) && item.equipped && item.location === "self",
     water = def.id === "waterskin",
+    material = naturalMaterialOf(item),
     active =
       c.combat.activeWeaponId === undefined
         ? item.primary
@@ -95,7 +109,9 @@ export function InventoryItemRow({
           if (water)
             status.push(
               waterAmount(item)
-                ? `${Math.round(waterAmount(item) * 100)}% воды`
+                ? waterskinCapacity(item) > 1
+                  ? `${waterDailySupplies(item)} из ${waterskinCapacity(item)} дн. запасов`
+                  : `${Math.round(waterAmount(item) * 100)}% воды`
                 : "Пуст",
             );
           if (container)
@@ -103,6 +119,13 @@ export function InventoryItemRow({
               `${containerCount(c, item.id)}/${containerCapacity(item)}`,
             );
           if (item.containerId) status.push("В ёмкости");
+          if (material) {
+            if (item.naturalAwakened && material.awakeningRequired)
+              status.push("Пробуждён");
+            if (!naturalMaterialAwakened(item) && material.awakeningRequired)
+              status.push("Не пробуждён");
+            if (naturalMaterialEffectActive(item)) status.push("Свойство включено");
+          }
           return status.length ? (
             <span className="item-status">{status.join(" · ")}</span>
           ) : null;
@@ -198,7 +221,8 @@ export function InventoryItemRow({
           !water &&
           !container &&
           (["torches", "ration", "ration-tinned", "oil"].includes(def.id) ||
-            !!item.feedFor) && (
+            isFeedStock(item) ||
+            !!material) && (
             <>
               <button
                 className="qty-button"
@@ -330,19 +354,30 @@ export function InventoryItemRow({
                 change((d) => transferItem(d, item.id, item.quantity, s))
               }
             />
-            {def.id === "bastard" && (
+            {isFeedStock(item) && (
+              <Select
+                label="Корм предназначен"
+                value={item.feedFor ?? ""}
+                options={[
+                  { value: "", label: "Не назначено" },
+                  ...c.companions
+                    .filter((x) => x.kind === "animal")
+                    .map((x) => ({ value: x.id, label: x.name })),
+                ]}
+                onChange={(s) => change((d) => assignFeed(d, item.id, s))}
+              />
+            )}
+            {def.heavyWhenTwoHands && (
               <Select
                 label="Хват оружия"
                 value={item.hands}
                 options={
                   def.twoHanded
                     ? [{ value: "two", label: "Две руки" }]
-                    : def.id === "bastard"
-                      ? [
-                          { value: "one", label: "Одна рука" },
-                          { value: "two", label: "Две руки" },
-                        ]
-                      : [{ value: "one", label: "Одна рука" }]
+                    : [
+                        { value: "one", label: "Одна рука" },
+                        { value: "two", label: "Две руки" },
+                      ]
                 }
                 onChange={(s) =>
                   edit(item.id, (x) => {
@@ -379,16 +414,20 @@ export function InventoryItemRow({
               onChange={(v) => change((d) => equip(d, item.id, v))}
             />
           )}
-          {(c.mode === "campaign" || c.generation.manual) && (
-            <Check
-              label="Предмет зачарован"
-              value={item.magic.enchanted}
-              onChange={(v) =>
-                edit(item.id, (x) => {
-                  x.magic.enchanted = v;
-                })
-              }
-            />
+          {!material &&
+            (c.mode === "campaign" || c.generation.manual) && (
+              <Check
+                label="Предмет зачарован"
+                value={item.magic.enchanted}
+                onChange={(v) =>
+                  edit(item.id, (x) => {
+                    setItemEnchanted(x, v);
+                  })
+                }
+              />
+            )}
+          {material && (
+            <NaturalMaterialItemCard change={change} item={item} />
           )}
           {item.magic.enchanted && (
             <MagicItemCard
@@ -486,7 +525,7 @@ export function InventoryItemRow({
               })
             }
           />
-          {!item.magic.enchanted && gearHelp(def) && (
+          {!item.magic.enchanted && !material && gearHelp(def) && (
             <Rule
               title="Свойства предмета"
               body={gearHelp(def)}

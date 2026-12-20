@@ -13,6 +13,7 @@ export function Field({
   value,
   onChange,
   multiline = false,
+  rows = 3,
   placeholder = "",
   disabled = false,
 }: {
@@ -20,6 +21,7 @@ export function Field({
   value: string;
   onChange: (s: string) => void;
   multiline?: boolean;
+  rows?: number;
   placeholder?: string;
   disabled?: boolean;
 }) {
@@ -28,7 +30,8 @@ export function Field({
       <span>{label}</span>
       {multiline ? (
         <textarea
-          rows={3}
+          aria-label={label}
+          rows={rows}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
@@ -36,6 +39,7 @@ export function Field({
         />
       ) : (
         <input
+          aria-label={label}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
@@ -185,25 +189,6 @@ export function Section({
     </section>
   );
 }
-/** Open the rules reference directly on the named article. */
-export function openReference(title: string) {
-  window.dispatchEvent(new CustomEvent("psiu:reference", { detail: title }));
-}
-
-export function ReferenceButton({
-  title,
-  children,
-}: {
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <button className="text-button" onClick={() => openReference(title)}>
-      {children}
-    </button>
-  );
-}
-
 export function Markdown({ children }: { children: string }) {
   return (
     <div className="markdown">

@@ -1,29 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { catalogs } from "../src/data";
-import {
-  activateTalisman,
-  advancePreparation,
-  assistanceAvailable,
-  beginEncounter,
-  endEncounter,
-  interruptCast,
-  makeEffect,
-  normalizeMagicEffects,
-  payMaintenance,
-  startCast,
-} from "../src/engine/magic";
-import {
-  buyItem,
-  equip,
-  sellItem,
-  transferItem,
-} from "../src/engine/equipment";
+import { normalizeMagicEffects } from "../src/engine/magic";
+import { buyItem, equip, sellItem, transferItem } from "../src/engine/equipment";
 import { generateTrinket } from "../src/engine/inheritance";
 import {
   companionAssignment,
   setCompanionAssignment,
 } from "../src/engine/expedition";
-import { exportCharacter, importJson } from "../src/storage";
 import { magician, person, randomDice, formula } from "./helpers";
 import type { Character } from "../src/model/character";
 
@@ -44,53 +27,6 @@ function caster() {
   ];
   return c;
 }
-const complete = (c: Character) => {
-  for (let i = 0; i < 3; i++) advancePreparation(c);
-};
-function oneShot(name: string, propertyId: string, formulaId: string) {
-  const c = caster(),
-    item = trinket(name),
-    f = catalogs.spells.find((x) => x.id === formulaId)!;
-  c.items.push(item);
-  c.magic.known.push(f.id);
-  activateTalisman(c, item.id, propertyId);
-  complete(c);
-  const effect = c.magic.effects.find(
-    (x) => x.sourceItemId === item.id && x.property === propertyId,
-  )!;
-  return { c, item, f, effect };
-}
-
-describe("израсходованное свойство не остаётся действующим", () => {
-  it("Луна: скидка расходуется на одно сотворение и закрывает воздействие", () => {
-    const { c, item, f, effect } = oneShot(
-      "Луна",
-      "discount",
-      formula("Снятие чар").id,
-    );
-    expect(effect.status).toBe("active");
-    startCast(c, f.id, 3, item.id);
-    expect(item.magic.activeMode).toBe("");
-    expect(effect.status).toBe("ended");
-    expect(assistanceAvailable(c, item)).toBe(0);
-    interruptCast(c);
-    expect(() => startCast(c, f.id, 3, item.id)).toThrow(/израсходован/);
-  });
-  it("Жемчужина: запас расходуется и не предлагается повторно", () => {
-    const { c, item, f, effect } = oneShot(
-      "Жемчужина",
-      "reserve",
-      formula("Снятие чар").id,
-    );
-    expect(effect.status).toBe("active");
-    startCast(c, f.id, 3, item.id);
-    expect(item.magic.activeMode).toBe("");
-    expect(effect.status).toBe("ended");
-    expect(assistanceAvailable(c, item)).toBe(0);
-    interruptCast(c);
-    expect(() => startCast(c, f.id, 3, item.id)).toThrow(/израсходован/);
-  });
-});
 
 describe("Зелёный талисман удерживает носителя без колдовства", () => {
   it("не снимается через снаряжение или перенос в инвентаре", () => {
@@ -115,32 +51,40 @@ describe("Зелёный талисман удерживает носителя 
   });
 });
 
-describe("единый журнал воздействий", () => {
-  it("старая запись поддержания получает срок, статус и цель без новых эффектов", () => {
+describe("простой журнал воздействий", () => {
+  it("старая механическая запись превращается в простую без запуска поддержания", () => {
     const c = magician(),
       f = formula("Создание плодов");
-    c.magic.known.push(f.id);
-    c.magic.effects.push({
-      id: "legacy",
-      name: "Запись прежней сессии",
-      formulaId: f.id,
-      baseCost: 1,
-      nextDueHour: 24,
-      active: true,
-      notes: "",
-    });
-    const next = importJson(exportCharacter(c)).characters[0],
-      effect = next.magic.effects.find((x) => x.id === "legacy")!;
-    expect(effect.durationKind).toBeTruthy();
-    expect(effect.status).toBe("active");
-    expect(effect.target).toBe("Не указана");
-    expect(next.magic.effects).toHaveLength(1);
-    next.magic.adjustment = 10;
-    next.magic.timeHours = 24;
-    expect(() => payMaintenance(next, "legacy")).toThrow();
-    expect(effect.nextDueHour).toBe(24);
-    expect(effect.remaining).toBeUndefined();
-    expect(effect.reviewRequired?.length).toBeGreaterThan(0);
+    const raw = structuredClone(c) as unknown as {
+      magic: Record<string, unknown>;
+    };
+    raw.magic.effects = [
+      {
+        id: "legacy",
+        name: "Запись прежней сессии",
+        formulaId: f.id,
+        baseCost: 1,
+        nextDueHour: 24,
+        active: true,
+        notes: "Заметка",
+        status: "active",
+        maintenance: { cost: 1, intervalHours: 24, failure: "end" },
+      },
+    ];
+    const next = normalizeMagicEffects(
+      raw as unknown as Character,
+    );
+    expect(next.magic.effects).toEqual([
+      {
+        id: "legacy",
+        name: "Запись прежней сессии",
+        target: "",
+        notes:
+          "Заметка\nПоддержание: 1 ед. Напряжения каждые 24 часа.\nСледующая оплата: на 24-м часу.",
+        active: true,
+      },
+    ]);
+    expect(next.magic.effects[0]).not.toHaveProperty("maintenance");
   });
   it("нормализация идемпотентна", () => {
     const c = magician(),
@@ -148,35 +92,17 @@ describe("единый журнал воздействий", () => {
     c.magic.effects.push({
       id: "legacy",
       name: "Запись",
-      formulaId: f.id,
-      baseCost: 1,
-      nextDueHour: 24,
-      active: false,
+      target: "",
       notes: "",
+      active: false,
     });
-    const once = normalizeMagicEffects(structuredClone(c));
+    const raw = structuredClone(c);
+    (raw.magic.effects[0] as unknown as Record<string, unknown>).formulaId =
+      f.id;
+    const once = normalizeMagicEffects(structuredClone(raw));
     const twice = normalizeMagicEffects(structuredClone(once));
     expect(twice).toEqual(once);
-    expect(once.magic.effects[0].status).toBe("ended");
-  });
-});
-
-describe("контекст схватки", () => {
-  it("отмечается явно, а конец схватки завершает только её воздействия", () => {
-    const c = person(),
-      encounter = makeEffect(c, "До конца схватки", "", 0, "encounter"),
-      lasting = makeEffect(c, "На сутки", "", 0, "days", 1);
-    encounter.status = "active";
-    encounter.active = true;
-    lasting.status = "active";
-    lasting.active = true;
-    expect(c.combat.inEncounter).toBe(false);
-    beginEncounter(c);
-    expect(c.combat.inEncounter).toBe(true);
-    endEncounter(c);
-    expect(c.combat.inEncounter).toBe(false);
-    expect(encounter.active).toBe(false);
-    expect(lasting.active).toBe(true);
+    expect(once.magic.effects[0].active).toBe(false);
   });
 });
 

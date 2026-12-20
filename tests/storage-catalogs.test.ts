@@ -1,27 +1,20 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { catalogs, gearById } from "../src/data";
+import { catalogs, courseById, gearById } from "../src/data";
 import { newId, makeRecord } from "../src/model/character";
 import {
-  exportCharacter,
-  exportBackup,
-  importJson,
-  validateCharacter,
-  loadRepository,
-  saveRepository,
-  STORAGE_KEY,
   BACKUP_KEY,
-  emptyRepository,
+  STORAGE_KEY,
+  exportCharacter,
+  importJson,
+  parseCharacterJson,
+  validateCharacter,
+  loadLocalSave,
+  saveLocalSave,
 } from "../src/storage";
 import { makeItem } from "../src/engine/equipment";
 import { person, magician, trained } from "./helpers";
-
-const sections = JSON.parse(readFileSync("src/data/sections.json", "utf8")) as {
-  id: string;
-  title: string;
-  body: string;
-}[];
 
 function memory() {
   const data = new Map<string, string>();
@@ -30,6 +23,9 @@ function memory() {
     getItem: (key: string) => data.get(key) ?? null,
     setItem: (key: string, value: string) => {
       data.set(key, value);
+    },
+    removeItem: (key: string) => {
+      data.delete(key);
     },
   };
 }
@@ -52,50 +48,102 @@ describe("Хранение и JSON", () => {
       body: "Собственная вещь",
     };
     c.items.push(item);
-    const [restored] = importJson(exportCharacter(c)).characters;
+    const restored = parseCharacterJson(exportCharacter(c)).character;
     expect(restored).toEqual(c);
     expect(JSON.parse(exportCharacter(restored)).character).toEqual(
       JSON.parse(exportCharacter(c)).character,
     );
   });
-  it("сохраняет несколько персонажей и незавершённый шаг", () => {
+  it("сохраняет один лист и незавершённый шаг", () => {
+    const store = memory(),
+      a = person();
+    a.step = 4;
+    a.creationStage = "review";
+    const saved = saveLocalSave(a, 0, store);
+    const restored = loadLocalSave(store);
+    expect(restored.kind).toBe("saved");
+    if (restored.kind !== "saved") return;
+    expect(restored.save.character?.creationStage).toBe("review");
+    expect(restored.save.character?.step).toBe(4);
+    expect(saved.revision).toBe(1);
+    expect(saved.version).toBe(2);
+  });
+  it("не хранит предыдущего персонажа в резервном ключе", () => {
     const store = memory(),
       a = person(),
       b = person();
-    a.step = 4;
-    b.identity.name = "Альрик";
-    let repo = emptyRepository();
-    repo.characters = [a, b];
-    repo.activeId = a.id;
-    repo = saveRepository(repo, 0, store);
-    const restored = loadRepository(store);
-    expect(restored.error).toBe("");
-    expect(restored.repository.characters).toHaveLength(2);
-    expect(restored.repository.characters[0].step).toBe(4);
-    expect(repo.revision).toBe(1);
+    const first = saveLocalSave(a, 0, store);
+    saveLocalSave(b, first.revision, store);
+    expect(store.getItem(BACKUP_KEY)).toBeNull();
+    const restored = loadLocalSave(store);
+    expect(restored.kind).toBe("saved");
+    if (restored.kind !== "saved") return;
+    expect(restored.save.character?.id).toBe(b.id);
   });
-  it("сохраняет предыдущую копию при успешной записи", () => {
-    const store = memory(),
-      repo = emptyRepository();
-    const saved = saveRepository(repo, 0, store);
-    const raw = store.getItem(STORAGE_KEY);
-    saveRepository(saved, 1, store);
-    expect(store.getItem(BACKUP_KEY)).toBe(raw);
-  });
-  it("проверка JSON сохраняет идентификатор; решение о замене/копии принимает Игрок", () => {
+  it("проверка JSON сохраняет идентификатор; решение о замене принимает Игрок", () => {
     const c = person(),
-      result = importJson(exportCharacter(c));
-    expect(result.characters[0].id).toBe(c.id);
-    expect(result.characters[0]).not.toBe(c);
+      result = parseCharacterJson(exportCharacter(c));
+    expect(result.character.id).toBe(c.id);
+    expect(result.character).not.toBe(c);
     expect(c.identity.name).toBe("Кенхельм");
   });
-  it("восстанавливает все записи резервной копии", () => {
+  it("извлекает одного выбранного персонажа из резервной копии", () => {
     const a = person(),
-      b = person(),
-      repo = emptyRepository();
-    repo.characters = [a, b];
-    repo.activeId = b.id;
-    expect(importJson(exportBackup(repo)).characters).toEqual([a, b]);
+      b = person();
+    a.identity.name = "А";
+    b.identity.name = "Б";
+    const result = importJson(
+      JSON.stringify({
+        format: "psiu-backup",
+        schemaVersion: 3,
+        characters: [a, b],
+        activeId: b.id,
+      }),
+    );
+    expect(result.format).toBe("backup");
+    if (result.format !== "backup") return;
+    expect(result.selection.characters).toHaveLength(2);
+    expect(result.selection.recommendedId).toBe(b.id);
+    expect(result.selection.characters[0].character).toEqual(a);
+  });
+  it("не принимает пустую резервную копию и повторяющиеся ID", () => {
+    expect(() =>
+      importJson(
+        JSON.stringify({
+          format: "psiu-backup",
+          schemaVersion: 3,
+          characters: [],
+          activeId: "",
+        }),
+      ),
+    ).toThrow("не содержит");
+    const a = person(),
+      b = person();
+    expect(() =>
+      importJson(
+        JSON.stringify({
+          format: "psiu-backup",
+          schemaVersion: 3,
+          characters: [a, { ...b, id: a.id }],
+          activeId: a.id,
+        }),
+      ),
+    ).toThrow(/повторяются/i);
+  });
+  it("при неверном activeId в копии не выбирает первого персонажа сам", () => {
+    const a = person(),
+      b = person();
+    const result = importJson(
+      JSON.stringify({
+        format: "psiu-backup",
+        schemaVersion: 3,
+        characters: [a, b],
+        activeId: "missing",
+      }),
+    );
+    expect(result.format).toBe("backup");
+    if (result.format !== "backup") return;
+    expect(result.selection.recommendedId).toBe("");
   });
   it.each([
     "{broken",
@@ -122,31 +170,34 @@ describe("Хранение и JSON", () => {
   it("показывает ошибку повреждения хранилища и сохраняет исходную запись", () => {
     const store = memory();
     store.setItem(STORAGE_KEY, "{broken");
-    const result = loadRepository(store);
+    const result = loadLocalSave(store);
+    expect(result.kind).toBe("error");
+    if (result.kind !== "error") return;
     expect(result.error).toContain("Не удалось");
     expect(result.raw).toBe("{broken");
-    expect(() => saveRepository(emptyRepository(), 0, store)).toThrow();
+    expect(() => saveLocalSave(null, 0, store)).toThrow();
     expect(store.getItem(STORAGE_KEY)).toBe("{broken");
   });
   it("не уничтожает сохранение при переполнении", () => {
-    const store = memory(),
-      repo = saveRepository(emptyRepository(), 0, store),
-      before = store.getItem(STORAGE_KEY);
+    const store = memory();
+    const first = saveLocalSave(person(), 0, store);
+    const before = store.getItem(STORAGE_KEY);
     const full = {
       getItem: store.getItem,
       setItem: () => {
         throw new Error("QuotaExceeded");
       },
+      removeItem: store.removeItem,
     };
-    expect(() => saveRepository(repo, 1, full)).toThrow("хранилище");
+    expect(() => saveLocalSave(person(), first.revision, full)).toThrow(
+      "хранилище",
+    );
     expect(store.getItem(STORAGE_KEY)).toBe(before);
   });
   it("обнаруживает конфликт второй вкладки", () => {
     const store = memory();
-    saveRepository(emptyRepository(), 0, store);
-    expect(() => saveRepository(emptyRepository(), 0, store)).toThrow(
-      "другой вкладке",
-    );
+    saveLocalSave(null, 0, store);
+    expect(() => saveLocalSave(null, 0, store)).toThrow("другой вкладке");
   });
   it("отклоняет неизвестные каталожные записи без собственного определения", () => {
     const c = person(),
@@ -170,7 +221,7 @@ describe("Хранение и JSON", () => {
     const c = person(),
       item = makeItem("dagger");
     c.items.push(item, structuredClone(item));
-    expect(() => validateCharacter(c)).toThrow("повторяются");
+    expect(() => validateCharacter(c)).toThrow(/повторяются/i);
   });
   it("обнаруживает потерянную ссылку на носильщика", () => {
     const c = person(),
@@ -181,24 +232,27 @@ describe("Хранение и JSON", () => {
   });
 });
 describe("Полнота и нормативные значения каталогов", () => {
-  it("содержит 85 Чар, 20 Песен, 20 Рун, 36 оберегов, 102 товара", () => {
-    expect(catalogs.spells).toHaveLength(125);
-    expect(catalogs.gear).toHaveLength(102);
+  it("содержит 131 формулу, 36 оберегов, 103 товара, 74 курса и 16 материалов", () => {
+    expect(catalogs.spells).toHaveLength(131);
+    expect(catalogs.gear).toHaveLength(103);
     expect(catalogs.magicItems).toHaveLength(36);
-    expect(catalogs.courses).toHaveLength(70);
+    expect(catalogs.courses).toHaveLength(74);
+    expect(catalogs.traditions).toHaveLength(4);
+    expect(catalogs.naturalMaterials).toHaveLength(16);
     expect(
       catalogs.spells.filter((x) =>
         ["common", "special", "light", "dark"].includes(x.group),
       ),
-    ).toHaveLength(85);
+    ).toHaveLength(91);
   });
-  it("подтверждает неизменность предоставленного источника", () => {
+  it("подтверждает неизменность предоставленного источника 3.3.22", () => {
     const source = readFileSync("docs/source-rules.md");
     expect(createHash("sha256").update(source).digest("hex")).toBe(
       catalogs.sourceSha256,
     );
-    expect(source.toString()).toContain("Версия 3.3.16");
-    expect(catalogs.version).toBe("3.3.16");
+    expect(source.toString()).toContain("Версия 3.3.22");
+    expect(catalogs.version).toBe("3.3.22");
+    expect(catalogs.sourceHeader).toBe("3.3.22; 19.12.2026");
   });
   it("не содержит дублирующихся ID или формул без режимов и полных описаний", () => {
     for (const list of [
@@ -206,6 +260,7 @@ describe("Полнота и нормативные значения катало
       catalogs.spells,
       catalogs.courses,
       catalogs.magicItems,
+      catalogs.naturalMaterials,
     ])
       expect(new Set(list.map((x) => x.id)).size).toBe(list.length);
     for (const s of catalogs.spells) {
@@ -213,34 +268,167 @@ describe("Полнота и нормативные значения катало
       expect(s.body.length).toBeGreaterThan(50);
       expect(s.line).toBeGreaterThan(4926);
     }
+    expect(
+      catalogs.spells.some((s) => s.id === "special:проклятие-или-запрет"),
+    ).toBe(true);
   });
-  it("сверяет ключевые цены разных единиц и полные комплекты", () => {
+  it("сверяет ключевые цены, новые товары и полные комплекты", () => {
     expect(gearById["armor-plate"].priceBronze).toBe(13000);
     expect(gearById.elephant.priceBronze).toBe(1750000);
+    expect(gearById["elephant-armored"]).toMatchObject({
+      priceBronze: 2250000,
+      capacity: 100,
+      armorLoad: 20,
+    });
     expect(gearById.beer.priceBronze).toBe(10);
     expect(gearById["meat-smoked"].priceBronze).toBe(5);
     expect(gearById.arrows.packSize).toBe(20);
     expect(gearById.bolts.packSize).toBe(30);
-    expect(gearById["ration-tinned"].packSize).toBe(7);
+    expect(gearById["ration-tinned"]).toMatchObject({
+      name: "Сушёный паёк на 7 дней",
+      packSize: 7,
+      priceBronze: 300,
+    });
+    expect(gearById.kaltrops).toMatchObject({
+      name: "Кальтропы, 12 шт.",
+      packSize: 12,
+      priceBronze: 200,
+    });
+    expect(gearById.fodder).toMatchObject({
+      name: "Фураж, 1 предмет",
+      priceBronze: 10,
+    });
+    expect(gearById.boat).toMatchObject({ capacity: 40, speed: 4 });
   });
-  it("содержит новую классификацию доспехов без лат", () => {
-    const armor = sections.find((x) => x.title === "Доспехи / Одежда")!;
-    expect(armor.body).toContain("усиленный кольчужный доспех");
-    expect(armor.body).toContain("полный кольчужный доспех");
-    expect(armor.body).toContain("кольчужный хауберк");
-    expect(armor.body).not.toContain("латный доспех");
-    expect(armor.body).not.toContain("|Латы|");
-  });
-  it("сохраняет все разделы исходника и руническую письменность", () => {
-    expect(sections).toHaveLength(484);
-    expect(sections.some((x) => x.id === "контрзаклинание")).toBe(false);
+  it("отражает оружие, доступность и природные материалы 3.3.22", () => {
+    expect(gearById.poleaxe).toBeUndefined();
+    expect(gearById.polearm).toMatchObject({
+      name: "Глефа",
+      grade: 2,
+      availability: "uncommon",
+    });
+    expect(gearById.mace).toMatchObject({
+      grade: 1,
+      heavyVsArmor: "superheavy",
+    });
+    expect(gearById.bastard).toMatchObject({
+      grade: 1,
+      heavyWhenTwoHands: true,
+    });
+    expect(gearById.shortsword.name).toBe("Меч, одноручный / Фальшион");
+    expect(gearById.greatsword.name).toBe("Меч, большой");
+    expect(courseById["weapon:poleaxe"]?.name).toBe("Владение: Полэкс");
+    expect(courseById["weapon:halberd"]?.name).toBe("Владение: Глефа");
+    expect(courseById["animal-training"]?.name).toBe("Дрессировка");
+    for (const id of [
+      "craft:каменщик",
+      "craft:кораблестроитель",
+      "craft:контрабандист",
+      "craft:слежка",
+    ])
+      expect(courseById[id]).toBeTruthy();
     expect(
-      sections.some(
-        (x) =>
-          x.title === "Магическая письменность" &&
-          x.body.includes("ᚠ") &&
-          x.body.includes("ᛟ"),
-      ),
-    ).toBe(true);
+      catalogs.naturalMaterials.find((x) => x.name === "Бирюза"),
+    ).toMatchObject({
+      category: "mineral",
+      availability: { unawakened: "10+", awakened: "12" },
+      awakeningRequired: true,
+    });
+    expect(
+      catalogs.naturalMaterials.find((x) => x.name === "Пух птенца Рух"),
+    ).toMatchObject({ category: "animal", awakeningRequired: false });
+    expect(new Set(catalogs.naturalMaterials.map((x) => x.category))).toEqual(
+      new Set(["plant", "animal", "mineral"]),
+    );
+  });
+  it("сохраняет старый полэкс как собственный предмет без потери истории", () => {
+    const c = magician();
+    c.rulesVersion = "3.3.16";
+    const item = makeItem("dagger");
+    item.catalogId = "poleaxe";
+    item.name = "Полэкс";
+    item.paidBronze = 1500;
+    item.purchasePacks = 1;
+    item.purchaseId = item.id;
+    c.items.push(item);
+    const restored = validateCharacter(JSON.parse(exportCharacter(c)).character);
+    expect(restored.rulesVersion).toBe("3.3.16");
+    const legacy = restored.items.find((x) => x.name === "Полэкс")!;
+    expect(legacy).toMatchObject({
+      catalogId: "custom",
+      paidBronze: 1500,
+      purchasePacks: 1,
+      purchaseId: item.id,
+      custom: {
+        id: "legacy-poleaxe",
+        name: "Полэкс",
+        category: "weapon",
+        grade: 2,
+        training: "poleaxe",
+      },
+    });
+    expect(legacy.notes).toContain("3.3.22");
+  });
+  it("обновляет старые каталожные названия при загрузке, не трогая ручные", () => {
+    const c = person();
+    const polearm = makeItem("polearm");
+    polearm.name = "Древковое оружие";
+    const bastard = makeItem("bastard");
+    bastard.name = "Меч, полуторный / Бастард";
+    const ration = makeItem("ration-tinned");
+    ration.name = "Мой личный паёк";
+    c.items.push(polearm, bastard, ration);
+    const restored = validateCharacter(
+      JSON.parse(exportCharacter(c)).character,
+    );
+    expect(restored.items.find((x) => x.id === polearm.id)?.name).toBe(
+      "Глефа",
+    );
+    expect(restored.items.find((x) => x.id === bastard.id)?.name).toBe(
+      "Меч, полуторный",
+    );
+    expect(restored.items.find((x) => x.id === ration.id)?.name).toBe(
+      "Мой личный паёк",
+    );
+  });
+  it("полный справочник разделов удалён и не возвращается", () => {
+    expect(existsSync("src/data/sections.json")).toBe(false);
+    expect(existsSync("src/ui/app/RulesReference.tsx")).toBe(false);
+    expect("sections" in catalogs).toBe(false);
+    const srcFiles = ["src", "e2e"].flatMap((dir) =>
+      (function walk(path: string): string[] {
+        return readdirSync(path, { withFileTypes: true }).flatMap((entry) => {
+          const full = `${path}/${entry.name}`;
+          return entry.isDirectory() ? walk(full) : [full];
+        });
+      })(dir).filter((file) => /\.(ts|tsx|css)$/.test(file)),
+    );
+    for (const file of srcFiles) {
+      const content = readFileSync(file, "utf8");
+      expect(content, file).not.toContain("psiu:reference");
+      expect(content, file).not.toContain("RulesReference");
+      expect(content, file).not.toContain("useRulesReference");
+    }
+  });
+  it("сохраняет старые ID формул, курсов и оберегов 3.3.16", () => {
+    const legacy = JSON.parse(
+      readFileSync("tests/fixtures/legacy-3.3.16-ids.json", "utf8"),
+    ) as { spells: string[]; courses: string[]; magicItems: string[] };
+    expect(legacy.spells).toHaveLength(125);
+    expect(legacy.courses).toHaveLength(70);
+    expect(legacy.magicItems).toHaveLength(36);
+    const ids = (rows: { id: string }[]) => new Set(rows.map((x) => x.id));
+    const spellIds = ids(catalogs.spells),
+      courseIds = ids(catalogs.courses),
+      itemIds = ids(catalogs.magicItems);
+    expect(legacy.spells.filter((id) => !spellIds.has(id))).toEqual([]);
+    expect(legacy.courses.filter((id) => !courseIds.has(id))).toEqual([]);
+    expect(legacy.magicItems.filter((id) => !itemIds.has(id))).toEqual([]);
+  });
+  it("сохраняет руническую письменность в исходнике", () => {
+    const source = readFileSync("docs/source-rules.md", "utf8");
+    expect(source).toContain("Магическая письменность");
+    expect(source).toContain("ᚠ");
+    expect(source).toContain("ᛟ");
   });
 });

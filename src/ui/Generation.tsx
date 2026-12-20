@@ -6,105 +6,143 @@ import {
   physicalTraits,
   traits,
   traitNames,
+  type Origin,
   type Trait,
 } from "../model/character";
 import {
+  ageDetermined,
+  ageLockedHint,
+  ageLossAllocationValid,
   ageLossRequired,
-  ageRow,
+  creationAgeLocked,
   doubleAge,
-  educationBudget,
-  fmtDays,
+  educationTerm,
   initialStrainLimit,
+  inheritanceAgeMismatch,
+  inheritanceAgeMismatchMessage,
+  missingTraits,
+  originDetermined,
   quality,
+  restoreInheritanceAge,
+  rollAge,
   rollOrigin,
   rollTraits,
+  rolledTraits,
+  setCreationAge,
   strengthCategory,
   strengthNames,
   sum,
   woundLimit,
 } from "../engine/core";
 import { scores } from "../engine/equipment";
-import { inheritanceProbability } from "../engine/inheritance";
-import { Identity, OriginScreen } from "./Identity";
+import { Identity } from "./Identity";
 import { Inheritance } from "./Inheritance";
-import { Check, Field, Num, Section, type ScreenProps } from "./shared";
-import { ageText } from "./text";
+import { Check, Field, Num, Section, Select, type ScreenProps } from "./shared";
+import { ageText, dayText, monthText } from "./text";
 
 export function TraitStep(props: ScreenProps) {
   const { c, change } = props,
     current = scores(c);
-  const rolled =
-    Object.keys(c.generation.traitRolls).length === 7 || c.generation.manual;
+  const rolled = rolledTraits(c),
+    missing = missingTraits(c),
+    manual = c.generation.manual,
+    // C01: an incomplete set keeps the manual adjudication path visible.
+    openManual = rolled.length > 0 && missing.length > 0 && !manual;
+  const describe = (t: Trait, value: number) =>
+    quality(value)
+      .replace(/ое$/, t === "mind" ? "ый" : t === "health" ? "ое" : "ая")
+      .replace(
+        "Выдающееся",
+        t === "mind"
+          ? "Выдающийся"
+          : t === "health"
+            ? "Выдающееся"
+            : "Выдающаяся",
+      );
   return (
     <>
       <Section title="С чего начинается искатель приключений">
-        <p className="hint">
-          Семь Черт определят физические возможности, обучение и выносливость.
-          Имя и предысторию добавим в конце.
-        </p>
-        {!Object.keys(c.generation.traitRolls).length &&
-          !c.generation.manual && (
-            <button
-              className="primary roll-traits"
-              onClick={() => change((d) => rollTraits(d))}
-            >
-              Бросить Черты
-            </button>
-          )}
-        {rolled && (
+        {rolled.length === 0 && !manual && (
+          <button
+            className="primary roll-traits"
+            onClick={() => change((d) => rollTraits(d))}
+          >
+            Бросить Черты
+          </button>
+        )}
+        {(rolled.length > 0 || manual) && (
           <>
-            <table className="traits-results">
-              <thead>
-                <tr>
-                  <th>Черта</th>
-                  <th>Значение</th>
-                  <th>Описание</th>
-                </tr>
-              </thead>
-              <tbody>
-                {traits.map((t) => (
-                  <tr key={t}>
-                    <th scope="row">{traitNames[t]}</th>
-                    <td className="numeric">
-                      <b>{current[t]}</b>
-                    </td>
-                    <td>
-                      {quality(current[t])
-                        .replace(
-                          /ое$/,
-                          t === "mind" ? "ый" : t === "health" ? "ое" : "ая",
-                        )
-                        .replace(
-                          "Выдающееся",
-                          t === "mind"
-                            ? "Выдающийся"
-                            : t === "health"
-                              ? "Выдающееся"
-                              : "Выдающаяся",
-                        )}
-                    </td>
+            <div className="table-scroll">
+              <table className="traits-results">
+                <thead>
+                  <tr>
+                    <th>Черта</th>
+                    <th>Значение</th>
+                    <th>Оценка</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="practical-summary">
-              {current.strength >= 10
-                ? "Сила позволяет пользоваться тяжёлым оружием без штрафа за категорию и тяжёлыми доспехами без ограничения от Силы."
-                : current.strength < 5
-                  ? "Оружие выше лёгкой категории получает штраф за Силу; более тяжёлый доспех ограничивает скорость."
-                  : "Средняя категория Силы: оружие тяжёлой категории получает штраф; тяжёлый доспех ограничивает скорость."}{" "}
-              {current.mind >= 10
-                ? "Ум позволяет начать сверхъестественное обучение при наличии наставника и необходимых условий."
-                : `Для первого освоения сверхъестественного искусства нужен Ум 10; сейчас ${current.mind}.`}
-            </p>
+                </thead>
+                <tbody>
+                  {traits.map((t) => {
+                    const roll = missing.includes(t)
+                      ? undefined
+                      : c.generation.traitRolls[t];
+                    return (
+                      <tr key={t}>
+                        <th scope="row">{traitNames[t]}</th>
+                        <td className="numeric">
+                          {manual ? (
+                            <>
+                              <div className="trait-table">
+                                <Num
+                                  label={traitNames[t]}
+                                  value={c.traits.base[t]}
+                                  min={0}
+                                  max={999}
+                                  onChange={(n) =>
+                                    change((d) => {
+                                      d.traits.base[t] = n;
+                                    })
+                                  }
+                                />
+                              </div>
+                              {current[t] !== c.traits.base[t] && (
+                                <small>
+                                  {c.traits.base[t]} → {current[t]}
+                                </small>
+                              )}
+                            </>
+                          ) : roll ? (
+                            <>
+                              {`${roll.join(" + ")} = ${sum(roll)}`}
+                              {c.traits.base[t] !== current[t] ? (
+                                <small>
+                                  Принято {c.traits.base[t]} → {current[t]}
+                                </small>
+                              ) : c.traits.base[t] !== sum(roll) ? (
+                                <small>Принято {c.traits.base[t]}</small>
+                              ) : null}
+                            </>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td>
+                          {manual || roll ? describe(t, current[t]) : "—"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
             <Preview c={c} />
           </>
         )}
       </Section>
-      <details className="section details">
-        <summary>Дополнительно: ручной ввод, броски и формулы</summary>
+      <details className="section details" open={openManual}>
+        <summary>Дополнительно: ручной ввод и броски</summary>
         <Check
-          label="Ручной ввод по решению Рефери"
+          label="Ручной режим всего создания по решению Рефери"
           value={c.generation.manual}
           onChange={(v) =>
             change((d) => {
@@ -123,30 +161,9 @@ export function TraitStep(props: ScreenProps) {
                 })
               }
             />
-            <h3>Исходные значения Черт</h3>
-            <div className="fields three">
-              {traits.map((t) => (
-                <Num
-                  key={t}
-                  label={traitNames[t]}
-                  value={c.traits.base[t]}
-                  min={0}
-                  max={999}
-                  onChange={(n) =>
-                    change((d) => {
-                      d.traits.base[t] = n;
-                    })
-                  }
-                />
-              ))}
-            </div>
           </>
         )}
         <TraitRollHistory c={c} />
-        <p>
-          Предел ранений: ⌈(6 × Сила + 4 × Здоровье + 3 × Ловкость) / 36⌉,
-          минимум 2. Вместимость = Сила + 4.
-        </p>
       </details>
     </>
   );
@@ -181,174 +198,205 @@ function Preview({ c }: Pick<ScreenProps, "c">) {
 }
 export function OriginStep(props: ScreenProps) {
   const { c, change } = props;
-  const ready = !!c.generation.originRoll || c.generation.manual;
-  const old = { ...c, age: c.generation.baseAge },
-    older = { ...c, age: c.generation.baseAge * 2 };
+  const ready = ageDetermined(c) && originDetermined(c);
   const required = ageLossRequired(c),
     allocated = sum(physicalTraits.map((t) => c.traits.ageLoss[t]));
-  const chance = inheritanceProbability(older.age);
-  const descriptions = {
-    poor: "Время ранней подготовки ограничено жизнью и трудом семьи.",
-    common: "Обычная подготовка в семье, хозяйстве или у наставников.",
-    wealthy: "Больше времени на обучение и профессиональную подготовку.",
-    noble: "Продолжительное образование благодаря положению семьи.",
-  };
+  const validLosses = ageLossAllocationValid(c),
+    ageLocked = creationAgeLocked(c),
+    ageMismatch = inheritanceAgeMismatch(c);
+  const term = educationTerm(c);
+  const formatTerm = (x: { months: number; restDays: number }) =>
+    monthText(x.months) + (x.restDays ? " " + dayText(x.restDays) : "");
+  const termText = formatTerm(term);
+  const originValue = originDetermined(c) ? c.generation.origin : "";
+  const originOptions = [
+    ...(!c.generation.manual &&
+    !c.generation.originRoll &&
+    !c.generation.ageRoll
+      ? [{ value: "", label: "Бросить 2к6" }]
+      : []),
+    ...Object.entries(origins).map(([value, x]) => ({
+      value,
+      label: `${x.name} · ${monthText(x.months)}`,
+    })),
+  ];
+  const doubled = { ...c, age: c.generation.baseAge * 2 };
+  const training = (c.generation.strengthTraining?.levels ?? 0) > 0;
+  const courseChosen = c.education.length > 0;
+  const canDouble = c.mode === "creation" && !training && !courseChosen;
+  const doubleBlocked = training
+    ? "Сначала отмените повышение Силы за счёт начального образования."
+    : courseChosen
+      ? "Удвоение возраста недоступно после выбора обучения."
+      : undefined;
   return (
     <>
       <Section title="Происхождение и прожитые годы">
-        {!ready ? (
+        <Select
+          label="Происхождение"
+          value={originValue}
+          options={originOptions}
+          onChange={(v) =>
+            change((d) => {
+              if (v) {
+                d.generation.origin = v as Origin;
+                d.generation.originChosen = true;
+              } else {
+                d.generation.originChosen = false;
+              }
+            })
+          }
+          disabled={c.generation.originRoll !== null && !c.generation.manual}
+        />
+        {!c.generation.manual && !ageDetermined(c) && !c.generation.doubled && (
           <button
             className="primary"
-            onClick={() => change((d) => rollOrigin(d))}
+            onClick={() =>
+              change((d) => {
+                if (originValue) {
+                  d.generation.origin = originValue as Origin;
+                  d.generation.originChosen = true;
+                  rollAge(d);
+                } else rollOrigin(d);
+              })
+            }
           >
-            Определить происхождение и возраст
+            Бросить 2к6
           </button>
-        ) : (
+        )}
+        {c.generation.doubled && !ageDetermined(c) && !c.generation.manual && (
+          <p className="hint">
+            Возраст удвоен без броска. Включите ручной режим на шаге 1, чтобы
+            задать возраст, или начните лист заново.
+          </p>
+        )}
+        {ready && (
+          <p className="origin-result">
+            <b>{origins[c.generation.origin].name}</b>
+            {" · "}
+            {ageText(c.age)}
+            {" · "}
+            {termText}
+          </p>
+        )}
+        {ready && term.deduction > 0 && (
+          <p className="hint">
+            Вычет за недоступное для обучения время: {dayText(term.deduction)}
+          </p>
+        )}
+        {ready && !c.generation.doubled && (
           <>
-            <p className="origin-result">
-              <b>{origins[c.generation.origin].name} происхождение</b> ·{" "}
-              {ageText(c.age)}
-            </p>
-            <p>{descriptions[c.generation.origin]}</p>
-            <p>
-              Начальное образование: <b>{fmtDays(educationBudget(c).total)}</b>.
-              Происхождение определяет время подготовки; конкретные возможности
-              обучения согласуются с Рефери.
-            </p>
-            {!c.generation.doubled && (
-              <div className="age-comparison">
-                <div>
-                  <h3>Сохранить возраст</h3>
-                  <dl>
-                    <dt>Возраст</dt>
-                    <dd>{ageText(old.age)}</dd>
-                    <dt>Образование</dt>
-                    <dd>{fmtDays(educationBudget(old).total)}</dd>
-                    <dt>Потеря физических Черт</dt>
-                    <dd>{ageRow(old.age)?.loss ?? "Рефери"}</dd>
-                    <dt>Наследство</dt>
-                    <dd>Проверки нет</dd>
-                  </dl>
-                  <button
-                    className={c.generation.ageChoiceMade ? "" : "primary"}
-                    onClick={() =>
-                      change((d) => {
-                        d.generation.ageChoiceMade = true;
-                      })
-                    }
-                  >
-                    {c.generation.ageChoiceMade
-                      ? "Возраст сохранён ✓"
-                      : "Сохранить возраст"}
-                  </button>
-                </div>
-                <div>
-                  <h3>Удвоить возраст</h3>
-                  <dl>
-                    <dt>Возраст</dt>
-                    <dd>{ageText(older.age)}</dd>
-                    <dt>Образование</dt>
-                    <dd>{fmtDays(educationBudget(older).total)}</dd>
-                    <dt>Потеря физических Черт</dt>
-                    <dd>{ageLossRequired(older)} пункта</dd>
-                    <dt>Шанс наследства</dt>
-                    <dd>
-                      {chance === null
-                        ? "Решение Рефери для этого возраста"
-                        : `≈ ${Math.round(chance * 100)}%`}
-                    </dd>
-                  </dl>
-                  <button
-                    onClick={() =>
-                      change((d) => {
-                        doubleAge(d);
-                        d.generation.ageChoiceMade = true;
-                      })
-                    }
-                  >
-                    Удвоить возраст
-                  </button>
-                </div>
-              </div>
-            )}
-            {required > 0 && (
-              <div className="age-loss">
-                <h3>Распределите возрастные потери</h3>
-                <p role="status">
-                  Осталось распределить: <b>{required - allocated}</b>
-                </p>
-                {physicalTraits.map((t) => (
-                  <div className="stepper-row" key={t}>
-                    <span>
-                      {traitNames[t]} <b>{scores(c)[t]}</b>
-                      <small>Потеря {c.traits.ageLoss[t]}</small>
-                    </span>
-                    <div className="stepper">
-                      <button
-                        aria-label={`Вернуть пункт: ${traitNames[t]}`}
-                        disabled={!c.traits.ageLoss[t]}
-                        onClick={() =>
-                          change((d) => {
-                            d.traits.ageLoss[t]--;
-                          })
-                        }
-                      >
-                        −
-                      </button>
-                      <span>{c.traits.ageLoss[t]}</span>
-                      <button
-                        aria-label={`Снизить: ${traitNames[t]}`}
-                        disabled={allocated >= required || scores(c)[t] <= 2}
-                        onClick={() =>
-                          change((d) => {
-                            d.traits.ageLoss[t]++;
-                          })
-                        }
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-            {c.generation.doubled && allocated !== required && (
-              <p className="warning">
-                Наследство проверяется после распределения потерь.
+            <button
+              disabled={!canDouble}
+              title={canDouble ? undefined : doubleBlocked}
+              onClick={() => change((d) => doubleAge(d))}
+            >
+              Удвоить возраст
+            </button>
+            {canDouble ? (
+              <p className="hint">
+                {`${ageText(c.generation.baseAge * 2)} · ${formatTerm(
+                  educationTerm(doubled),
+                )} · потеря ${ageLossRequired(doubled)} пунктов · проверка наследства`}
               </p>
+            ) : (
+              doubleBlocked && <p className="hint">{doubleBlocked}</p>
             )}
           </>
         )}
-      </Section>
-      {c.generation.doubled && allocated === required && (
-        <Inheritance {...props} />
-      )}
-      <details className="section details">
-        <summary>
-          Дополнительно: происхождение, возраст и недоступное для обучения время
-        </summary>
-        <Check
-          label="Ручной выбор происхождения и возраста по решению Рефери"
-          value={c.generation.manual}
-          onChange={(v) =>
-            change((d) => {
-              d.generation.manual = v;
-            })
-          }
-        />
         {c.generation.manual && (
-          <Field
-            label="Основание ручного выбора происхождения и возраста"
-            value={c.generation.manualReason}
-            onChange={(s) =>
+          <Num
+            label={
+              c.generation.doubled
+                ? "Возраст до удвоения, лет"
+                : "Возраст, лет"
+            }
+            value={c.generation.baseAge}
+            min={0}
+            step="any"
+            disabled={ageLocked}
+            onChange={(n) =>
               change((d) => {
-                d.generation.manualReason = s;
+                setCreationAge(d, n);
               })
             }
           />
         )}
-        <OriginScreen {...props} />
-      </details>
+        {ageLocked && <p className="hint">{ageLockedHint}</p>}
+        {ageMismatch && (
+          <div className="warning">
+            <p>{inheritanceAgeMismatchMessage(c)}</p>
+            <button
+              onClick={() =>
+                change((d) => {
+                  restoreInheritanceAge(d);
+                })
+              }
+            >
+              Вернуть возраст проверки
+            </button>
+          </div>
+        )}
+        {ageDetermined(c) && (required > 0 || allocated > 0) && (
+          <div className="age-loss">
+            <h3>Распределите возрастные потери</h3>
+            {required - allocated > 0 ? (
+              <p role="status">
+                Осталось распределить: <b>{required - allocated}</b>
+              </p>
+            ) : allocated > required ? (
+              <p role="status">
+                Лишние пункты: <b>{allocated - required}</b>
+              </p>
+            ) : (
+              <p role="status">
+                Осталось распределить: <b>0</b>
+              </p>
+            )}
+            {physicalTraits.map((t) => (
+              <div className="stepper-row" key={t}>
+                <span>
+                  {traitNames[t]} <b>{scores(c)[t]}</b>
+                  <small>Потеря {c.traits.ageLoss[t]}</small>
+                </span>
+                <div className="stepper">
+                  <button
+                    aria-label={`Вернуть пункт: ${traitNames[t]}`}
+                    disabled={!c.traits.ageLoss[t]}
+                    onClick={() =>
+                      change((d) => {
+                        d.traits.ageLoss[t]--;
+                      })
+                    }
+                  >
+                    −
+                  </button>
+                  <span>{c.traits.ageLoss[t]}</span>
+                  <button
+                    aria-label={`Снизить: ${traitNames[t]}`}
+                    disabled={allocated >= required || scores(c)[t] <= 2}
+                    onClick={() =>
+                      change((d) => {
+                        d.traits.ageLoss[t]++;
+                      })
+                    }
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {c.generation.doubled && ageDetermined(c) && !validLosses && (
+          <p className="warning">
+            Наследство проверяется после распределения потерь.
+          </p>
+        )}
+      </Section>
+      {c.generation.doubled &&
+        ageDetermined(c) &&
+        validLosses && <Inheritance {...props} />}
     </>
   );
 }

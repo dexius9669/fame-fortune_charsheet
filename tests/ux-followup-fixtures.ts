@@ -1,7 +1,7 @@
-import { beginEncounter, activateTalisman } from "../src/engine/magic";
+import { addMagicEffect } from "../src/engine/magic";
 import { makeItem, equip, useWeapon } from "../src/engine/equipment";
 import { person, trained } from "./helpers";
-import { cast, caster, charm, finish } from "./viii-1-helpers";
+import { caster, charm } from "./viii-1-helpers";
 
 export function followupCharacter() {
   const c = person();
@@ -23,14 +23,14 @@ export function followupCharacter() {
 
 export function followupMage(withItemEffect = false) {
   const c = caster();
-  cast(c, "Зрение Мага");
+  addMagicEffect(c, "Зрение Мага");
   const diamond = charm("Алмаз");
   diamond.loadOverride = 1;
   c.items.push(diamond);
   if (withItemEffect) {
-    beginEncounter(c);
-    activateTalisman(c, diamond.id, "protection");
-    finish(c);
+    diamond.equipped = true;
+    diamond.magic.activeMode = "protection";
+    addMagicEffect(c, diamond.name + " · Защитное воздействие");
   }
   return c;
 }

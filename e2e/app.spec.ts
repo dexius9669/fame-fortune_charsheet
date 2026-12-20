@@ -1,6 +1,8 @@
 import {
+  confirmCourse,
   importCharacter,
   savedCharacter,
+  savedDocument,
   waitForSaved,
   uploadJson,
 } from "./helpers";
@@ -25,7 +27,7 @@ async function assertNoOverflow(page: Page) {
   ).toBe(true);
 }
 
-test("применение чужой традиции, отмена и сохранение Напряжения", async ({
+test("ручное Напряжение в сводке и список воздействий сохраняются", async ({
   page,
 }) => {
   await page.goto("./");
@@ -36,30 +38,66 @@ test("применение чужой традиции, отмена и сохр
   const special = catalogs.spells.find((x) => x.name === "Беззаботность")!;
   c.magic.known.push(special.id);
   await importCharacter(page, c, "character.json");
-  await page.getByRole("button", { name: "Магия", exact: true }).click();
+  const strain = page.getByLabel("Текущее Напряжение", { exact: true });
+  await expect(strain).toBeVisible();
+  await strain.fill("4");
+  await strain.blur();
+  await expect(strain).toHaveValue("4");
+  await expect(page.locator(".summary-strip")).toContainText("/ 6");
   await page
-    .getByRole("combobox", {
-      name: "Известная формула для применения",
-      exact: true,
-    })
-    .selectOption(special.id);
-  await page
-    .getByRole("button", {
-      name: "Начать подготовку и накопить Напряжение",
-      exact: true,
-    })
+    .getByRole("button", { name: "Добавить воздействие", exact: true })
     .click();
-  await expect(page.locator(".preparation")).toContainText("из 1 раунда");
-  await expect(page.locator(".summary-strip")).toContainText("4 / 6");
-  await page
-    .getByRole("button", { name: "Отменить подготовку", exact: true })
+  const draft = page.locator(".active-effect-draft");
+  await draft
+    .getByLabel("Название воздействия", { exact: true })
+    .fill("Управление мёртвыми");
+  await draft.getByLabel("Цель", { exact: true }).fill("Кладбище");
+  await draft
+    .getByLabel(
+      "Сведения: условия, срок, поддержание и напоминания",
+      { exact: true },
+    )
+    .fill(
+      "Подчинено 5 мертвецов. Следующая оплата 17 марта в 14:00. Поддержание — 5 Напряжения в сутки.",
+    );
+  await draft
+    .getByRole("button", { name: "Сохранить воздействие", exact: true })
     .click();
-  await expect(page.locator(".preparation")).toHaveCount(0);
-  expect((await savedCharacter(page)).magic.preparation!.state).toBe(
-    "cancelled",
-  );
+  const record = page.locator("[data-effect]");
+  await expect(record).toHaveCount(1);
+  await expect(record).toContainText("Управление мёртвыми");
+  await expect(record).toContainText("Цель: Кладбище");
+  await expect(record).toContainText("Следующая оплата 17 марта");
+  await expect(draft).toHaveCount(0);
+  await waitForSaved(page);
   await page.reload();
-  await expect(page.locator(".summary-strip")).toContainText("4 / 6");
+  const reloadedStrain = page.getByLabel("Текущее Напряжение", {
+    exact: true,
+  });
+  await expect(reloadedStrain).toHaveValue("4");
+  await expect(page.locator(".summary-strip")).toContainText("/ 6");
+  const reloaded = page.locator("[data-effect]");
+  await expect(reloaded).toHaveCount(1);
+  await expect(reloaded).toContainText("Управление мёртвыми");
+  await expect(reloaded).toContainText("Цель: Кладбище");
+  await page.getByRole("button", { name: "Магия", exact: true }).click();
+  const magicMain = page.locator("main");
+  await expect(magicMain).not.toContainText("Действующие воздействия");
+  await expect(magicMain.locator("[data-effect]")).toHaveCount(0);
+  await expect(
+    magicMain.getByLabel("Текущее Напряжение", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByLabel("Текущее Напряжение", { exact: true }),
+  ).toHaveCount(1);
+  await page.getByRole("button", { name: "Персонаж", exact: true }).click();
+  await page
+    .locator("[data-effect]")
+    .getByRole("button", { name: "Изменить", exact: true })
+    .click();
+  await expect(
+    page.getByLabel(/^Сведения: условия, срок, поддержание и напоминания/),
+  ).toHaveValue(/Следующая оплата 17 марта/);
 });
 
 test("планшет, ноутбук и узкий телефон: ресурсы, клавиатура и адаптивность", async ({
@@ -108,10 +146,10 @@ test("полный генератор, восстановление чернов
     .getByRole("button", { name: "Создать персонажа", exact: true })
     .click();
   await page
-    .getByText("Дополнительно: ручной ввод, броски и формулы", { exact: true })
+    .getByText("Дополнительно: ручной ввод и броски", { exact: true })
     .click();
   await page
-    .getByLabel("Ручной ввод по решению Рефери", { exact: true })
+    .getByLabel("Ручной режим всего создания по решению Рефери", { exact: true })
     .check();
   await page
     .getByLabel("Примечание к ручному вводу (необязательно)")
@@ -121,27 +159,16 @@ test("полный генератор, восстановление чернов
   await page
     .getByRole("button", { name: "2 Происхождение", exact: true })
     .click();
-  await page
-    .getByText(
-      "Дополнительно: происхождение, возраст и недоступное для обучения время",
-      { exact: true },
-    )
-    .click();
   await page.getByLabel("Возраст, лет").fill("23");
   await page.getByLabel("Возраст, лет").blur();
   await page
     .getByRole("button", { name: "3 Образование", exact: true })
     .click();
+  await page.getByLabel("Поиск обучения").fill("Егерь");
   await page
     .getByRole("button", { name: "Добавить: Егерь", exact: true })
     .click();
-  const approval = page.getByLabel(
-    "Начальное образование согласовано с Рефери",
-    { exact: true },
-  );
-  if (!(await approval.isVisible()))
-    await page.locator(".mobile-selection-disclosure > summary").click();
-  await approval.check();
+  await confirmCourse(page);
   await waitForSaved(page);
   await page.reload();
   await expect(
@@ -274,12 +301,7 @@ test("браузерный сценарий девяти разных персо
     await expect(
       page.getByRole("heading", { name: c.identity.name, exact: true }),
     ).toBeVisible();
-    for (const name of [
-      "Имущество",
-      "Образование",
-      ...(arts(c).length ? ["Магия"] : []),
-      "Журнал",
-    ]) {
+    for (const name of ["Имущество", ...(arts(c).length ? ["Магия"] : [])]) {
       await page
         .getByRole("navigation", { name: "Разделы листа" })
         .getByRole("button", { name, exact: true })
@@ -301,7 +323,7 @@ test("браузерный сценарий девяти разных персо
   expect(errors).toEqual([]);
 });
 
-test("JSON, конфликт идентификаторов, повреждение и копирование", async ({
+test("JSON, повреждение, замена с тем же идентификатором и экспорт", async ({
   page,
 }) => {
   await page.goto("./");
@@ -309,44 +331,41 @@ test("JSON, конфликт идентификаторов, поврежден�
   c.identity.name = "Герой JSON";
   finishCreation(c);
   await importCharacter(page, c, "character.json");
-  await importCharacter(page, c, "character.json");
-  await page
-    .getByRole("combobox", { name: "Действие для Герой JSON", exact: true })
-    .selectOption("copy");
-  await page
-    .getByRole("button", { name: "Импортировать выбранных", exact: true })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "Герой JSON (импорт)", exact: true }),
-  ).toBeVisible();
   await uploadJson(page, "{broken", "broken.json");
   await expect(page.getByRole("alert")).toContainText("повреждённый JSON");
-  await page
-    .getByRole("button", { name: /Персонажи/ })
-    .first()
-    .click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await page
-    .getByRole("button", { name: "Копировать Герой JSON", exact: true })
+  const before = await savedDocument(page);
+  expect(before.character?.id).toBe(c.id);
+  const changed = structuredClone(c);
+  changed.identity.name = "Герой JSON обновлённый";
+  await importCharacter(page, changed, "character.json", { replace: false });
+  const dialog = page.getByRole("dialog", {
+    name: "Заменить текущий лист?",
+    exact: true,
+  });
+  await expect(dialog).toBeVisible();
+  await dialog
+    .getByRole("button", { name: "Заменить лист", exact: true })
     .click();
   await expect(
-    page.getByRole("dialog").getByText("Герой JSON (копия)", { exact: true }),
+    page.getByRole("heading", { name: "Герой JSON обновлённый", exact: true }),
   ).toBeVisible();
-  await page.getByLabel("Закрыть диалог").click();
   await waitForSaved(page);
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "Герой JSON (копия)", exact: true }),
+    page.getByRole("heading", { name: "Герой JSON обновлённый", exact: true }),
   ).toBeVisible();
   const download = page.waitForEvent("download");
   await openActions(page);
   await page.getByRole("button", { name: "Экспорт JSON", exact: true }).click();
   expect((await download).suggestedFilename()).toContain(".json");
   const saved = await page.evaluate(
-    (key) => JSON.parse(localStorage.getItem(key)!).characters.length,
+    (key) => JSON.parse(localStorage.getItem(key)!),
     STORAGE_KEY,
   );
-  expect(saved).toBe(3);
+  expect(saved.version).toBe(2);
+  expect(saved.character.id).toBe(c.id);
+  expect(saved.characters).toBeUndefined();
+  expect(saved.activeId).toBeUndefined();
 });
 
 test("большой лист и длинные русские строки", async ({ page }, testInfo) => {

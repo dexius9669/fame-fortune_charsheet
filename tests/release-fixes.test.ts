@@ -1,4 +1,4 @@
-import { exportCharacter, importJson } from "../src/storage";
+import { exportCharacter, parseCharacterJson } from "../src/storage";
 import { educationResult, makeStudy } from "../src/engine/education";
 import { moneyValue } from "../src/engine/core";
 import { describe, expect, it } from "vitest";
@@ -142,19 +142,27 @@ describe("POL-R01: совместимость фильтров в обоих р�
 });
 
 describe("POL-R02: конечные и открытые специализации", () => {
-  it.each(["Гражданская", "Военная"])("после %s инженерии", (first) => {
+  const engineerTopics = [
+    "Гражданская",
+    "Военная",
+    "Морская гражданская",
+    "Морская военная",
+  ];
+  it.each(engineerTopics)("после %s инженерии", (first) => {
     const c = rich();
     c.mode = "campaign";
     const initial = educationAvailability(c, courseById.engineer);
+    expect(initial.offers.map((x) => x.topic)).toEqual(engineerTopics);
     expect(initial.offers.every((x) => x.offer.time === 1800)).toBe(true);
     trained(c, "engineer", first);
-    const other = first === "Гражданская" ? "Военная" : "Гражданская";
+    const other = engineerTopics.find((x) => x !== first)!;
     const next = educationAvailability(c, courseById.engineer);
     expect(next.available).toBe(true);
     expect(next.selected?.topic).toBe(other);
     expect(next.selected?.offer.time).toBe(1350);
     expect(educationOffer(c, courseById.engineer, first).available).toBe(false);
-    trained(c, "engineer", other);
+    for (const topic of engineerTopics.filter((x) => x !== first))
+      trained(c, "engineer", topic);
     expect(educationAvailability(c, courseById.engineer).available).toBe(false);
   });
   it("незавершённая область не сокращает другую и не дублируется", () => {
@@ -290,7 +298,7 @@ describe("POL-R03: однородность, доступность и свой�
       spendAmmunition(c, "arrows", b.id);
       expect(a.quantity).toBe(20);
       expect(b).toEqual({ ...original, quantity: 19 });
-      expect(importJson(exportCharacter(c)).characters[0].items).toEqual(
+      expect(parseCharacterJson(exportCharacter(c)).character.items).toEqual(
         c.items,
       );
     },
@@ -451,7 +459,7 @@ describe("POL-R05: история и кампанийные услуги", () =>
     expect(() => buyItem(c, id)).toThrow("Услуги");
     expect(() => changePurchasePacks(c, historical.id, 2)).toThrow("Услуги");
     expect(c).toEqual(before);
-    expect(importJson(exportCharacter(c)).characters[0].items[0]).toEqual(
+    expect(parseCharacterJson(exportCharacter(c)).character.items[0]).toEqual(
       historical,
     );
   });

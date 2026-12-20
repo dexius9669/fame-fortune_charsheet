@@ -1,6 +1,6 @@
 import type { Character } from "../../model/character";
 import { spellById, type SpellGroup, catalogs, type Spell } from "../../data";
-import { educationResult, languageList } from "../education";
+import { campaignEducation, languageList, makeStudy } from "../education";
 import { initialStrainLimit, permanentScores, sum } from "../core";
 
 export function knownSpells(c: Character) {
@@ -16,7 +16,7 @@ export function knownSpells(c: Character) {
 export function arts(c: Character) {
   const result = [...c.magic.arts];
   if (c.mode === "creation") {
-    const known = educationResult(c).known;
+    const known = campaignEducation(c).known;
     for (const id of ["sorcery", "fae"] as const) {
       const available =
         id === "sorcery"
@@ -36,7 +36,7 @@ export function arts(c: Character) {
   return result;
 }
 export function syncArts(c: Character) {
-  const known = educationResult(c).known;
+  const known = campaignEducation(c).known;
   for (const id of ["sorcery", "fae"] as const) {
     const available =
       id === "sorcery"
@@ -71,6 +71,28 @@ export function traditionMultiplier(
     return group === "light" ? null : group === "special" ? 2 : 1;
   if (group === "special") return 1;
   return c.magic.additional === group ? 2 : null;
+}
+export interface PersonalFormulaMode {
+  base: number;
+  multiplier: number | null;
+  cost: number | null;
+  rounds: number;
+  save: number | null;
+}
+
+/** Personal Strain cost from the path multiplier; casting time and save stay base. */
+export function personalFormulaCosts(
+  c: Character,
+  formula: Spell,
+): PersonalFormulaMode[] {
+  const multiplier = traditionMultiplier(c, formula.group);
+  return formula.modes.map((mode) => ({
+    base: mode.cost,
+    multiplier,
+    cost: multiplier === null ? null : mode.cost * multiplier,
+    rounds: mode.rounds,
+    save: mode.save,
+  }));
 }
 export function faeSequence(c: Character, group: "song" | "rune") {
   const tradition = catalogs.traditions.find((x) => x.id === c.magic.tradition);
@@ -148,7 +170,7 @@ export function formulaLearningErrors(c: Character, formula: Spell) {
     if (Math.min(...formula.modes.map((x) => x.cost)) > limit)
       errors.push("Базовая стоимость превышает личный Предел Напряжения.");
   } else {
-    if (!hasArt && !educationResult(c).known.has("sorcery"))
+    if (!hasArt && !campaignEducation(c).known.has("sorcery"))
       errors.push("Сначала необходимо завершить колдовское ученичество.");
     const multiplier = traditionMultiplier(c, formula.group);
     if (multiplier === null)
@@ -162,6 +184,48 @@ export function formulaLearningErrors(c: Character, formula: Spell) {
   }
   return errors;
 }
+export function formulaLearningDays(formula: Spell) {
+  return formula.group === "common"
+    ? 14
+    : ["song", "rune"].includes(formula.group)
+      ? 30
+      : 28;
+}
+
+export function formulaPending(c: Character, formula: Spell) {
+  return c.education.some(
+    (x) => x.courseId === "formula:" + formula.id && !x.completed,
+  );
+}
+
+/** Single availability calculation used by the formula card and learning catalog. */
+export function formulaLearningStatus(c: Character, formula: Spell) {
+  const learned = knownSpells(c).includes(formula.id);
+  const pending = formulaPending(c, formula);
+  const errors = learned ? [] : formulaLearningErrors(c, formula);
+  return {
+    learned,
+    pending,
+    errors,
+    days: formulaLearningDays(formula),
+    available: !learned && !pending && errors.length === 0,
+  };
+}
+
+/** Starts a campaign study for a formula after the shared availability check. */
+export function startFormulaStudy(c: Character, formula: Spell) {
+  const status = formulaLearningStatus(c, formula);
+  if (status.learned) throw new Error("Формула уже известна.");
+  if (status.pending) throw new Error("Изучение этой формулы уже начато.");
+  if (status.errors.length) throw new Error(status.errors[0]);
+  const entry = makeStudy(c, "formula:" + formula.id);
+  entry.requirementsConfirmed = true;
+  entry.mentor = c.magic.mentor;
+  c.education.push(entry);
+  if (entry.completed) syncArts(c);
+  return entry;
+}
+
 export function starterFormulas(c: Character) {
   const limit = initialStrainLimit(permanentScores(c).mind);
   return catalogs.spells.filter(

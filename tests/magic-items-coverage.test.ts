@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { makeItem } from "../src/engine/equipment";
+import { MagicItemCard } from "../src/ui/MagicItems";
 import { readFileSync } from "node:fs";
 import { catalogs } from "../src/data";
 import {
-  activateTalisman,
-  advancePreparation,
   assistanceAvailable,
   itemPool,
   strainLimit,
@@ -46,11 +48,6 @@ function caster(name: string) {
   equip(c, item.id, true);
   return { c, item };
 }
-const complete = (c: Character) => {
-  for (let i = 0; i < 4; i++) advancePreparation(c);
-};
-// Full independent expectations, including negative contexts and expiry, live in
-// wards-normative.test.ts + fixtures/ward-oracle.ts. No name-based truthy fallback.
 
 describe("амулеты, меняющие Черты", () => {
   const base = () => {
@@ -125,42 +122,19 @@ describe("свойства амулетов по носителю", () => {
 });
 
 describe("специальные талисманы", () => {
-  it("одновременно действует один пробуждённый талисман", () => {
-    const c = magician();
-    c.mode = "campaign";
-    c.magic.arts = [
+  it("Алмаз: защита от Безумия и обмана восприятия при выбранном режиме", () => {
+    const base = magician();
+    base.mode = "campaign";
+    base.magic.arts = [
       { id: "sorcery", initialLimit: 3, acquiredMind: 10, at: "Тест" },
     ];
-    const first = trinket("Турмалин"),
-      second = trinket("Бык");
-    c.items.push(first, second);
-    activateTalisman(c, first.id, "darkness");
-    complete(c);
-    const firstEffect = c.magic.effects.at(-1)!;
-    expect(firstEffect.active).toBe(true);
-    activateTalisman(c, second.id, "strength");
-    complete(c);
-    expect(firstEffect.active).toBe(false);
-    expect(first.magic.activeMode).toBe("");
-    expect(second.magic.activeMode).toBe("strength");
-  });
-  it("Алмаз: защита от Безумия и обмана восприятия до конца схватки", () => {
-    const { c, item } = (() => {
-      const base = magician();
-      base.mode = "campaign";
-      base.magic.arts = [
-        { id: "sorcery", initialLimit: 3, acquiredMind: 10, at: "Тест" },
-      ];
-      const item = trinket("Алмаз");
-      base.items.push(item);
-      equip(base, item.id, true);
-      return { c: base, item };
-    })();
-    activateTalisman(c, item.id, "protection");
-    complete(c);
-    expect(savingBonus(c, "madness").immune).toBe(true);
-    expect(savingBonus(c, "illusion").immune).toBe(true);
-    expect(savingBonus(c, "poison").immune).toBe(false);
+    const item = trinket("Алмаз");
+    base.items.push(item);
+    equip(base, item.id, true);
+    item.magic.activeMode = "protection";
+    expect(savingBonus(base, "madness").immune).toBe(true);
+    expect(savingBonus(base, "illusion").immune).toBe(true);
+    expect(savingBonus(base, "poison").immune).toBe(false);
   });
   it("Изумруд · Разум удваивает Ум и пересчитывает текущий Предел", () => {
     const c = magician();
@@ -171,28 +145,13 @@ describe("специальные талисманы", () => {
     const item = trinket("Изумруд");
     c.items.push(item);
     equip(c, item.id, true);
-    activateTalisman(c, item.id, "mind");
-    complete(c);
+    item.magic.activeMode = "mind";
     expect(effectiveScores(c).mind).toBe(20);
     expect(strainLimit(c)).toBe(5);
   });
-  it("Змеевик: гниение не требует контакта и ждёт решения Рефери", () => {
-    const { c, item } = (() => {
-      const base = magician();
-      base.mode = "campaign";
-      base.magic.arts = [
-        { id: "sorcery", initialLimit: 3, acquiredMind: 10, at: "Тест" },
-      ];
-      const item = trinket("Змеевик");
-      base.items.push(item);
-      equip(base, item.id, true);
-      return { c: base, item };
-    })();
-    activateTalisman(c, item.id, "rot");
-    complete(c);
-    const effect = c.magic.effects.at(-1)!;
-    expect(effect.contact).toBe(false);
-    expect(effect.status).toBe("pending");
+  it("Змеевик: гниение описано без требования контакта", () => {
+    const properties = itemProperties(magician(), trinket("Змеевик"));
+    expect(properties.find((x) => x.id === "rot")?.contact).toBe(false);
   });
   it("все 18 талисманов имеют непустые уникальные свойства", () => {
     const talismans = catalogs.magicItems.filter(
@@ -213,5 +172,115 @@ describe("специальные талисманы", () => {
     expect(catalogs.magicItems).toHaveLength(36);
     for (const item of catalogs.magicItems)
       expect(doc).toContain(`| ${item.name} | ${item.line} |`);
+  });
+});
+
+describe("карточка магического предмета", () => {
+  it("показывает полное сохранённое описание и ручные числовые свойства", () => {
+    const c = person();
+    const item = makeItem("shortsword");
+    item.magic.enchanted = true;
+    item.magic.notes =
+      "Первый абзац описания.\n\nВторой важный абзац о свойствах клинка.";
+    item.magic.attack = 2;
+    item.magic.defense = 1;
+    item.magic.save = 3;
+    item.magic.owner = "Старый мастер";
+    item.magic.material = "Серебро";
+    c.items.push(item);
+    const html = renderToStaticMarkup(
+      createElement(MagicItemCard, {
+        c,
+        change: () => {},
+        notice: () => {},
+        item,
+      }),
+    );
+    expect(html).toContain("Полное описание");
+    expect(html).toContain("Второй важный абзац о свойствах клинка.");
+    expect(html).toContain("Прибавка к БА");
+    expect(html).toContain("Прибавка к БЗ");
+    expect(html).toContain("Прибавка к спасброскам");
+    expect(html).toContain("Старый мастер");
+    expect(html).toContain("Серебро");
+  });
+  it("оставляет один переключатель влияющего свойства и не дублирует запись воздействий", () => {
+    const c = magician();
+    c.mode = "campaign";
+    c.magic.arts = [
+      { id: "sorcery", initialLimit: 3, acquiredMind: 10, at: "Тест" },
+    ];
+    const item = trinket("Бык");
+    c.items.push(item);
+    equip(c, item.id, true);
+    const html = renderToStaticMarkup(
+      createElement(MagicItemCard, {
+        c,
+        change: () => {},
+        notice: () => {},
+        item,
+      }),
+    );
+    expect(html).toContain("Активное свойство предмета");
+    expect(html).toMatch(/<option value="strength"[^>]*>Удвоение Силы<\/option>/);
+    expect(html.match(/<select/g)).toHaveLength(1);
+    expect(html).not.toContain("Свойства и применение");
+    expect(html).not.toContain("Записать воздействие вручную");
+    expect(html).not.toContain("Свойство для записи воздействия");
+    expect(html).not.toContain("Цель свойства");
+    expect(html).not.toContain("Свойство предмета:");
+  });
+  it("справочное свойство не получает переключатель активного режима", () => {
+    const c = magician();
+    c.mode = "campaign";
+    c.magic.arts = [
+      { id: "sorcery", initialLimit: 3, acquiredMind: 10, at: "Тест" },
+    ];
+    const item = trinket("Петух");
+    c.items.push(item);
+    equip(c, item.id, true);
+    const html = renderToStaticMarkup(
+      createElement(MagicItemCard, {
+        c,
+        change: () => {},
+        notice: () => {},
+        item,
+      }),
+    );
+    expect(html).not.toContain("Активное свойство предмета");
+    expect(html).not.toContain("<select");
+  });
+  it("показывает отдельный запас Жёлтого в активном режиме", () => {
+    const c = magician();
+    c.mode = "campaign";
+    c.magic.arts = [
+      { id: "sorcery", initialLimit: 3, acquiredMind: 10, at: "Тест" },
+    ];
+    const item = trinket("Жёлтый");
+    item.magic.activeMode = "yellow";
+    c.items.push(item);
+    equip(c, item.id, true);
+    const html = renderToStaticMarkup(
+      createElement(MagicItemCard, {
+        c,
+        change: () => {},
+        notice: () => {},
+        item,
+      }),
+    );
+    expect(html).toContain("Отдельный запас Напряжения");
+    expect(html).toContain("0 / 3");
+    expect(html).toContain("Доступно: 3");
+    item.magic.poolUsed = 1;
+    const used = renderToStaticMarkup(
+      createElement(MagicItemCard, {
+        c,
+        change: () => {},
+        notice: () => {},
+        item,
+      }),
+    );
+    expect(used).toContain("1 / 3");
+    expect(used).toContain("Доступно: 2");
   });
 });

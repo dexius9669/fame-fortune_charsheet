@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "regression": "python3 scripts/extract_catalogs.py --check && tsc --noEmit && eslint . && vitest run && tsc -b && vite build",
     "catalogs:check": "python3 scripts/extract_catalogs.py --check"
   },
   "dependencies": {

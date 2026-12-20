@@ -10,13 +10,13 @@ import {
 import {
   ageLossRequired,
   ageRow,
-  doubleAge,
-  educationBudget,
   fmtDays,
   permanentScores,
   quality,
-  rollOrigin,
+  rolledTraits,
   rollTraits,
+  setCreationAge,
+  strengthTrainingDays,
   sum,
 } from "../engine/core";
 import { scores } from "../engine/equipment";
@@ -70,13 +70,13 @@ export function Identity({ c, change }: ScreenProps) {
           <div className="toolbar">
             <button
               className="primary"
-              disabled={!!Object.keys(c.generation.traitRolls).length}
+              disabled={rolledTraits(c).length > 0}
               onClick={() => change((d) => rollTraits(d))}
             >
               Бросить все Черты · 7 × 2к6
             </button>
             <Check
-              label="Ручной ввод по решению Рефери"
+              label="Ручной режим всего создания по решению Рефери"
               value={c.generation.manual}
               onChange={(v) =>
                 change((d) => {
@@ -177,6 +177,8 @@ export function Identity({ c, change }: ScreenProps) {
         <p className="hint">
           Исходные броски сохраняются отдельно. Числовые поправки Черт
           применяются только там, где их прямо задают правила.
+          {(c.generation.strengthTraining?.levels ?? 0) > 0 &&
+            ` Включая начальную тренировку Силы +${c.generation.strengthTraining!.levels} (${fmtDays(strengthTrainingDays(c))}).`}
         </p>
       </Section>
       <details className="section details" open={!creation}>
@@ -214,31 +216,20 @@ export function Identity({ c, change }: ScreenProps) {
 }
 export function OriginScreen({ c, change }: ScreenProps) {
   const row = ageRow(c.age),
-    budget = educationBudget(c),
     required = ageLossRequired(c),
     allocated = sum(physicalTraits.map((t) => c.traits.ageLoss[t]));
+  const ageHistory = c.generation.ageRoll
+    ? (() => {
+        const rollBase = sum(c.generation.ageRoll) + 18;
+        const edit =
+          c.generation.baseAge !== rollBase
+            ? `; правка Рефери: ${c.generation.baseAge}`
+            : "";
+        return `Возраст: ${c.generation.ageRoll.join(" + ")} + 18 = ${rollBase}${edit}; ${c.generation.doubled ? "возраст удвоен." : "без удвоения."}`;
+      })()
+    : "";
   return (
     <Section title="Происхождение и возраст">
-      {c.mode === "creation" && (
-        <div className="toolbar">
-          <button
-            className="primary"
-            disabled={!!c.generation.originRoll}
-            onClick={() => change((d) => rollOrigin(d))}
-          >
-            Определить происхождение и возраст
-          </button>
-          <button
-            disabled={
-              c.generation.doubled ||
-              (!c.generation.ageRoll && !c.generation.manual)
-            }
-            onClick={() => change((d) => doubleAge(d))}
-          >
-            Удвоить возраст один раз
-          </button>
-        </div>
-      )}
       <div className="fields two">
         <Select
           label="Социальное происхождение"
@@ -252,60 +243,27 @@ export function OriginScreen({ c, change }: ScreenProps) {
               d.generation.origin = s as Origin;
             })
           }
-          disabled={c.mode === "creation" && !c.generation.manual}
         />
         <Num
           label="Возраст, лет"
           value={c.age}
           min={0}
           step="any"
-          disabled={c.mode === "creation" && !c.generation.manual}
           onChange={(n) =>
             change((d) => {
-              d.age = n;
               if (d.mode === "creation")
-                d.generation.baseAge = d.generation.doubled ? n / 2 : n;
+                setCreationAge(d, d.generation.doubled ? n / 2 : n);
+              else d.age = n;
             })
           }
         />
-        {c.mode === "creation" && (
-          <Num
-            label="Время, когда обучение было невозможно, дней"
-            value={c.generation.unavailableDays}
-            min={0}
-            onChange={(n) =>
-              change((d) => {
-                d.generation.unavailableDays = n;
-              })
-            }
-          />
-        )}
       </div>
       <p>
         {c.generation.originRoll && (
           <>Происхождение: {c.generation.originRoll.join(" + ")}. </>
         )}
-        {c.generation.ageRoll && (
-          <>
-            Возраст: {c.generation.ageRoll.join(" + ")} + 18 ={" "}
-            {c.generation.baseAge};{" "}
-            {c.generation.doubled ? "возраст удвоен." : "без удвоения."}
-          </>
-        )}
+        {ageHistory}
       </p>
-      {c.mode === "creation" && (
-        <div className="ledger">
-          <span>
-            По происхождению <b>{fmtDays(budget.social)}</b>
-          </span>
-          <span>
-            За возраст <b>+{fmtDays(budget.ageBonus)}</b>
-          </span>
-          <span>
-            Доступно <b>{fmtDays(budget.total)}</b>
-          </span>
-        </div>
-      )}
       {!row && (
         <p className="warning">
           Возраст вне таблицы 20–69: дальнейшее старение и его последствия

@@ -2,7 +2,7 @@ import { modifiers } from "../src/engine/core";
 import { movement } from "../src/engine/equipment";
 import { describe, expect, it } from "vitest";
 import { defense } from "../src/engine/equipment";
-import { exportCharacter, importJson } from "../src/storage";
+import { exportCharacter, parseCharacterJson } from "../src/storage";
 import { followupCharacter } from "./ux-followup-fixtures";
 
 describe("IX.1: базовая и контекстная защита после импорта", () => {
@@ -11,7 +11,7 @@ describe("IX.1: базовая и контекстная защита после
     (value) => {
       const c = followupCharacter();
       c.combat.attackerHasMagic = value;
-      const copy = importJson(exportCharacter(c)).characters[0];
+      const copy = parseCharacterJson(exportCharacter(c)).character;
       expect(copy.combat.attackerHasMagic).toBe(value);
       expect(defense(copy).modifier).toBe(2);
       expect(defense(copy).magicSave).toBe(1);
@@ -39,7 +39,7 @@ it("старый полный Паралич запрещает передвиж
     active: true,
   });
   c.combat.paralyzed = true;
-  const copy = importJson(exportCharacter(c)).characters[0];
+  const copy = parseCharacterJson(exportCharacter(c)).character;
   expect(movement(copy).round).toBe(0);
   expect(movement(copy).day).toBe(0);
   expect(movement(copy).run).toBeNull();

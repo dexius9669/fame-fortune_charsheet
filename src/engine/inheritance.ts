@@ -5,7 +5,14 @@ import {
   type Character,
   type Item,
 } from "../model/character";
-import { die, roll2d6, sum, type Random } from "./core";
+import {
+  ageDetermined,
+  ageLossAllocationValid,
+  die,
+  roll2d6,
+  sum,
+  type Random,
+} from "./core";
 import { makeItem } from "./equipment/items";
 
 export function inheritanceSeven(age: number): number | null {
@@ -324,6 +331,10 @@ export function rollInheritance(c: Character, random: Random = Math.random) {
   const beforeItems = new Set(c.items.map((x) => x.id));
   const record = c.generation.inheritance;
   if (record.checked) throw new Error("Проверка наследства уже проведена.");
+  if (!ageDetermined(c))
+    throw new Error("Сначала определите возраст персонажа.");
+  if (!ageLossAllocationValid(c))
+    throw new Error("Сначала корректно распределите возрастные потери.");
   record.checked = true;
   record.age = c.age;
   const log: Log = (label, dice) => record.rolls.push({ label, dice });
@@ -371,12 +382,72 @@ export function rollInheritance(c: Character, random: Random = Math.random) {
     .map((x) => x.id);
 }
 
+function rollTotal(c: Character, label: string): number | null {
+  const roll = c.generation.inheritance.rolls.find((x) => x.label === label);
+  if (!roll || !roll.dice.length) return null;
+  return roll.dice.reduce((a, b) => a + b, 0);
+}
+
+function additionalInheritanceIsOne(c: Character) {
+  const roll = c.generation.inheritance.rolls.find((x) =>
+    x.label.startsWith("Дополнительное наследство"),
+  );
+  if (!roll || !roll.dice.length) return false;
+  const die = roll.dice[0];
+  const k3 = roll.label.includes("к3 через к6") ? Math.ceil(die / 2) : die;
+  return k3 === 1;
+}
+
+/** Items actually received with the inheritance, linked only by saved ids. */
+export function inheritanceItems(c: Character): Item[] {
+  const record = c.generation.inheritance;
+  if (!record.received) return [];
+  const seen = new Set<string>();
+  const result: Item[] = [];
+  for (const id of record.itemIds) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const item = c.items.find((x) => x.id === id);
+    if (item) result.push(item);
+  }
+  return result;
+}
+
+/**
+ * Item count implied by the stored category and legacy rolls. Used only to
+ * report that an old record expects items whose links were lost.
+ */
+export function inheritanceExpectedItemCount(c: Character): number {
+  const record = c.generation.inheritance;
+  if (!record.received || record.category === null) return 0;
+  if (record.category <= 2) return 1;
+  if (record.category <= 4) return 2;
+  if (record.category <= 9)
+    return rollTotal(c, "Дополнительный амулет") === 1 ? 1 : 0;
+  if (record.category <= 11) return 2;
+  if (record.category === 12)
+    return 2 + (additionalInheritanceIsOne(c) ? 1 : 0);
+  return 0;
+}
+
+export function inheritanceItemsMissing(c: Character) {
+  return (
+    c.generation.inheritance.received &&
+    inheritanceItems(c).length < inheritanceExpectedItemCount(c)
+  );
+}
+
 export function inheritanceMoney(c: Character) {
   const record = c.generation.inheritance;
   if (!record.received) return 0;
   if (record.category === 3 || record.category === 4) return 5000;
   const roll = record.rolls.find((x) => x.label === "Серебро наследства");
   return roll ? sum(roll.dice) * (record.category! <= 9 ? 20 : 10) * 100 : 0;
+}
+
+/** Inheritance bronze is shown as whole silver pieces; the wallet format stays unchanged. */
+export function formatInheritanceSilver(bronze: number) {
+  return `${bronze / 100} сер.`;
 }
 
 export function inheritanceProbability(age: number) {

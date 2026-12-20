@@ -1,12 +1,18 @@
-import { reconcileMagicItems, arts } from "../engine/magic";
+import { arts } from "../engine/magic";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
-  useEffect,
-  useState,
-  useSyncExternalStore,
-  type MouseEvent,
-} from "react";
-import { creationStages, origins, type Character } from "../model/character";
-import { roll2d6, sum } from "../engine/core";
+  createCharacter,
+  creationStages,
+  origins,
+  type Character,
+} from "../model/character";
+import {
+  ageDetermined,
+  originDetermined,
+  rolledTraits,
+  roll2d6,
+  sum,
+} from "../engine/core";
 import {
   characterWarnings,
   creationErrors,
@@ -15,37 +21,35 @@ import {
   setCreationStage,
   finishCreation,
 } from "../engine/character";
-import { educationResult } from "../engine/education";
 import { healthStatus } from "../engine/equipment";
 import {
   STORAGE_KEY,
   THEME_KEY,
   download,
-  exportBackup,
   exportCharacter,
   filename,
-  type Repository,
 } from "../storage";
-import { RepositorySession } from "../storage/session";
-import { Education } from "./EducationBuilder";
+import { LocalSession } from "../storage/session";
+import { CreationEducation } from "./CreationEducation";
 import { Inventory } from "./Inventory";
 import { Overview } from "./PlaySheet";
 import { TraitStep, OriginStep, FinalIdentity } from "./Generation";
 import { Summary } from "./Sheet";
 import { Magic } from "./Magic";
-import { Companions, Records } from "./Campaign";
+import { Companions } from "./Campaign";
 import { Errors, type ScreenProps } from "./shared";
 import { ageText } from "./text";
 import {
-  CharacterManagerDialog,
-  useCharacterManager,
-} from "./app/CharacterManager";
+  CharacterImportInput,
+  CharacterImportDialog,
+  useCharacterImport,
+} from "./app/CharacterImport";
 import {
-  RepositoryImportInput,
-  RepositoryImportDialog,
-  useRepositoryImport,
-} from "./app/RepositoryImport";
-import { RulesReferenceDialog, useRulesReference } from "./app/RulesReference";
+  LegacySelectionDialog,
+  type AuxiliaryDownload,
+} from "./app/LegacySelectionDialog";
+import { ConfirmSheetDialog } from "./app/ConfirmSheetDialog";
+import { SheetMenu } from "./app/SheetMenu";
 import { SaveProblem } from "./app/SaveProblem";
 import { CreationReview } from "./app/CreationReview";
 
@@ -59,9 +63,7 @@ const steps = [
 const tabs = [
   ["sheet", "Персонаж"],
   ["inventory", "Имущество"],
-  ["education", "Образование"],
   ["magic", "Магия"],
-  ["records", "Журнал"],
 ];
 function initialTheme() {
   try {
@@ -70,36 +72,50 @@ function initialTheme() {
     return "dark";
   }
 }
+type PendingSheetAction = "new" | "blank" | "clear";
+function charactersWord(count: number) {
+  return count === 1
+    ? "персонаж"
+    : count > 1 && count < 5
+      ? "персонажа"
+      : "персонажей";
+}
 export function App() {
-  const [session] = useState(() => new RepositorySession());
+  const [session] = useState(() => new LocalSession());
   const savedState = useSyncExternalStore(
     session.subscribe,
     session.getSnapshot,
   );
-  const repo = savedState.repository;
+  const c = savedState.character;
   const [error, setError] = useState(""),
     [status, setStatus] = useState(""),
     [theme, setTheme] = useState(initialTheme),
     [tab, setTab] = useState("sheet"),
-    [dice, setDice] = useState("");
-  const characters = useCharacterManager(session, () => setTab("sheet"));
-  const importer = useRepositoryImport(
+    [educationMagic, setEducationMagic] = useState(false),
+    [dice, setDice] = useState(""),
+    [pendingAction, setPendingAction] =
+      useState<PendingSheetAction | null>(null);
+  const importer = useCharacterImport(
     session,
     (message) => {
-      characters.close();
+      setError("");
       setTab("sheet");
       setStatus(message);
     },
     setError,
+    savedState.sheetEpoch,
   );
-  const reference = useRulesReference();
-  const c =
-    repo.characters.find((x) => x.id === repo.activeId) ?? repo.characters[0];
   const step = c ? creationStages.indexOf(c.creationStage) : 0;
   // A new screen starts at its own beginning: never inherit the previous scroll.
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [tab, c?.id, c?.creationStage, c?.mode]);
+  }, [tab, c?.id, c?.creationStage, c?.mode, savedState.sheetEpoch]);
+  useEffect(() => {
+    setTab("sheet");
+    setEducationMagic(false);
+    setDice("");
+    setPendingAction(null);
+  }, [savedState.sheetEpoch]);
   useEffect(() => {
     const refresh = (event: StorageEvent) => {
       if (event.key === STORAGE_KEY || event.key === null) session.refresh();
@@ -122,34 +138,23 @@ export function App() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [savedState.dirty]);
   document.documentElement.dataset.theme = theme;
-  const persist = (next: Repository, recoveryPoint = false) =>
-    session.edit(() => next, recoveryPoint);
   const change = (fn: (draft: Character) => void) => {
     if (!c) return;
     try {
-      const current = session.getSnapshot().repository;
-      const active =
-        current.characters.find((x) => x.id === current.activeId) ??
-        current.characters[0];
-      if (!active) return;
-      const draft = structuredClone(active);
-      fn(draft);
-      reconcileMagicItems(draft);
-      if (draft.mode === "campaign" && healthStatus(draft) === "Погиб")
-        draft.vitals.dead = true;
-      draft.updatedAt = new Date().toISOString();
-      draft.revision++;
-      persist({
-        ...current,
-        characters: current.characters.map((x) =>
-          x.id === draft.id ? draft : x,
-        ),
+      session.edit((active) => {
+        const draft = structuredClone(active);
+        fn(draft);
+        if (draft.mode === "campaign" && healthStatus(draft) === "Погиб")
+          draft.vitals.dead = true;
+        draft.updatedAt = new Date().toISOString();
+        draft.revision++;
+        return draft;
       });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
   };
-  const props: ScreenProps = { c, change, notice: setStatus };
+  const props: ScreenProps = { c: c!, change, notice: setStatus };
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
@@ -167,18 +172,97 @@ export function App() {
         : "creation"
       : tab === "inventory"
         ? "inventory"
-        : tab === "education"
-          ? "catalog"
-          : "sheet";
-  const professions = c
-    ? educationResult(c)
-        .entries.filter((x) => x.complete && x.course.category === "Профессии")
-        .map((x) => x.course.name)
-    : [];
-  const closeActionMenu = (event: MouseEvent<HTMLDivElement>) => {
-    if ((event.target as HTMLElement).closest("button"))
-      event.currentTarget.closest("details")?.removeAttribute("open");
+        : "sheet";
+  const requireNoMigration = () => {
+    if (savedState.pendingMigration) {
+      session.showMigration();
+      return false;
+    }
+    return true;
   };
+  const exportCurrent = () => {
+    if (c) download(filename(c.identity.name) + ".json", exportCharacter(c));
+  };
+  const openImport = () => {
+    if (!requireNoMigration()) return;
+    importer.openFile();
+  };
+  const startNew = async (manual: boolean) => {
+    if (!requireNoMigration()) return false;
+    const character = createCharacter(manual);
+    const ok = await session.replaceCharacter(character);
+    if (ok) {
+      setError("");
+      setPendingAction(null);
+      setDice("");
+      setStatus(
+        manual ? "Создан пустой лист." : "Начато создание персонажа.",
+      );
+      return true;
+    }
+    setError(session.getSnapshot().message);
+    return false;
+  };
+  const createOnEmpty = (manual: boolean) => {
+    if (!requireNoMigration()) return;
+    const character = createCharacter(manual);
+    void session.replaceCharacter(character).then((ok) => {
+      if (!ok) setError(session.getSnapshot().message);
+      else {
+        setError("");
+        setDice("");
+        setStatus(
+          manual ? "Создан пустой лист." : "Начато создание персонажа.",
+        );
+      }
+    });
+  };
+  const clearCurrent = async () => {
+    const ok = await session.clearCharacter();
+    if (ok) {
+      setError("");
+      setPendingAction(null);
+      setDice("");
+      setStatus("Лист очищен.");
+      return true;
+    }
+    setError(session.getSnapshot().message);
+    return false;
+  };
+  const migration = savedState.pendingMigration;
+  const showMigrationDialog =
+    !!migration && !savedState.migrationDismissed;
+  const migrationAuxiliary: AuxiliaryDownload[] = [];
+  if (savedState.legacyBackupRaw)
+    migrationAuxiliary.push({
+      label: "Скачать старую резервную копию",
+      filename: "psiu-legacy-backup.json",
+      raw: savedState.legacyBackupRaw,
+    });
+  if (savedState.legacyDamagedRaw)
+    migrationAuxiliary.push({
+      label: "Скачать старую повреждённую запись",
+      filename: "psiu-legacy-damaged.json",
+      raw: savedState.legacyDamagedRaw,
+    });
+  const actionTitle =
+    pendingAction === "new"
+      ? "Начать нового персонажа?"
+      : pendingAction === "blank"
+        ? "Начать пустой лист?"
+        : "Очистить текущий лист?";
+  const actionDescription =
+    pendingAction === "new"
+      ? "Начнётся создание нового персонажа с первого этапа «Черты»."
+      : pendingAction === "blank"
+        ? "Будет создан пустой лист кампании на первом этапе."
+        : "Лист будет удалён из этого браузера; откроется пустой экран.";
+  const actionConfirmLabel =
+    pendingAction === "new"
+      ? "Создать персонажа"
+      : pendingAction === "blank"
+        ? "Создать пустой лист"
+        : "Очистить лист";
   return (
     <>
       <div className="app-shell" data-screen={appScreen}>
@@ -192,6 +276,7 @@ export function App() {
             onClick={(e) => {
               e.preventDefault();
               setTab("sheet");
+              setEducationMagic(false);
             }}
           >
             <span className="brand-mark" aria-hidden="true">
@@ -199,14 +284,10 @@ export function App() {
             </span>
             <span>
               Поиски Славы и Удачи
-              <small>Лист искателя приключений · правила 3.3.16</small>
+              <small>Лист искателя приключений · правила 3.3.22</small>
             </span>
           </a>
           <div className="header-actions">
-            <button onClick={reference.show}>Справочник</button>
-            <button onClick={characters.show}>
-              Персонажи <span className="count">{repo.characters.length}</span>
-            </button>
             <button
               onClick={toggleTheme}
               aria-label={
@@ -227,53 +308,74 @@ export function App() {
             </button>
           </div>
         )}
-        <SaveProblem
-          state={savedState}
-          session={session}
-          restorePrevious={importer.restorePrevious}
+        <SaveProblem state={savedState} session={session} />
+        <Errors
+          errors={savedState.warnings}
+          title="Восстановление данных"
         />
         {!c ? (
-          <main id="workspace" className="welcome">
-            <div className="welcome-title">
-              <p className="eyebrow">Начало приключения</p>
-              <h1>Слава ещё впереди.</h1>
-              <p>
-                Создайте человека с прошлым, знаниями и снаряжением — и
-                отправьте его навстречу неизвестному.
-              </p>
-              <div className="toolbar">
-                <button className="primary" onClick={() => characters.add()}>
-                  Создать персонажа
-                </button>
-                <button onClick={() => characters.add(true)}>
-                  Пустой лист
+          <>
+            {migration && savedState.migrationDismissed && (
+              <div className="warning" role="status">
+                <p>
+                  Старое сохранение с несколькими персонажами ещё не
+                  перенесено. Пока перенос не завершён, новый лист не будет
+                  записан поверх старого.
+                </p>
+                <div className="toolbar">
+                  <button onClick={() => session.showMigration()}>
+                    Перенести старое сохранение
+                  </button>
+                </div>
+              </div>
+            )}
+            <main id="workspace" className="welcome">
+              <div className="welcome-title">
+                <p className="eyebrow">Начало приключения</p>
+                <h1>Слава ещё впереди.</h1>
+                <p>
+                  Создайте человека с прошлым, знаниями и снаряжением — и
+                  отправьте его навстречу неизвестному.
+                </p>
+                <div className="toolbar">
+                  <button
+                    className="primary"
+                    onClick={() => createOnEmpty(false)}
+                  >
+                    Создать персонажа
+                  </button>
+                  <button onClick={() => createOnEmpty(true)}>
+                    Пустой лист
+                  </button>
+                </div>
+                <button className="text-button" onClick={openImport}>
+                  Открыть персонажа из JSON
                 </button>
               </div>
-              <button className="text-button" onClick={importer.openFile}>
-                Открыть персонажа из JSON
-              </button>
-            </div>
-            <div className="welcome-notes">
-              <p>
-                <b>Пять шагов</b>
-                <span>
-                  Черты, происхождение с наследством, образование, снаряжение и
-                  имя.
-                </span>
-              </p>
-              <p>
-                <b>На время кампании</b>
-                <span>
-                  Ранения, обучение, имущество, магия, спутники и обещанные
-                  деяния.
-                </span>
-              </p>
-              <p>
-                <b>Всегда под рукой</b>
-                <span>Сохранение в этом браузере и резервная копия JSON.</span>
-              </p>
-            </div>
-          </main>
+              <div className="welcome-notes">
+                <p>
+                  <b>Пять шагов</b>
+                  <span>
+                    Черты, происхождение с наследством, образование,
+                    снаряжение и имя.
+                  </span>
+                </p>
+                <p>
+                  <b>На время кампании</b>
+                  <span>
+                    Ранения, обучение, имущество, магия, спутники и обещанные
+                    деяния.
+                  </span>
+                </p>
+                <p>
+                  <b>Всегда под рукой</b>
+                  <span>
+                    Один лист в этом браузере и перенос отдельным файлом JSON.
+                  </span>
+                </p>
+              </div>
+            </main>
+          </>
         ) : (
           <>
             <div className="character-bar">
@@ -291,11 +393,17 @@ export function App() {
                   {c.mode === "creation"
                     ? [
                         `Создание персонажа · шаг ${step + 1} из ${steps.length}`,
-                        ageText(c.age),
-                        `${origins[c.generation.origin].name.toLowerCase()} происхождение`,
+                        ...(ageDetermined(c) ? [ageText(c.age)] : []),
+                        ...(originDetermined(c)
+                          ? [
+                              `${origins[c.generation.origin].name.toLowerCase()} происхождение`,
+                            ]
+                          : []),
+                        ...(c.generation.manual
+                          ? ["ручной режим по решению Рефери"]
+                          : []),
                       ].join(" · ")
                     : [
-                        professions.join(" · ") || "Искатель приключений",
                         ageText(c.age),
                         `${origins[c.generation.origin].name.toLowerCase()} происхождение`,
                         c.identity.community,
@@ -305,39 +413,35 @@ export function App() {
                 </p>
               </div>
               <div className="character-tools">
-                <div className="dice-tool" aria-label="Быстрый бросок 2к6">
-                  <button
-                    onClick={() => {
-                      const result = roll2d6();
-                      setDice(result.join(" + ") + " = " + sum(result));
-                    }}
-                  >
-                    Бросить 2к6
-                  </button>
-                  <output aria-live="polite">2к6: {dice || "—"}</output>
-                </div>
-                <details className="action-menu character-menu">
-                  <summary aria-label="Действия персонажа">Действия</summary>
-                  <div className="action-menu-panel" onClick={closeActionMenu}>
+                {c.mode !== "creation" && (
+                  <div className="dice-tool" aria-label="Быстрый бросок 2к6">
                     <button
-                      onClick={() =>
-                        download(
-                          filename(c.identity.name) + ".json",
-                          exportCharacter(c),
-                        )
-                      }
+                      onClick={() => {
+                        const result = roll2d6();
+                        setDice(result.join(" + ") + " = " + sum(result));
+                      }}
                     >
-                      Экспорт JSON
+                      Бросить 2к6
                     </button>
+                    <output aria-live="polite">2к6: {dice || "—"}</output>
                   </div>
-                </details>
+                )}
+                <SheetMenu
+                  onExport={exportCurrent}
+                  onOpenFile={openImport}
+                  onNew={() => setPendingAction("new")}
+                  onBlank={() => setPendingAction("blank")}
+                  onClear={() => setPendingAction("clear")}
+                />
               </div>
             </div>
-            {c.mode === "campaign" && <Summary c={c} />}
-            {c.rulesVersion !== "3.3.16" && (
+            {c.mode === "campaign" && (
+              <Summary c={c} change={change} />
+            )}
+            {c.rulesVersion !== "3.3.22" && (
               <p className="warning">
                 Персонаж отмечен версией правил {c.rulesVersion}. Расчёты
-                приложения используют 3.3.16; исторически зафиксированные
+                приложения используют 3.3.22; исторически зафиксированные
                 пределы сохраняются.
               </p>
             )}
@@ -367,15 +471,19 @@ export function App() {
                     </button>
                   ))}
                 </nav>
-                <main id="workspace" className="creation-workspace" key={c.id}>
+                <main
+                  id="workspace"
+                  className="creation-workspace"
+                  key={`${c.id}:${savedState.sheetEpoch}`}
+                >
                   {step === 0 && <TraitStep {...props} />}
                   {step === 1 && <OriginStep {...props} />}
-                  {step === 2 && <Education {...props} />}
+                  {step === 2 && <CreationEducation {...props} />}
                   {step === 3 && <Inventory {...props} />}
                   {step === 4 && (
                     <>
                       <FinalIdentity {...props} />
-                      <CreationReview {...props} steps={steps} />
+                      <CreationReview {...props} />
                       <Errors
                         errors={characterWarnings(c)}
                         title="Рекомендации по снаряжению"
@@ -384,7 +492,7 @@ export function App() {
                   )}
                   {(step !== 0 ||
                     c.generation.manual ||
-                    Object.keys(c.generation.traitRolls).length > 0) && (
+                    rolledTraits(c).length > 0) && (
                     <Errors
                       errors={creationStageErrors(c, c.creationStage)}
                       title={
@@ -436,41 +544,54 @@ export function App() {
               <>
                 <nav className="tab-bar" aria-label="Разделы листа">
                   {tabs
-                    .filter(([id]) => id !== "magic" || arts(c).length > 0)
+                    .filter(
+                      ([id]) => id !== "magic" || arts(c).length > 0,
+                    )
                     .map(([id, label]) => (
                       <button
                         key={id}
                         className={tab === id ? "active" : ""}
                         aria-current={tab === id ? "page" : undefined}
-                        onClick={() => setTab(id)}
+                        onClick={() => {
+                          setTab(id);
+                          setEducationMagic(false);
+                        }}
                       >
                         {label}
                       </button>
                     ))}
                 </nav>
-                <main id="workspace" key={c.id + "-" + tab}>
+                <main
+                  id="workspace"
+                  key={`${c.id}:${tab}:${savedState.sheetEpoch}`}
+                >
                   {tab === "sheet" && (
                     <Overview
                       {...props}
                       openInventory={() => setTab("inventory")}
+                      openMagic={educationMagic}
                     />
-                  )}
-                  {tab === "education" && (
-                    <Education {...props} openMagic={() => setTab("magic")} />
                   )}
                   {tab === "inventory" && (
                     <>
                       <Inventory {...props} />
                       <details className="section details">
                         <summary>
-                          Добавить спутника или другого носильщика
+                          Добавить животное или транспорт
                         </summary>
                         <Companions {...props} />
                       </details>
                     </>
                   )}
-                  {tab === "magic" && <Magic {...props} />}
-                  {tab === "records" && <Records {...props} />}
+                  {tab === "magic" && (
+                    <Magic
+                      {...props}
+                      openEducation={() => {
+                        setTab("sheet");
+                        setEducationMagic(true);
+                      }}
+                    />
+                  )}
                 </main>
               </>
             )}
@@ -485,18 +606,14 @@ export function App() {
                   ? "Есть несохранённые изменения…"
                   : savedState.state === "conflict"
                     ? "Конфликт сохранений"
-                    : "Ошибка сохранения"}
+                    : savedState.state === "migration"
+                      ? "Требуется перенос старого сохранения"
+                      : "Ошибка сохранения"}
             </span>
             {status && <> · {status}</>}
           </p>
           <p>
-            Данные хранятся в этом браузере. Это не облачная синхронизация.{" "}
-            <button
-              className="text-button"
-              onClick={() => download("psiu-backup.json", exportBackup(repo))}
-            >
-              Скачать резервную копию
-            </button>
+            Данные хранятся в этом браузере. Это не облачная синхронизация.
           </p>
           <p>
             <a
@@ -524,17 +641,68 @@ export function App() {
             </a>
           </p>
         </footer>
-        <RepositoryImportInput controller={importer} />
-        <RulesReferenceDialog reference={reference} />
-        <RepositoryImportDialog controller={importer} />
-        <CharacterManagerDialog
-          session={session}
-          repo={repo}
-          manager={characters}
-          hidden={!!importer.pendingImport}
-          importActions={importer}
-          onActivate={() => setTab("sheet")}
-        />
+        <CharacterImportInput controller={importer} />
+        <CharacterImportDialog controller={importer} snapshot={savedState} />
+        {showMigrationDialog && migration && (
+          <LegacySelectionDialog
+            selection={migration}
+            title="Перенос старого сохранения"
+            intro={
+              <>
+                <p>
+                  В старом сохранении найдено {migration.characters.length}{" "}
+                  {charactersWord(migration.characters.length)}. Только
+                  выбранный лист будет перенесён в новый формат и останется в
+                  этом браузере; остальные записи локально не сохранятся.
+                  При необходимости скачайте исходные данные.
+                </p>
+                {!migration.recommendedId && (
+                  <p>
+                    Старый активный персонаж не найден — выберите запись явно.
+                  </p>
+                )}
+              </>
+            }
+            confirmLabel="Перенести выбранного"
+            onConfirm={async (id) => {
+              const ok = await session.confirmMigration(id);
+              if (ok) {
+                setError("");
+                setStatus("Старое сохранение перенесено.");
+                return true;
+              }
+              setError(session.getSnapshot().message);
+              return false;
+            }}
+            onCancel={() => session.dismissMigration()}
+            auxiliary={migrationAuxiliary}
+            error={
+              savedState.state === "error" ||
+              savedState.state === "conflict"
+                ? savedState.message
+                : ""
+            }
+          />
+        )}
+        {pendingAction && c && (
+          <ConfirmSheetDialog
+            title={actionTitle}
+            current={c}
+            description={actionDescription}
+            confirmLabel={actionConfirmLabel}
+            onConfirm={() => {
+              if (pendingAction === "clear") return clearCurrent();
+              return startNew(pendingAction === "blank");
+            }}
+            onCancel={() => setPendingAction(null)}
+            error={
+              savedState.state === "error" ||
+              savedState.state === "conflict"
+                ? savedState.message
+                : ""
+            }
+          />
+        )}
       </div>
     </>
   );

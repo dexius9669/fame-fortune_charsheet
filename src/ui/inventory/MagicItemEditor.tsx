@@ -3,6 +3,7 @@ import { useState } from "react";
 import { catalogs } from "../../data";
 import { type Item } from "../../model/character";
 import { itemDefinition } from "../../engine/equipment";
+import { dedicatedWeaponBonus, weaponAnnualCost } from "../../engine/magic";
 import { Check, Field, Num, Select } from "../shared";
 
 export function MagicItemEditor({
@@ -12,9 +13,13 @@ export function MagicItemEditor({
   item: Item;
   edit: (fn: (item: Item) => void) => void;
 }) {
-  const p = item.magic,
-    category = itemDefinition(item).category,
-    weapon = category === "weapon";
+  const definition = itemDefinition(item),
+    p = item.magic,
+    category = definition.category,
+    weapon = category === "weapon",
+    waterskin = definition.id === "waterskin";
+  const dedicationTarget = (p.dedicationTarget ?? "").trim();
+  const dedicated = !!dedicationTarget && p.B > 0;
   const [allFields, setAllFields] = useState(false);
   const [selectedFormula, setSelectedFormula] = useState("");
   return (
@@ -104,6 +109,48 @@ export function MagicItemEditor({
           />
         )}
       </div>
+      {weapon && (
+        <>
+          <Field
+            label="Посвящение оружия: цель, вид или принадлежность"
+            value={p.dedicationTarget ?? ""}
+            onChange={(s) =>
+              edit((x) => {
+                x.magic.dedicationTarget = s;
+              })
+            }
+          />
+          {p.B > 0 && (
+            <p className="hint">
+              Годовой учёт прибавки Б: {weaponAnnualCost(p.B, false)}
+              {dedicated
+                ? ` · посвящённая: против «${dedicationTarget}» Б +${dedicatedWeaponBonus(p.B, true)}, против остальных Б +${dedicatedWeaponBonus(p.B, false)}; годовой учёт ${weaponAnnualCost(p.B, true)}`
+                : " · посвящение удваивает прибавку против избранных противников и годовую стоимость"}
+              .
+            </p>
+          )}
+        </>
+      )}
+      <Field
+        label="Бытовое зачарование: постоянное свойство (заметка)"
+        value={p.household ?? ""}
+        onChange={(s) =>
+          edit((x) => {
+            x.magic.household = s;
+          })
+        }
+      />
+      {waterskin && (
+        <Check
+          label="Бурдюк вмещает два дневных запаса воды (назначенная стоимость 5)"
+          value={p.householdWater === true}
+          onChange={(v) =>
+            edit((x) => {
+              x.magic.householdWater = v;
+            })
+          }
+        />
+      )}
       <Check
         label="Самостоятельно даёт право на БЗ"
         value={p.grantsDefense}

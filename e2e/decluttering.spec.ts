@@ -5,8 +5,9 @@ import { setCreationStage } from "../src/engine/character";
 
 import type { Character } from "../src/model/character";
 import { creationStages } from "../src/model/character";
-import { person } from "../tests/helpers";
-import { caster, cast } from "../tests/viii-1-helpers";
+import { person, formula } from "../tests/helpers";
+import { caster } from "../tests/viii-1-helpers";
+import { addMagicEffect } from "../src/engine/magic";
 import { uxCharacter } from "../tests/ux-fixtures";
 
 async function load(page: Page, c: Character) {
@@ -31,7 +32,7 @@ test("UX-01 вооружение: одинаковые кинжалы в одн�
   const rows = table.locator("tbody > tr.weapon-row");
   await expect(rows).toHaveCount(4);
   await expect(table).toContainText("Кинжал ×2");
-  await expect(table).toContainText("Меч, полуторный / Бастард");
+  await expect(table).toContainText("Меч, полуторный");
   const held = table.locator("tr[data-held]");
   await expect(held).toHaveCount(1);
   await expect(held).toContainText("В руке");
@@ -47,6 +48,9 @@ test("UX-01 вооружение: одинаковые кинжалы в одн�
   await expect(
     details.getByLabel("Способ применения: Кинжал", { exact: true }),
   ).toBeVisible();
+  await expect(
+    details.getByLabel(/Посвящение оружия: /),
+  ).toHaveCount(0);
 });
 
 test("UX-01 группировка не смешивает зачарованный кинжал с обычными", async ({
@@ -85,9 +89,20 @@ test("UX-02 защита: только БЗ, источники и фактич�
     page.getByLabel("Контекст входящей атаки", { exact: true }),
   ).toHaveCount(0);
   await expect(
+    page.getByLabel("Доспех цели для профиля атаки", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByLabel("Контекст посвящения оружия", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
     page.getByText(/оружие противника|свой топор|магия 0/),
   ).toHaveCount(0);
   await expect(page.getByText(/Класс[а-я]* брони/)).toHaveCount(0);
+  // Списка из пяти видов входящей атаки и расшифровки компонентов нет.
+  await expect(defense).not.toContainText("Ситуативные варианты защиты");
+  await expect(page.getByLabel("Контекст защиты", { exact: true })).toHaveCount(
+    0,
+  );
 
   const table = page.getByRole("table", { name: "Вооружение" });
   const axe = c.items.find((x) => x.catalogId === "greataxe")!;
@@ -99,9 +114,65 @@ test("UX-02 защита: только БЗ, источники и фактич�
   await expect(defense).toContainText("Двуручный топор в руках");
   await expect(defense).toContainText("Выбранное оружие требует двух рук");
   await expect(defense).not.toContainText("Щит +1");
+  // Исключение надетого комплекта остаётся короткой строкой, а не выбором.
+  await expect(defense).toContainText(
+    "Против бронебойного выстрела вблизи: Средний доспех не даёт БЗ.",
+  );
 });
 
-test("UX-03 проверки: компактная памятка с Моралью, Паникой, Рассудком и Безумием", async ({
+test("UX-02 свойство оружия — подпись, а не выбор обстоятельств броска", async ({
+  page,
+}) => {
+  const c = person();
+  c.mode = "campaign";
+  c.traits.base.strength = 7;
+  const mace = makeItem("mace");
+  const sword = makeItem("shortsword");
+  sword.magic.enchanted = true;
+  sword.magic.B = 2;
+  sword.magic.dedicationTarget = "Тролли";
+  c.items.push(mace, sword);
+  await load(page, c);
+  const table = page.getByRole("table", { name: "Вооружение" });
+  const swordRow = table.locator(`tr[data-weapon="${sword.id}"]`);
+  const maceRow = table.locator(`tr[data-weapon="${mace.id}"]`);
+  const maceWounds = await maceRow.locator(".weapon-wounds").textContent();
+  await expect(
+    page.getByLabel("Доспех цели для профиля атаки", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByLabel("Контекст посвящения оружия", { exact: true }),
+  ).toHaveCount(0);
+  await swordRow.getByRole("button").click();
+  const details = page.locator("#selected-weapon");
+  // Свойство предмета остаётся краткой подписью, противника выбирать негде.
+  await expect(details).toContainText(
+    "посвящение против «Тролли»: Б +4; против остальных: Б +1",
+  );
+  await expect(
+    details.getByLabel(`Посвящение оружия: ${sword.name}`, { exact: true }),
+  ).toHaveCount(0);
+  await expect(details.locator("select")).toHaveCount(0);
+  await expect(maceRow.locator(".weapon-wounds")).toHaveText(maceWounds ?? "");
+  await maceRow.getByRole("button").click();
+  const maceDetails = page.locator("#selected-weapon");
+  // Условие пробития булавы видно надписью свойства.
+  await expect(maceDetails).toContainText(
+    "Против сверхтяжёлого доспеха считается тяжёлой",
+  );
+  await expect(
+    maceDetails.getByLabel(`Посвящение оружия: ${mace.name}`, { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    maceDetails.getByLabel(`Доспех цели: ${mace.name}`, { exact: true }),
+  ).toHaveCount(0);
+  await expect(maceDetails.locator("select")).toHaveCount(0);
+  // Фразы о тяжести оружия и защите цели больше не выводятся.
+  await expect(page.getByText("Контекст атаки")).toHaveCount(0);
+  await expect(page.getByText("Защита цели")).toHaveCount(0);
+});
+
+test("UX-03 проверки: значения и особые защиты без списков выбора и таблиц", async ({
   page,
 }) => {
   await load(page, uxCharacter());
@@ -111,11 +182,21 @@ test("UX-03 проверки: компактная памятка с Морал�
   await expect(checks).toContainText("Яды и болезни");
   await expect(checks).toContainText("Против Чар");
   await expect(checks).toContainText("Мораль");
-  await expect(checks).toContainText("Паника");
   await expect(checks).toContainText("Рассудок");
-  await expect(checks).toContainText("Бегство");
-  await expect(checks).toContainText("Ярость берсерка");
-  await expect(checks).toContainText("Формы Безумия");
+  // Осталась одна числовая таблица: списков выбора и таблиц исходов нет.
+  await expect(checks.locator("table")).toHaveCount(1);
+  await expect(checks.locator("select")).toHaveCount(0);
+  for (const gone of [
+    "Ситуативный спасбросок",
+    "Источник воздействия",
+    "Паника · к6",
+    "Бегство",
+    "Ярость берсерка",
+    "Формы Безумия",
+    "Восстановление",
+    "Хуже не представить",
+  ])
+    await expect(checks).not.toContainText(gone);
   await expect(checks).not.toContainText("Правила спасброска");
   await expect(checks).not.toContainText("Правила Морали");
   await expect(checks).not.toContainText("Правила Рассудка");
@@ -126,53 +207,108 @@ test("UX-04 приобретённое образование: только фа
   page,
 }) => {
   await load(page, uxCharacter());
-  await page.getByRole("button", { name: "Образование", exact: true }).click();
-  const learned = page.locator(".learned-education");
-  await expect(learned).toContainText("Купец");
-  await expect(learned).toContainText("Владение: Кинжал");
-  await expect(learned).toContainText("6 месяцев");
-  await expect(learned).toContainText("Владение +1");
-  await expect(learned).not.toContainText("Булава");
-  await expect(learned).not.toContainText("Средний срок: по виду оружия");
+  const education = page.locator("section.section").filter({
+    has: page.getByRole("heading", { name: "Образование", exact: true }),
+  });
+  await expect(education).toBeVisible();
+  await expect(
+    page
+      .locator(".tab-bar")
+      .getByRole("button", { name: "Образование", exact: true }),
+  ).toHaveCount(0);
+  await expect(education).toContainText("Купец");
+  await expect(education).toContainText("Владение: Кинжал");
+  await expect(education).toContainText("Владение +1");
+  await expect(education).not.toContainText("Булава");
+  await expect(education).not.toContainText("Средний срок: по виду оружия");
 });
 
-test("UX-04 каталог образования: карточка курса без полной таблицы подготовки", async ({
+test("UX-04 каталог образования: строка результата без полной таблицы подготовки", async ({
   page,
 }) => {
   await load(page, creationAtEducation());
+  await expect(page.locator(".creation-catalog-list")).toHaveCount(0);
+  await page.getByLabel("Поиск обучения").fill("Кинжал");
   const row = page.locator('[data-course="weapon:dagger"]');
   await expect(row).toBeVisible();
+  await expect(row).toContainText("Владение: Кинжал");
   await expect(row).toContainText("6 месяцев");
-  await expect(row).toContainText("Владение +1");
+  await expect(row).not.toContainText("Владение +1");
+  await expect(row).not.toContainText("Полный курс");
   await expect(row).not.toContainText("Булава");
   await expect(row).not.toContainText("Средний срок: по виду оружия");
 });
 
-test("UX-06 магия: текущая подготовка и воздействия раньше каталога формул", async ({
+test("UX-06 магия: изученные формулы первыми, воздействия только на листе, каталог в Образовании", async ({
   page,
 }) => {
   const c = caster(40);
-  cast(c, "Зрение Мага");
+  const wind = formula("Ветер", "special");
+  c.magic.known = [wind.id];
+  addMagicEffect(c, "Зрение Мага");
   await load(page, c);
-  await page.getByRole("button", { name: "Магия", exact: true }).click();
   const main = page.locator("main");
-  await expect(main).toContainText("Подготовка магии");
+  // The only effects list lives on the main sheet and is compact until chosen.
   await expect(main).toContainText("Действующие воздействия");
+  const effects = main.locator("[data-effect]");
+  await expect(effects).toHaveCount(1);
+  await expect(effects.locator("input, textarea, select")).toHaveCount(0);
+  await expect(main.locator("[data-magic-item]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Магия", exact: true }).click();
+  await expect(main).toContainText("Изученные формулы");
+  await expect(main).toContainText("12 Напр.");
   const text = await main.innerText();
-  expect(text.indexOf("Действующие воздействия")).toBeLessThan(
-    text.indexOf("Каталог Чар"),
+  expect(text.indexOf("Изученные формулы")).toBeLessThan(
+    text.indexOf("Покровители животных"),
   );
-  const catalog = page
-    .locator("details")
-    .filter({ has: page.getByText("Каталог Чар, Песен и Рун · обучение") });
-  await expect(catalog).not.toHaveAttribute("open", "");
+  expect(text.indexOf("Изученные формулы")).toBeLessThan(
+    text.indexOf("Повышения"),
+  );
+  // The magic tab has neither the effects list nor the catalog nor strain.
+  await expect(main).not.toContainText("Действующие воздействия");
+  await expect(main.locator("[data-effect]")).toHaveCount(0);
+  await expect(main.getByLabel("Текущее Напряжение", { exact: true })).toHaveCount(0);
+  await expect(main).not.toContainText("Каталог Чар, Песен и Рун · обучение");
   await expect(
     page.getByLabel("Группа магических формул", { exact: true }),
-  ).not.toBeVisible();
+  ).toHaveCount(0);
   const marks = page
     .locator("details")
     .filter({ has: page.getByText("Начертания и постоянные зачарования") });
   await expect(marks).not.toHaveAttribute("open", "");
+  const rare = page
+    .locator("details")
+    .filter({ has: page.getByText("Редкое исправление листа · решение Рефери") });
+  await expect(rare).not.toHaveAttribute("open", "");
+  const research = page
+    .locator("details")
+    .filter({ has: page.getByText("Магические исследования · учёт прогресса") });
+  await expect(research).not.toHaveAttribute("open", "");
+  // "Обучение" switches to the character sheet and opens the magic block.
+  await main.getByRole("button", { name: "Обучение", exact: true }).click();
+  const tabBar = page.locator(".tab-bar");
+  await expect(
+    tabBar.getByRole("button", { name: "Персонаж", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(
+    tabBar.getByRole("button", { name: "Образование", exact: true }),
+  ).toHaveCount(0);
+  await expect(main).toContainText("Образование");
+  await expect(
+    page.getByRole("button", {
+      name: "Сверхъестественное обучение",
+      exact: true,
+    }),
+  ).toHaveAttribute("aria-expanded", "true");
+  await expect(
+    page.getByRole("heading", {
+      name: "Каталог Чар, Песен и Рун · обучение",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByLabel("Группа магических формул", { exact: true }),
+  ).toBeVisible();
 });
 
 test("UX-06 магический предмет не показывает нулевые и неприменимые поля", async ({
@@ -185,6 +321,13 @@ test("UX-06 магический предмет не показывает нул
   dagger.magic.M = 0;
   c.items.push(dagger);
   await load(page, c);
+  // Full item cards stay in inventory; the main sheet shows no card for them.
+  await expect(page.locator("main [data-magic-item]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Имущество", exact: true }).click();
+  const row = page.locator(`[data-item="${dagger.id}"]`);
+  await row
+    .getByRole("button", { name: "Подробнее: Кинжал", exact: true })
+    .click();
   const card = page.locator(`[data-magic-item="${dagger.id}"]`);
   await expect(card).toBeVisible();
   await expect(card).not.toContainText("Б / М");
@@ -208,7 +351,7 @@ test("UX-07 имущество: количество и состояние не 
   await expect(spear).not.toContainText("Запасное оружие");
   const sword = page
     .locator("[data-item]")
-    .filter({ hasText: "Меч, полуторный / Бастард" })
+    .filter({ hasText: "Меч, полуторный" })
     .first();
   await expect(sword).toContainText("В руке");
 });
@@ -243,29 +386,6 @@ test("UX-08 этапы создания не создают горизонтал
   }
 });
 
-test("UX-05 карточка образования ведёт к нужной статье справочника", async ({
-  page,
-}) => {
-  await load(page, uxCharacter());
-  await page.getByRole("button", { name: "Образование", exact: true }).click();
-  if (!(await page.locator(".selected-course").first().isVisible()))
-    await page.locator(".mobile-selection-disclosure > summary").click();
-  await page
-    .locator(".learned-education")
-    .getByRole("button", { name: "Правила обучения", exact: true })
-    .first()
-    .click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  await expect(
-    dialog.getByLabel("Поиск раздела правил", { exact: true }),
-  ).toHaveValue("Формальное и неформальное обучение");
-  await expect(
-    dialog.getByText("Формальное и неформальное обучение"),
-  ).toBeVisible();
-  await page.getByLabel("Закрыть диалог").click();
-  await expect(dialog).toHaveCount(0);
-});
 
 test("UX-08 лист не создаёт горизонтальную прокрутку на 320 px", async ({
   page,
@@ -296,6 +416,8 @@ test("UX-05 технические номера строк исходника н
 }) => {
   await load(page, uxCharacter());
   await expect(
-    page.locator(".micro", { hasText: /Правила 3\.3_16, строка/ }),
+    page.locator(".micro", {
+      hasText: /Правила 3\.\d+(?:[._]\d+)*,\s*строка/,
+    }),
   ).toHaveCount(0);
 });

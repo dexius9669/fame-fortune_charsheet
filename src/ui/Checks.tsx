@@ -1,62 +1,37 @@
 import type { Character } from "../model/character";
 import { plus } from "../engine/core";
-import {
-  checkModifiers,
-  madnessForm,
-  moraleOutcome,
-  panicOutcome,
-  sanityOutcome,
-} from "../engine/checks";
+import { checkModifiers, moraleOutcome, sanityOutcome } from "../engine/checks";
+import { activeSaveBonuses } from "../engine/magic-items";
+import { activeNaturalMaterialEffects } from "../engine/natural-materials";
 
-const moraleRows = [
-  [
-    "12 и выше",
-    moraleOutcome(12),
-    "В следующем раунде отряд действует раньше и получает +1 к БА.",
-  ],
-  ["10–11", moraleOutcome(10), ""],
-  [
-    "7–9",
-    moraleOutcome(7),
-    "Допустимы только атаки для обороны; наступление и преследование запрещены.",
-  ],
-  [
-    "5–6",
-    moraleOutcome(5),
-    "Отряд отступает; допустимы действия, обеспечивающие отход.",
-  ],
-  [
-    "4 и менее",
-    "Паника",
-    "Каждый участник определяет реакцию по таблице Паники.",
-  ],
-] as const;
-
-const panicRows = [
-  [
-    "1",
-    panicOutcome(1),
-    "Бросает вещи из рук и бежит. Если бежать некуда: +1 к БА, противники получают +3 к БА. Подготовка магии вдвое дольше, −2 к встречным броскам дуэли.",
-  ],
-  [
-    "2–4",
-    panicOutcome(2),
-    "Замирает, пятится или закрывается. Атаковать и готовить магию нельзя; допустимы защита, зов о помощи и самосохранение.",
-  ],
-  [
-    "5",
-    panicOutcome(5),
-    "Атакует в ближнем бою, наносит двойные ранения и игнорирует Ослабление. Готовить магию нельзя, погибает на пределе ранений.",
-  ],
-  ["6", panicOutcome(6), "Индивидуальная проверка Рассудка."],
-] as const;
-
-const forms = [5, 4, 3, 2, 1].map(
-  (roll) => [roll === 5 ? "5–6" : String(roll), madnessForm(roll)] as const,
-);
-
+const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+/** Одна строка на проверку: название, поправка и её источник. */
+function protectionLine(row: ReturnType<typeof activeSaveBonuses>[number]) {
+  const head = row.bonus === 0 ? row.label : `${row.label} ${plus(row.bonus)}`;
+  return [head, row.immune ? "Невосприимчивость" : "", row.source]
+    .filter((part) => part)
+    .join(" · ");
+}
+/**
+ * Памятка: только значения, действующие на самого Персонажа. Внешние
+ * обстоятельства броска определяет Рефери, поэтому списков выбора и таблиц
+ * исходов здесь нет.
+ */
 export function Checks({ c }: { c: Character }) {
   const m = checkModifiers(c);
+  const protections = activeSaveBonuses(c);
+  // «Против Чар» — обычная строка спасброска: источник показываем в ней же,
+  // чтобы одна и та же прибавка не печаталась дважды.
+  const charm = protections.find((row) => row.context === "magic");
+  const special = protections.filter((row) => row.context !== "magic");
+  const materials = activeNaturalMaterialEffects(c);
+  const charmText = [
+    plus(m.saveMagic),
+    charm?.immune ? "Невосприимчивость" : "",
+    charm?.source ?? "",
+  ]
+    .filter((part) => part)
+    .join(" · ");
   return (
     <details className="section details checks">
       <summary>Проверки: спасброски, Мораль и Рассудок</summary>
@@ -79,160 +54,59 @@ export function Checks({ c }: { c: Character }) {
                 <td>Яды и болезни</td>
                 <td>{m.saveHealth === null ? "Рефери" : plus(m.saveHealth)}</td>
               </tr>
-              <tr>
+              <tr data-save="magic">
                 <td>Против Чар</td>
-                <td>{plus(m.saveMagic)}</td>
+                <td>{charmText}</td>
               </tr>
             </tbody>
           </table>
-          <p className="hint">Ситуативные поправки определяет Рефери.</p>
-          <table className="memo-table memo-table--results">
-            <thead>
-              <tr>
-                <th scope="col">2к6</th>
-                <th scope="col">Результат</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>2</td>
-                <td>Хуже не представить</td>
-              </tr>
-              <tr>
-                <td>3–5</td>
-                <td>Провал</td>
-              </tr>
-              <tr>
-                <td>6–8</td>
-                <td>Успех большой ценой или трудным выбором</td>
-              </tr>
-              <tr>
-                <td>9–11</td>
-                <td>Успех</td>
-              </tr>
-              <tr>
-                <td>12</td>
-                <td>Лучше не представить</td>
-              </tr>
-            </tbody>
-          </table>
+          <p className="hint">
+            Бросок 2к6 плюс поправка; обстоятельства определяет Рефери.
+          </p>
+          {special.length > 0 && (
+            <>
+              <h4>Особые защиты</h4>
+              <ul>
+                {special.map((row) => (
+                  <li key={row.context} data-save={row.context}>
+                    {protectionLine(row)}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {materials.length > 0 && (
+            <>
+              <h4>Свойства природных материалов</h4>
+              <ul>
+                {materials.map((x) => (
+                  <li key={x.id}>
+                    <b>{x.name}</b>: {x.summary}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </section>
 
         <section className="memo">
           <h3>Мораль</h3>
           <p>
-            2к6 + поправка командира + обстоятельства. Для одиночного Персонажа
-            — собственная поправка. Без командира — 0. Поправка Храбрости:{" "}
-            <b className="no-wrap">{plus(m.morale)}</b>.
+            Поправка Храбрости: <b className="no-wrap">{plus(m.morale)}</b>.
           </p>
-          <table className="memo-table memo-table--results">
-            <thead>
-              <tr>
-                <th scope="col">Результат</th>
-                <th scope="col">Мораль</th>
-              </tr>
-            </thead>
-            <tbody>
-              {moraleRows.map(([total, outcome, effect]) => (
-                <tr key={total}>
-                  <td className="no-wrap">{total}</td>
-                  <td>
-                    <b>{outcome}</b>
-                    {effect && <small>{effect}</small>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <h4>Паника · к6</h4>
-          <table className="memo-table memo-table--results">
-            <thead>
-              <tr>
-                <th scope="col">к6</th>
-                <th scope="col">Реакция</th>
-              </tr>
-            </thead>
-            <tbody>
-              {panicRows.map(([roll, reaction, effect]) => (
-                <tr key={roll}>
-                  <td className="no-wrap">{roll}</td>
-                  <td>
-                    <b>{reaction}</b>
-                    {effect && <small>{effect}</small>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <p className="hint">
+            {`2к6 плюс поправка; 4 и менее — ${lower(moraleOutcome(4))}.`}
+          </p>
         </section>
 
         <section className="memo">
           <h3>Рассудок</h3>
           <p>
-            2к6 + поправка собственной Храбрости + обстоятельства. Поправка
-            Храбрости: <b className="no-wrap">{plus(m.sanity)}</b>.
+            Поправка Храбрости: <b className="no-wrap">{plus(m.sanity)}</b>.
           </p>
-          <table className="memo-table memo-table--results">
-            <thead>
-              <tr>
-                <th scope="col">Результат</th>
-                <th scope="col">Последствие</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td className="no-wrap">8 и выше</td>
-                <td>
-                  {sanityOutcome(8)}: игрок выбирает бегство, страх или
-                  оцепенение.
-                </td>
-              </tr>
-              <tr>
-                <td className="no-wrap">7 и менее</td>
-                <td>
-                  Безумие. Рефери тайно определяет срок: на 2к6 10+ — к6 часов,
-                  иначе — к6 дней.
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <details>
-            <summary>Формы Безумия · к6</summary>
-            <table className="memo-table memo-table--results">
-              <thead>
-                <tr>
-                  <th scope="col">к6</th>
-                  <th scope="col">Форма</th>
-                </tr>
-              </thead>
-              <tbody>
-                {forms.map(([roll, name]) => (
-                  <tr key={roll}>
-                    <td className="no-wrap">{roll}</td>
-                    <td>{name}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </details>
-        </section>
-
-        <section className="memo">
-          <h3>Восстановление</h3>
-          <dl className="memo-recovery">
-            <dt>Мораль отряда</dt>
-            <dd>
-              После выхода из опасности, подкрепления или восстановления
-              командования — проверка Морали в начале следующего раунда: 7+ —
-              управление восстановлено, 6 и менее — отступление продолжается.
-            </dd>
-            <dt>Отдельный Персонаж</dt>
-            <dd>
-              В начале раунда после обязательного действия и благоприятной
-              перемены — индивидуальная проверка Морали: 7+ — Паника
-              прекращается, 6 и менее — продолжается. После бегства −2.
-            </dd>
-          </dl>
+          <p className="hint">
+            {`2к6 плюс поправка: 8 и выше — ${lower(sanityOutcome(8))}; 7 и менее — ${lower(sanityOutcome(7))}.`}
+          </p>
         </section>
       </div>
     </details>

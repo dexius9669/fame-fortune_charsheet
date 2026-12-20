@@ -1,8 +1,12 @@
 import type { Character } from "../model/character";
-import { movement, carrierLoads, inventoryLoad } from "../engine/equipment";
+import {
+  movement,
+  carrierLoads,
+  inventoryLoad,
+  personCarrier,
+} from "../engine/equipment";
 import { formatMoney, moneyValue } from "../engine/core";
-const burdenName = (rank: number, name: string) =>
-  rank ? name : "Не обременён";
+import { burdenName, porterLoadText } from "./inventory/presentation";
 export function LoadSummary({
   c,
   destination = "self",
@@ -11,6 +15,8 @@ export function LoadSummary({
   destination?: string;
 }) {
   const personal = movement(c);
+  // Всадник со снаряжением — только животное или транспорт.
+  const riding = c.companions.filter((x) => !personCarrier(x.kind) && x.rider);
   return (
     <div
       className="inventory-load-summary shop-summary"
@@ -37,8 +43,10 @@ export function LoadSummary({
         <summary>Носильщики · {c.companions.length}</summary>
         {carrierLoads(c).map((x) => (
           <p key={x.id}>
-            {x.name}: {x.load}/{x.capacity} ·{" "}
-            {burdenName(x.rank, x.encumbranceName)}
+            {x.name}:{" "}
+            {personCarrier(x.kind)
+              ? porterLoadText(x)
+              : `${x.load}/${x.capacity} · ${burdenName(x.rank, x.encumbranceName)}`}
             {x.present ? "" : " · вне отряда"}
           </p>
         ))}
@@ -63,7 +71,7 @@ export function LoadSummary({
                 {inventoryLoad(c, x.id).unknown.join(", ")}
               </p>
             )}
-            {c.companions.find((y) => y.id === x.id)?.rider && (
+            {riding.some((y) => y.id === x.id) && (
               <p>
                 Всадник со снаряжением:{" "}
                 {carrierLoads(c).find((y) => y.id === x.id)?.riderLoad}

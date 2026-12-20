@@ -1,12 +1,15 @@
 import {
   importCharacter,
+  importRaw,
   savedCharacter as saved,
+  savedDocument,
   uploadJson,
 } from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { readFile, mkdir } from "node:fs/promises";
 import { createCharacter, type Character } from "../src/model/character";
 import {
+  assignFeed,
   buyItem,
   makeItem,
   containerCount,
@@ -15,8 +18,8 @@ import {
   owned,
   ammunitionType,
 } from "../src/engine/equipment";
-import { STORAGE_KEY, THEME_KEY } from "../src/storage";
-import { trained } from "../tests/helpers";
+import { THEME_KEY } from "../src/storage";
+import { person, trained } from "../tests/helpers";
 const fixture = new URL("../tests/fixtures/erzhan-v2.json", import.meta.url);
 
 async function openInventory(page: Page) {
@@ -105,7 +108,7 @@ test("Ержан: отдельная копия 60 → 53, пополнение,
   data.character.items.find(
     (x: { catalogId: string }) => x.catalogId === "arrows",
   ).quantity = 60;
-  await uploadJson(page, JSON.stringify(data), "inventory.json");
+  await importRaw(page, JSON.stringify(data), "inventory.json");
   await openInventory(page);
   await fromMule(page, 20, true);
   await fromMule(page, 20, false);
@@ -148,26 +151,20 @@ test("Ержан: отдельная копия 60 → 53, пополнение,
     await readFile((await file.path())!, "utf8"),
     "inventory.json",
   );
-  await page
-    .getByRole("combobox", {
-      name: "Действие для Ержан · 60 стрел, тест",
-      exact: true,
-    })
-    .selectOption("copy");
-  await page
-    .getByRole("button", { name: "Импортировать выбранных", exact: true })
+  const dialog = page.getByRole("dialog", {
+    name: "Заменить текущий лист?",
+    exact: true,
+  });
+  await expect(dialog).toBeVisible();
+  await dialog
+    .getByRole("button", { name: "Заменить лист", exact: true })
     .click();
   await openInventory(page);
   await expectLoads(page, 11, 6);
   expect(total(await saved(page))).toBe(53);
-  const repository = await page.evaluate(
-    (key) => JSON.parse(localStorage.getItem(key)!),
-    STORAGE_KEY,
-  );
-  const original = repository.characters.find(
-    (x: Character) => x.identity.name === "Ержан",
-  );
-  expect(total(original)).toBe(40);
+  const document = await savedDocument(page);
+  expect(document.character?.identity.name).toBe("Ержан · 60 стрел, тест");
+  expect(total(document.character!)).toBe(53);
 });
 
 test("начальная закупка: одежда, запас, пустая вода, два мула, preview и ручное снятие", async ({
@@ -350,6 +347,43 @@ test("животное: preview всадника, лагерь, перенос �
   ).toBe(true);
   await page.reload();
   expect((await saved(page)).companions).toHaveLength(0);
+});
+
+test("RR01: удаление животного с назначенным фуражом не блокирует перезагрузку", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const c = person();
+  c.mode = "campaign";
+  c.money.gold = 20;
+  buyItem(c, "warhorse");
+  const horse = c.companions[0];
+  const fodderId = buyItem(c, "fodder", 4);
+  assignFeed(c, fodderId, horse.id);
+  await page.goto("./");
+  await importCharacter(page, c, "feed-removal.json");
+  await openInventory(page);
+  const card = page.locator(".carrier-card").filter({ hasText: horse.name });
+  await card.locator(".action-menu > summary").click();
+  await card
+    .getByRole("button", { name: "Продать / удалить", exact: true })
+    .click();
+  await page
+    .getByRole("button", {
+      name: "Переместить груз и удалить носильщика",
+      exact: true,
+    })
+    .click();
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  const after = await saved(page);
+  expect(after.companions).toHaveLength(0);
+  expect(after.items.find((x) => x.id === fodderId)?.feedFor).toBeUndefined();
+  expect(after.items.find((x) => x.id === fodderId)?.quantity).toBe(4);
+  await page.reload();
+  await expect(page.locator(".character-bar")).toBeVisible();
+  expect((await saved(page)).companions).toHaveLength(0);
+  expect(errors).toEqual([]);
 });
 
 test("имущество: обе темы, мобильные размеры, быстрые действия и сравнение снимков", async ({

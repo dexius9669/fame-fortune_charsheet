@@ -1,12 +1,41 @@
-import { catalogs, type Gear } from "../data";
+import { catalogs, type Availability, type Gear } from "../data";
 import type { Character } from "../model/character";
-import { educationResult } from "../engine/education";
+import { campaignEducation, educationResult } from "../engine/education";
 import { moneyValue, sum } from "../engine/core";
 import {
   purchaseKey,
   purchaseReturnReason,
   purchasePackReturnReason,
 } from "../engine/equipment";
+
+export const availabilityNames: Record<Availability, string> = {
+  common: "Обычный",
+  uncommon: "Необычный",
+  rare: "Редкий",
+  "very-rare": "Очень редкий",
+  unavailable: "Недоступный",
+};
+export const availabilityOf = (g: Gear): Availability =>
+  g.availability ?? "common";
+export const availabilityName = (g: Gear) =>
+  availabilityNames[availabilityOf(g)];
+export function availabilityThreshold(availability: Availability) {
+  return availability === "common"
+    ? "без броска"
+    : availability === "uncommon"
+      ? "2к6: 7+"
+      : availability === "rare"
+        ? "2к6: 9+"
+        : availability === "very-rare"
+          ? "2к6: 10+"
+          : "нет в продаже";
+}
+/** Reference-only reorder price for a missing weapon: +50%, rounded up to a bronze coin. */
+export function weaponOrderPrice(g: Gear) {
+  return g.category === "weapon" && g.priceBronze !== null
+    ? Math.ceil(g.priceBronze * 1.5)
+    : null;
+}
 
 export const masteryFilterApplies = (category: string) =>
   !category || category === "weapon";
@@ -18,6 +47,11 @@ export const proficiencyLabel = (modifier: number) =>
       ? "Подготовка 0"
       : "Без подготовки";
 
+export function shopWeaponModifiers(c: Character) {
+  return (c.mode === "creation" ? educationResult(c) : campaignEducation(c))
+    .weaponModifiers;
+}
+
 /** Reorder only weapon slots, leaving the other categories in their source order. */
 export function shopGoods(
   c: Character,
@@ -25,8 +59,8 @@ export function shopGoods(
   category = "",
   masteredOnly = false,
   affordableOnly = false,
+  weaponModifiers = shopWeaponModifiers(c),
 ) {
-  const { weaponModifiers } = educationResult(c);
   const rows = catalogs.gear.filter(
     (g) =>
       (c.mode !== "creation" || g.category !== "service") &&

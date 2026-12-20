@@ -6,9 +6,17 @@ import {
 } from "../../model/character";
 import { type Gear, gearById } from "../../data";
 import { sum } from "../core";
+import {
+  naturalMaterialGear,
+  naturalMaterialOf,
+} from "../natural-materials";
 
-export const itemDefinition = (item: Item): Gear =>
-  item.custom ?? gearById[item.catalogId];
+export const itemDefinition = (item: Item): Gear => {
+  if (item.custom) return item.custom;
+  if (Object.hasOwn(gearById, item.catalogId)) return gearById[item.catalogId];
+  const material = naturalMaterialOf(item);
+  return material ? naturalMaterialGear(material) : (undefined as unknown as Gear);
+};
 export const owned = (c: Character) =>
   c.items.filter((x) => x.status === "owned" && x.quantity > 0);
 export const activeItems = (c: Character) =>
@@ -65,6 +73,10 @@ export const containerCount = (c: Character, id: string) =>
   sum(containerContents(c, id).map((x) => x.quantity));
 export const waterAmount = (item: Item) =>
   item.waterLevel ?? (item.full ? 1 : 0);
+export const waterskinCapacity = (item: Item) =>
+  item.magic.householdWater ? 2 : 1;
+export const waterDailySupplies = (item: Item) =>
+  waterAmount(item) * waterskinCapacity(item);
 export const isAccessible = (c: Character, location: string) =>
   location === "self" ||
   !!c.companions.find(
@@ -146,4 +158,9 @@ export function inventoryGroups(items: Item[]) {
 }
 export function inventoryName(item: Item) {
   return item.name;
+}
+/** Bought fodder and previously recorded animal feed share one inventory role. */
+export function isFeedStock(item: Item) {
+  const definition = itemDefinition(item);
+  return definition.id === "fodder" || item.custom?.id === "animal-feed";
 }

@@ -73,10 +73,38 @@ function ammunitionDetails(item: Item) {
     item.custom.body !== gearById[ammunitionType(item)].body
       ? item.custom.body
       : "",
-    ...[...extras, ...customExtras, ...magicExtras].map(
-      ([key, value]) =>
-        `${({ load: "Нагрузка", packSize: "Размер комплекта", ranges: "Дальность", grade: "Категория", rate: "Скорострельность" } as Record<string, string>)[key] ?? (/[а-яё]/i.test(key) ? key : "Особое свойство")}: ${valueText(value)}`,
-    ),
+    ...[...extras, ...customExtras, ...magicExtras].map(([key, value]) => {
+      const label =
+        (
+          {
+            load: "Нагрузка",
+            packSize: "Размер комплекта",
+            ranges: "Дальность",
+            grade: "Категория",
+            rate: "Скорострельность",
+            availability: "Доступность",
+            piercing: "Бронебойное",
+            heavyVsArmor: "Считается тяжёлой против",
+            heavyWhenTwoHands: "Считается тяжёлой в двух руках",
+            armorLoad: "Нагрузка брони",
+          } as Record<string, string>
+        )[key] ?? (/[а-яё]/i.test(key) ? key : "Особое свойство");
+      const shown =
+        key === "availability" && typeof value === "string"
+          ? (
+              {
+                common: "обычный",
+                uncommon: "необычный",
+                rare: "редкий",
+                "very-rare": "очень редкий",
+                unavailable: "недоступный",
+              } as Record<string, string>
+            )[value] ?? value
+          : key === "heavyVsArmor" && value === "superheavy"
+            ? "сверхтяжёлого доспеха"
+            : valueText(value);
+      return `${label}: ${shown}`;
+    }),
   ]
     .filter(Boolean)
     .join(" · ");

@@ -8,7 +8,11 @@ import {
   statSync,
 } from "node:fs";
 import { gzipSync } from "node:zlib";
-import { STORAGE_KEY, exportBackup, importJson } from "../src/storage";
+import {
+  STORAGE_KEY,
+  exportCharacter,
+  parseCharacterJson,
+} from "../src/storage";
 
 test("измерения production: обычные и увеличенные сохранения", async ({
   page,
@@ -32,17 +36,15 @@ test("измерения production: обычные и увеличенные с
     uploadThroughput: 1024 * 1024,
   });
   const results: unknown[] = [];
-  for (const [characters, items, history] of [
-    [1, 15, false],
-    [10, 15, false],
-    [50, 15, false],
-    [1, 100, true],
-    [1, 500, true],
-    [1, 1000, true],
+  for (const [items, history] of [
+    [15, false],
+    [100, true],
+    [500, true],
+    [1000, true],
   ] as const) {
     if (items < Number(process.env.CAMPAIGN_PERF_MIN_ITEMS ?? 0)) continue;
-    const repository = loadFixture(characters, items, history);
-    const payload = JSON.stringify(repository);
+    const character = loadFixture(items, history);
+    const payload = JSON.stringify({ version: 2, revision: 0, character });
     await page.goto("./", { waitUntil: "domcontentloaded" });
     await page.evaluate(
       ({ key, payload }) => {
@@ -67,7 +69,6 @@ test("измерения production: обычные и увеличенные с
       console.log(
         JSON.stringify({
           profile: info.project.name,
-          characters,
           items,
           run,
           ready,
@@ -89,18 +90,16 @@ test("измерения production: обычные и увеличенные с
         };
       });
       const timings: Record<string, number> = { ready, ...navigation };
-      for (const name of ["Имущество", "Журнал", "Магия", "Персонаж"]) {
+      for (const name of ["Имущество", "Магия", "Персонаж"]) {
         const t = Date.now();
         await page.getByRole("button", { name, exact: true }).click();
         await page.locator("#workspace").textContent();
         timings[name] = Date.now() - t;
-        if (name === "Журнал" && history) {
+        if (name === "Персонаж" && history) {
           const began = Date.now();
-          await page
-            .getByRole("button", { name: /^Журнал приключений/ })
-            .click();
+          await page.getByText("Другие записи · 1000", { exact: true }).click();
           await page.locator(".record-card").first().textContent();
-          timings.journal1000 = Date.now() - began;
+          timings.notesHistory1000 = Date.now() - began;
         }
         if (name === "Имущество") {
           await page
@@ -129,7 +128,7 @@ test("измерения production: обычные и увеличенные с
                 (key) =>
                   JSON.parse(
                     localStorage.getItem(key)!,
-                  ).characters[0].items.find(
+                  ).character.items.find(
                     (x: { id: string }) => x.id === "item-0",
                   ).quantity,
                 STORAGE_KEY,
@@ -140,9 +139,9 @@ test("измерения production: обычные и увеличенные с
         }
       }
       const t = performance.now();
-      const json = exportBackup(repository);
+      const json = exportCharacter(character);
       timings.serializeNode = performance.now() - t;
-      expect(importJson(json).characters).toHaveLength(characters);
+      expect(parseCharacterJson(json).character.id).toBe(character.id);
       const serialization = await page.evaluate((payload) => {
         const value = JSON.parse(payload);
         const start = performance.now();
@@ -168,7 +167,6 @@ test("измерения production: обычные и увеличенные с
       console.log(
         JSON.stringify({
           profile: info.project.name,
-          characters,
           items,
           run,
           timings,
@@ -176,7 +174,6 @@ test("измерения production: обычные и увеличенные с
       );
     }
     results.push({
-      characters,
       items,
       history,
       bytes: Buffer.byteLength(payload),

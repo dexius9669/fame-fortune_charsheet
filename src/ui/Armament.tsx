@@ -2,10 +2,11 @@ import { Fragment, useState } from "react";
 import {
   weaponUse,
   setWeaponMode,
-  setWeaponRange,
+  type DefenseContext,
   type RangeZone,
 } from "../engine/combat";
 import { plus } from "../engine/core";
+import { weaponDedicationSummary } from "../engine/magic";
 import {
   ammunitionType,
   ammunitionVariants,
@@ -50,11 +51,11 @@ function groupedWeapons(c: ScreenProps["c"], weapons: Item[]) {
       delete properties[key];
     const { id, quantity, primary, equipped } = item;
     const use = weaponUse(c, item);
+    // Сохранённая дистанция — предпочтение, а не свойство оружия: в ключ не входит.
     const key = JSON.stringify([
       properties,
       item.magic.enchanted && equipped,
       use.mode,
-      use.ranged ? use.range : null,
     ]);
     const held =
       c.combat.activeWeaponId === undefined
@@ -70,6 +71,40 @@ function groupedWeapons(c: ScreenProps["c"], weapons: Item[]) {
   return [...groups.values()];
 }
 
+const rangeZones: { zone: RangeZone; label: string }[] = [
+  { zone: "close", label: "Ближняя" },
+  { zone: "medium", label: "Средняя" },
+  { zone: "far", label: "Предельная" },
+];
+const attackKinds: { context: DefenseContext; title: string }[] = [
+  { context: "heavy", title: "Против тяжёлого оружия" },
+  { context: "ranged", title: "Против дальней атаки" },
+  { context: "piercing-close", title: "Против бронебойного выстрела вблизи" },
+];
+/**
+ * Показываем только исключения надетого комплекта: что перестаёт давать БЗ
+ * против других видов входящей атаки. Расчёт полностью из движка защиты.
+ */
+function kitExceptions(c: ScreenProps["c"]) {
+  const base = defense(c, "melee");
+  const worn = base.components.filter((part) => part.id && part.modifier > 0);
+  const rows: string[] = [];
+  for (const { context, title } of attackKinds) {
+    const other = defense(c, context);
+    const lost = worn.filter(
+      (part) =>
+        !other.components.some(
+          (item) => item.id === part.id && item.name === part.name,
+        ),
+    );
+    if (lost.length)
+      rows.push(
+        `${title}: ${lost.map((part) => part.name).join(", ")} ${lost.length > 1 ? "не дают" : "не даёт"} БЗ.`,
+      );
+  }
+  return rows;
+}
+
 export function Armament(props: ScreenProps) {
   const { c, change } = props;
   const [selected, setSelected] = useState("");
@@ -80,7 +115,8 @@ export function Armament(props: ScreenProps) {
     (x) => x.location === "self" && itemDefinition(x).category === "shield",
   );
   const groups = groupedWeapons(c, weapons);
-  const protection = defense(c);
+  const protection = defense(c, "melee");
+  const exceptions = kitExceptions(c);
   const armor = activeItems(c).find(
     (x) => itemDefinition(x).category === "armor",
   );
@@ -106,7 +142,7 @@ export function Armament(props: ScreenProps) {
                 const grip =
                   def.twoHanded || item.hands === "two"
                     ? " · двуручный хват"
-                    : def.id === "bastard"
+                    : def.heavyWhenTwoHands
                       ? " · одноручный хват"
                       : "";
                 return (
@@ -170,7 +206,7 @@ export function Armament(props: ScreenProps) {
           </strong>
           {protection.right && <span className="no-wrap"> · 2к6 на 9+</span>}
         </p>
-        <ul className="defense-sources">
+        <ul className="defense-sources defense-sources-base">
           {protection.components
             .filter((part) => part.modifier !== 0)
             .map((part, index) => {
@@ -241,22 +277,34 @@ export function Armament(props: ScreenProps) {
             </button>
           </p>
         )}
+        {exceptions.length > 0 && (
+          <ul className="defense-sources defense-exceptions">
+            {exceptions.map((text) => (
+              <li key={text}>{text}</li>
+            ))}
+          </ul>
+        )}
       </Section>
     </>
   );
 }
 
-function WeaponActions({
+/** Строка раскрытого оружия: подписи свойств, дистанции и быстрые действия. */
+export function WeaponActions({
   c,
   change,
   notice,
   item,
   held,
-}: ScreenProps & { item: Item; held: boolean }) {
+}: ScreenProps & {
+  item: Item;
+  held: boolean;
+}) {
   const [received, setReceived] = useState(false);
   const [spend, setSpend] = useState(false);
   const def = itemDefinition(item);
   const use = weaponUse(c, item);
+  const dedication = weaponDedicationSummary(item);
   const kind = !def.ranged
     ? null
     : def.training === "crossbow"
@@ -282,9 +330,27 @@ function WeaponActions({
   return (
     <div id="selected-weapon" className="weapon-details">
       {def.body && <p>{def.body}</p>}
-      {use.ranged && def.ranges && (
-        <p>
-          {def.ranges.join(" / ")} м{def.rate ? ` · ${def.rate}` : ""}
+      {dedication.baseB > 0 && (
+        <p className="hint">
+          Годовой учёт прибавки Б: {dedication.annualCost}
+          {dedication.dedicated &&
+            ` · посвящение против «${dedication.target}»: Б +${dedication.favored}; против остальных: Б +${dedication.other}`}
+          .
+        </p>
+      )}
+      {use.ranged && (
+        <p className="weapon-ranges">
+          {use.rangeProfiles.map((profile, index) => (
+            <Fragment key={profile.zone}>
+              {index > 0 && " · "}
+              <span className="no-wrap" data-zone={profile.zone}>
+                {rangeZones.find((x) => x.zone === profile.zone)?.label}{" "}
+                {profile.meters !== null && `${profile.meters} м `}
+                <b>{plus(profile.modifier)}</b>
+              </span>
+            </Fragment>
+          ))}
+          {def.rate && <> · {def.rate}</>}
         </p>
       )}
       {limit && <p className="hint">{limit}</p>}
@@ -294,7 +360,7 @@ function WeaponActions({
         >
           {held ? "Убрать оружие" : "Взять в руку"}
         </button>
-        {def.id === "bastard" && !def.twoHanded && (
+        {def.heavyWhenTwoHands && !def.twoHanded && (
           <Select
             label="Хват оружия"
             value={item.hands}
@@ -324,21 +390,6 @@ function WeaponActions({
               change((d) =>
                 setWeaponMode(d, item.id, value as "melee" | "throw"),
               )
-            }
-          />
-        )}
-        {use.ranged && (
-          <Select
-            label="Дистанция"
-            ariaLabel={`Дистанция: ${item.name}`}
-            value={use.range}
-            options={[
-              { value: "close", label: "Ближняя" },
-              { value: "medium", label: "Средняя −1" },
-              { value: "far", label: "Предельная −2" },
-            ]}
-            onChange={(value) =>
-              change((d) => setWeaponRange(d, item.id, value as RangeZone))
             }
           />
         )}

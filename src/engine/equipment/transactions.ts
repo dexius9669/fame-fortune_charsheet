@@ -14,16 +14,18 @@ import {
 } from "./items";
 import { fillContainer } from "./supplies";
 import { gearById } from "../../data";
-import { payMoney, creditMoney, sum, coinCount } from "../core";
+import { payMoney, creditMoney, creditBronze, sum, coinCount } from "../core";
 import {
   splitItem,
   equip,
   useWeapon,
   makePrimary,
   removeCarrier,
+  clearFeedAssignments,
 } from "./inventory";
 import { releaseTransport } from "../harness";
-import { refusesVoluntaryRemoval, releaseMagicContact } from "../magic-items";
+import { refusesVoluntaryRemoval } from "../magic-items";
+import { personCarrier } from "../logistics";
 
 function autoFill(c: Character, kind: string) {
   for (const target of [...owned(c)])
@@ -79,6 +81,7 @@ export function buyItem(
           : 18,
         feed: d.feed ?? 0,
         water: d.water ?? 0,
+        ...(d.armorLoad !== undefined ? { armorLoad: d.armorLoad } : {}),
         presence: "party",
         assignment: "pack",
         rider: false,
@@ -141,6 +144,7 @@ export function returnPurchase(c: Character, id: string) {
       contents.containerId = "";
   creditMoney(c.money, sum(receipt.map((x) => x.paidBronze)));
   c.items = c.items.filter((x) => !removed.has(x.id));
+  clearFeedAssignments(c, carrierIds);
   c.companions = c.companions.filter((x) => !carrierIds.has(x.id));
   for (const x of c.companions)
     if (x.draftFor && carrierIds.has(x.draftFor))
@@ -231,6 +235,7 @@ export function undoPurchasePack(c: Character, id: string) {
     if (isCarrierItem(part)) {
       const ids = part.carrierIds ?? [part.id];
       const returned = ids.slice(-quantity);
+      clearFeedAssignments(c, returned);
       c.companions = c.companions.filter((x) => !returned.includes(x.id));
       for (const carrier of c.companions)
         if (returned.includes(carrier.draftFor ?? ""))
@@ -327,9 +332,30 @@ export function sellItem(c: Character, id: string, price: number) {
   }
   if (c.combat.activeWeaponId === id) c.combat.activeWeaponId = "";
   for (const contents of containerContents(c, id)) contents.containerId = "";
-  creditMoney(c.money, price);
-  releaseMagicContact(c, item.id);
+  // «Фактически получено бронзовых монет» — зачисляем ровно эти монеты, без размена.
+  creditBronze(c.money, price);
   item.status = "given";
   item.equipped = false;
   item.primary = false;
+}
+/**
+ * Продажа носильщика: груз и монеты переносятся к новому месту, введённые
+ * бронзовые зачисляются как есть. Сумма проверяется до любых изменений листа.
+ * Единственный путь для диалога удаления животного или транспорта: людей не
+ * продают, их удаляет removeCarrier без выручки.
+ */
+export function sellCarrier(
+  c: Character,
+  id: string,
+  destination: string,
+  lost = false,
+  price = 0,
+) {
+  const carrier = c.companions.find((x) => x.id === id);
+  if (carrier && personCarrier(carrier.kind))
+    throw new Error("Людей не продают: удалите носильщика без выручки.");
+  if (!Number.isSafeInteger(price) || price < 0)
+    throw new Error("Укажите фактическую неотрицательную цену.");
+  removeCarrier(c, id, destination, lost);
+  creditBronze(c.money, price);
 }

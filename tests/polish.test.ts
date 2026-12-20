@@ -29,7 +29,7 @@ import {
 } from "../src/engine/equipment";
 import { shopGoods, purchaseReceipts } from "../src/presentation/shop";
 import { studyTopic } from "../src/presentation/education";
-import { exportCharacter, importJson, validateCharacter } from "../src/storage";
+import { exportCharacter, parseCharacterJson, validateCharacter } from "../src/storage";
 
 const rich = () => {
   const c = person();
@@ -347,8 +347,8 @@ describe("POL-08/09: конкретные запасы и специальные
     mergeItems(c, part.id);
     expect(total(c, "arrows")).toBe(41);
     expect(
-      importJson(exportCharacter(c))
-        .characters[0].items.filter((x) => x.magic.enchanted)
+      parseCharacterJson(exportCharacter(c))
+        .character.items.filter((x) => x.magic.enchanted)
         .every((x) => x.material === "silver"),
     ).toBe(true);
   });
@@ -418,7 +418,7 @@ describe("POL-10/11 и разделы 23/24: номенклатура и сов�
     expect(courseById["shield-training"].method).toContain("неформальное");
     expect(e.weaponModifiers).toEqual({});
     expect(e.entries[0].course.body).toContain("товарища");
-    expect(e.entries[0].course.body).toContain("Дополнительного БЗ");
+    expect(e.entries[0].course.body).toContain("дополнительного БЗ");
   });
   it("отдельные реальные преимущества незавершённой профессии отделены от полной программы", () => {
     const c = person(),

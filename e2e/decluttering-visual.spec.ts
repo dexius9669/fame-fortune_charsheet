@@ -2,7 +2,8 @@ import { importCharacter } from "./helpers";
 import { test, type Page } from "@playwright/test";
 import { THEME_KEY } from "../src/storage";
 import { uxCharacter } from "../tests/ux-fixtures";
-import { caster, cast, charm } from "../tests/viii-1-helpers";
+import { caster, charm } from "../tests/viii-1-helpers";
+import { addMagicEffect } from "../src/engine/magic";
 
 const phase = process.env.UX_SHOT_PHASE ?? "after";
 
@@ -64,15 +65,20 @@ test("UX-аудит: основные экраны на пяти ширинах"
       }
     }
     await page.setViewportSize({ width: 1280, height: 900 });
-    const tabs = page.locator(".tab-bar");
-    await tabs
-      .getByRole("button", { name: "Образование", exact: true })
-      .click();
-    const learned = page.locator(".learned-education").first();
-    if (await learned.count()) {
-      await shot(learned, `education-${testInfo.project.name}-${theme}`, 1280);
+    const education = page.locator("section.section").filter({
+      has: page.getByRole("heading", { name: "Образование", exact: true }),
+    });
+    if (await education.count()) {
+      await shot(
+        education.first(),
+        `education-${testInfo.project.name}-${theme}`,
+        1280,
+      );
     }
-    await tabs.getByRole("button", { name: "Имущество", exact: true }).click();
+    await page
+      .locator(".tab-bar")
+      .getByRole("button", { name: "Имущество", exact: true })
+      .click();
     await page.locator("main").screenshot({
       path: `docs/ux-decluttering/${phase}/inventory-${testInfo.project.name}-${theme}.png`,
     });
@@ -82,7 +88,7 @@ test("UX-аудит: основные экраны на пяти ширинах"
 test("UX-аудит: магия и магические предметы", async ({ page }) => {
   test.setTimeout(60_000);
   const c = caster(40);
-  cast(c, "Зрение Мага");
+  addMagicEffect(c, "Зрение Мага");
   c.items.push(charm("Жемчужина"));
   for (const theme of ["dark", "light"] as const) {
     await page.goto("./");

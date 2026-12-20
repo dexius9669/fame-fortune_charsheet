@@ -1,319 +1,252 @@
-import { preparationState } from "../model/preparation";
-import { preparationStatusText } from "../presentation/preparation";
-import { ActiveEffects } from "./MagicEffects";
-import { formulaText, roundText } from "./text";
 import { useState } from "react";
-import { catalogs, groupNames, spellById } from "../data";
-import { makeRecord, newId, recordRuling } from "../model/character";
-import { fmtDays } from "../engine/core";
-import { activeItems } from "../engine/equipment";
-import { educationResult, makeStudy } from "../engine/education";
 import {
-  advancePreparation,
-  arts,
-  assistanceAvailable,
-  enchantmentUsage,
-  formulaLearningErrors,
-  interruptCast,
-  knownSpells,
+  makeRecord,
+  recordRuling,
+  type Character,
+} from "../model/character";
+import { hasSorcery } from "../engine/magic-items";
+import {
   addStrainIncrease,
-  startCast,
-  spellSaveModifier,
-  starterFormulas,
+  arts,
+  enchantmentUsage,
+  knownSpells,
+  permanentConsecrationCost,
+  recordEnchantment,
+  recordPermanentConsecration,
+  setEnchantmentActive,
+  setEnchantmentExcluded,
   strainLimit,
-  syncArts,
-  traditionMultiplier,
 } from "../engine/magic";
 import {
   Check,
-  Errors,
   Field,
   Num,
-  ReferenceButton,
   Section,
   Select,
   type ScreenProps,
 } from "./shared";
-import { count } from "./text";
-export function Magic({ c, change }: ScreenProps) {
-  const [query, setQuery] = useState(""),
-    [group, setGroup] = useState("common"),
-    [showKnown, setShowKnown] = useState(false),
-    [selected, setSelected] = useState(""),
-    [baseCost, setBaseCost] = useState(1),
-    [windCarrier, setWindCarrier] = useState(""),
-    [application, setApplication] = useState<"combat" | "sails">("combat"),
-    [support, setSupport] = useState(""),
-    [target, setTarget] = useState(""),
-    [increaseReason, setIncreaseReason] = useState("");
+import { FormulaCard } from "./FormulaCard";
+import { spellById } from "../data";
+
+type Patron = NonNullable<Character["magic"]["animalPatron"]>;
+const blankPatron: Patron = {
+  species: "",
+  active: false,
+  notes: "",
+  refereeException: "",
+};
+
+function pathSummary(c: Character) {
+  if (c.magic.path === "undecided")
+    return "Колдовской путь: пока не определён.";
+  if (c.magic.path === "independent") {
+    const extra = c.magic.additional
+      ? ` · дополнительная традиция: ${c.magic.additional === "light" ? "Свет" : "Тьма"}`
+      : " · дополнительная традиция не выбрана";
+    return `Колдовской путь: Независимый${extra}.`;
+  }
+  return `Колдовской путь: ${c.magic.path === "light" ? "Свет" : "Тьма"} · особые формулы ×2.`;
+}
+
+function AnimalPatron({
+  c,
+  change,
+}: Pick<ScreenProps, "c" | "change">) {
+  if (!arts(c).length && !c.magic.animalPatron) return null;
+  const patron = c.magic.animalPatron ?? blankPatron;
+  const update = (patch: Partial<Patron>) =>
+    change((d) => {
+      const current = d.magic.animalPatron ?? blankPatron;
+      d.magic.animalPatron = {
+        ...current,
+        ...patch,
+      };
+    });
+  return (
+    <details className="section details">
+      <summary>
+        Покровители животных
+        {patron.species.trim() ? ` · ${patron.species}` : " · не выбран"}
+        {patron.active ? " · союз действует" : ""}
+      </summary>
+      <p className="hint">
+        Необязательное соглашение Заклинателя с покровителем обыкновенных диких
+        зверей, птиц или пресмыкающихся. Действующий союз даёт +1 к спасброскам
+        против Чар.
+      </p>
+      <Field
+        label="Вид покровителя"
+        value={patron.species}
+        onChange={(s) => update({ species: s })}
+      />
+      <Check
+        label="Союз действует: +1 к спасброскам против Чар"
+        value={patron.active}
+        onChange={(v) => update({ active: v })}
+      />
+      {patron.active && !patron.species.trim() && (
+        <p className="warning">Укажите вид покровителя для действующего союза.</p>
+      )}
+      {patron.active && !hasSorcery(c) && !patron.refereeException?.trim() && (
+        <p className="warning">
+          Преимущество союза доступно Заклинателю; без колдовства нужен явно
+          записанный допуск Рефери в редком исправлении листа.
+        </p>
+      )}
+      <Field
+        label="Заметка о покровителе"
+        value={patron.notes}
+        multiline
+        onChange={(s) => update({ notes: s })}
+      />
+    </details>
+  );
+}
+
+export function Magic({
+  c,
+  change,
+  openEducation,
+}: ScreenProps & { openEducation?: () => void }) {
+  const [knownQuery, setKnownQuery] = useState("");
+  const [promotionReason, setPromotionReason] = useState("");
+  const [fixReason, setFixReason] = useState("");
+  const [historicalMind, setHistoricalMind] = useState(10),
+    [historicalLimit, setHistoricalLimit] = useState(3);
+  const [refereeDraft, setRefereeDraft] = useState(
+    () => c.magic.animalPatron?.refereeException ?? "",
+  );
   const [enchantName, setEnchantName] = useState(""),
     [enchantCost, setEnchantCost] = useState(1),
     [enchantKind, setEnchantKind] = useState("item"),
     [enchantPattern, setEnchantPattern] = useState(""),
+    [enchantDay, setEnchantDay] = useState(0),
     [enchantNotes, setEnchantNotes] = useState("");
-  const [historicalMind, setHistoricalMind] = useState(10),
-    [historicalLimit, setHistoricalLimit] = useState(3);
+  if (c.mode !== "campaign") return null;
   const known = knownSpells(c),
-    hasArts = arts(c),
-    hasSorcery = hasArts.some((x) => x.id === "sorcery"),
     limit = strainLimit(c),
-    initial = c.mode === "creation" && hasSorcery;
-  const prepared = c.magic.preparation,
-    formula = spellById[selected || known[0]],
-    cost = formula?.modes.some((x) => x.cost === baseCost)
-      ? baseCost
-      : (formula?.modes[0]?.cost ?? 0),
-    multiplier = formula ? traditionMultiplier(c, formula.group) : null;
-  const selectable = catalogs.spells.filter(
-    (x) =>
-      (!group || x.group === group) &&
-      (!query || x.name.toLowerCase().includes(query.toLowerCase())) &&
-      (!showKnown || known.includes(x.id)),
-  );
-  const starters = starterFormulas(c),
-    chosenStarters = c.magic.known.filter(
-      (x) => spellById[x]?.group === "common",
-    ),
-    education = educationResult(c);
-  const usage = enchantmentUsage(c);
-  const addFormula = (id: string) =>
-    change((d) => {
-      const spell = spellById[id],
-        errors = formulaLearningErrors(d, spell);
-      if (errors.length) throw new Error(errors[0]);
-      if (d.mode === "creation" && !["song", "rune"].includes(spell.group))
-        throw new Error(
-          "В начале колдовское ученичество даёт только три Общие формулы. Остальные изучаются в кампании.",
-        );
-      const entry = makeStudy(d, "formula:" + id);
-      entry.requirementsConfirmed = true;
-      entry.mentor = d.magic.mentor;
-      if (
-        d.mode === "creation" &&
-        entry.assignedDays > educationResult(d).remaining
+    usage = enchantmentUsage(c);
+  const query = knownQuery.trim().toLowerCase();
+  const visibleKnown = query
+    ? known.filter((id) =>
+        spellById[id].name.toLowerCase().includes(query),
       )
-        throw new Error("Недостаточно начального образования.");
-      d.education.push(entry);
-      if (d.mode === "campaign" && entry.completed) syncArts(d);
-    });
+    : known;
   return (
     <>
-      <Section title="Сверхъестественные искусства">
-        <p className="hint">
-          Человеческое колдовство и искусство фэйри используют общее Напряжение.
-          Начальные пределы фиксируются при освоении каждого искусства.
-        </p>
-        <div className="ledger">
-          <span>
-            Накоплено{" "}
-            <b>
-              {c.magic.strain} / {limit}
-            </b>
-          </span>
-          <span>
-            Известно <b>{formulaText(known.length)}</b>
-          </span>
-          <span>
-            <b>
-              {hasArts
-                .map((x) =>
-                  x.id === "sorcery" ? "Колдовство" : "Искусство фэйри",
-                )
-                .join(" и ") || "Искусства пока не освоены"}
-            </b>
-          </span>
-        </div>
-        <div className="fields two">
-          <Select
-            label="Колдовской путь"
-            value={c.magic.path}
-            onChange={(s) =>
-              change((d) => {
-                d.magic.path = s as typeof d.magic.path;
-              })
-            }
-            options={[
-              { value: "undecided", label: "Пока не определён" },
-              { value: "independent", label: "Независимый" },
-              { value: "light", label: "Свет" },
-              { value: "dark", label: "Тьма" },
-            ]}
-          />
-          {c.magic.path === "independent" && (
-            <Select
-              label="Дополнительная традиция независимого пути"
-              value={c.magic.additional}
-              onChange={(s) =>
-                change((d) => {
-                  d.magic.additional = s as typeof d.magic.additional;
-                })
-              }
-              options={[
-                { value: "", label: "Не выбрана" },
-                { value: "light", label: "Свет" },
-                { value: "dark", label: "Тьма" },
-              ]}
-            />
-          )}
-        </div>
-        <p className="hint">
-          Общие Чары стоят обычно. Особые для Света и Тьмы стоят вдвое.
-          Независимый путь может освоить одну из традиций Света или Тьмы с
-          двойным Напряжением. Время подготовки и спасбросок сохраняются по
-          базовой стоимости.
-        </p>
-        <details open={c.mode === "creation"}>
-          <summary>Человеческое обучение искусству фэйри</summary>
-          <div className="fields two">
-            <Select
-              label="Народная традиция фэйри"
-              value={c.magic.tradition}
-              onChange={(s) =>
-                change((d) => {
-                  d.magic.tradition = s;
-                })
-              }
-              options={[
-                { value: "", label: "Выберите традицию" },
-                ...catalogs.traditions.map((x) => ({
-                  value: x.id,
-                  label: x.name,
-                })),
-              ]}
-            />
-            <Select
-              label="Основание доступа человека"
-              value={c.magic.access}
-              onChange={(s) =>
-                change((d) => {
-                  d.magic.access = s as typeof d.magic.access;
-                })
-              }
-              options={[
-                {
-                  value: "ordinary",
-                  label: "Обычное обучение: 3 Песни / 4 Руны",
-                },
-                {
-                  value: "raised",
-                  label: "Воспитание фэйри: 10 Песен / 5 Рун",
-                },
-                {
-                  value: "druid",
-                  label:
-                    "Посвящение в друидскую традицию: 6 Песен / все допустимые Руны",
-                },
-              ]}
-            />
-            <Field
-              label="Язык традиции фэйри"
-              value={c.magic.faeLanguage}
-              onChange={(s) =>
-                change((d) => {
-                  d.magic.faeLanguage = s;
-                })
-              }
-            />
-            <Field
-              label="Наставник сверхъестественного искусства"
-              value={c.magic.mentor}
-              onChange={(s) =>
-                change((d) => {
-                  d.magic.mentor = s;
-                })
-              }
-            />
-          </div>
-          <Check
-            label="Предыстория, язык и соответствующая музыкальная или ремесленная подготовка согласованы"
-            value={c.magic.prerequisitesConfirmed}
-            onChange={(v) =>
-              change((d) => {
-                d.magic.prerequisitesConfirmed = v;
-              })
-            }
-          />
-          <p className="hint">
-            Каждая Песня или Руна человеку стоит месяц непрерывного обучения без
-            поправки Ума. Песни и Руны изучаются в независимых
-            последовательностях. Посвящение учитывают отдельным согласованным
-            курсом.
-          </p>
-        </details>
-        {initial && (
-          <div className="starter-formulas">
-            <h3>
-              Три начальные Общие формулы · выбрано {chosenStarters.length} / 3
-            </h3>
-            <div className="fields two">
-              {starters.map((x) => (
-                <Check
-                  key={x.id}
-                  label={`${x.name} · от ${x.modes[0].cost}`}
-                  value={c.magic.known.includes(x.id)}
-                  disabled={
-                    !c.magic.known.includes(x.id) && chosenStarters.length >= 3
-                  }
-                  onChange={(v) =>
-                    change((d) => {
-                      d.magic.known = v
-                        ? [...d.magic.known, x.id]
-                        : d.magic.known.filter((y) => y !== x.id);
-                    })
-                  }
-                />
-              ))}
-            </div>
-          </div>
-        )}
-        {c.mode === "campaign" && (
-          <details>
-            <summary>Повышения и исторически зафиксированные искусства</summary>
-            <Field
-              label="Завершённая магическая подготовка для повышения"
-              value={increaseReason}
-              onChange={setIncreaseReason}
-            />
+      <Section
+        title="Изученные формулы"
+        aside={
+          <div className="toolbar">
+            <span className="hint">{pathSummary(c)}</span>
             <button
-              disabled={!increaseReason.trim()}
-              onClick={() =>
-                change((d) => addStrainIncrease(d, increaseReason))
-              }
+              disabled={!openEducation}
+              onClick={() => openEducation?.()}
             >
-              Записать повышение +3 после следующего отдыха
+              Обучение
             </button>
-            {c.magic.increases.map((x) => (
-              <p key={x.id}>
-                +{x.amount}: {x.reason} ·{" "}
-                {x.effective
-                  ? "вступило в силу"
-                  : "ожидает полноценного отдыха"}
-              </p>
-            ))}
-            <div className="fields two">
-              {c.magic.arts.map((art, i) => (
-                <Num
-                  key={art.id}
-                  label={`Первоначальный предел: ${art.id === "sorcery" ? "колдовство" : "фэйри"}`}
-                  value={art.initialLimit}
-                  min={0}
-                  onChange={(n) =>
-                    change((d) => {
-                      if (!increaseReason.trim())
-                        throw new Error(
-                          "Укажите основание изменения исторического предела.",
-                        );
-                      recordRuling(
-                        d,
-                        "Первоначальный Предел Напряжения",
-                        increaseReason,
-                      );
-                      d.magic.arts[i].initialLimit = n;
-                    })
-                  }
-                />
-              ))}
-            </div>
+          </div>
+        }
+      >
+        <p className="hint">
+          Личная стоимость указана с учётом колдовского пути; время сотворения
+          и спасбросок остаются базовыми.
+        </p>
+        {known.length > 5 && (
+          <Field
+            label="Поиск по изученным формулам"
+            value={knownQuery}
+            onChange={setKnownQuery}
+          />
+        )}
+        {visibleKnown.map((id) => (
+          <FormulaCard key={id} spell={spellById[id]} c={c} personal />
+        ))}
+        {!known.length && (
+          <p className="hint">
+            Изученных формул пока нет. Настройте путь и обучение в блоке
+            «Образование» на листе персонажа.
+          </p>
+        )}
+        {known.length > 0 && !visibleKnown.length && (
+          <p className="empty">Изученных формул по этому поиску нет.</p>
+        )}
+      </Section>
+      <AnimalPatron c={c} change={change} />
+      <Section title="Повышения">
+        <p className="hint">
+          Завершённая магическая подготовка даёт повышение Предела Напряжения
+          на +3; оно вступает в силу после полноценного отдыха.
+        </p>
+        <Field
+          label="Завершённая магическая подготовка для повышения"
+          value={promotionReason}
+          onChange={setPromotionReason}
+        />
+        <button
+          disabled={!promotionReason.trim()}
+          onClick={() =>
+            change((d) => addStrainIncrease(d, promotionReason))
+          }
+        >
+          Записать повышение +3
+        </button>
+        {c.magic.increases.map((x) => (
+          <div key={x.id}>
+            <p>
+              +{x.amount}: {x.reason}
+            </p>
+            <Check
+              label="Вступило в силу после полноценного отдыха (вручную)"
+              value={x.effective}
+              onChange={(v) =>
+                change((d) => {
+                  const increase = d.magic.increases.find(
+                    (y) => y.id === x.id,
+                  )!;
+                  increase.effective = v;
+                })
+              }
+            />
+          </div>
+        ))}
+      </Section>
+      <details className="section details">
+        <summary>Редкое исправление листа · решение Рефери</summary>
+        <p className="hint">
+          Каждое изменение ниже записывает решение Рефери в журнал и требует
+          основания.
+        </p>
+        <Field
+          label="Основание решения Рефери"
+          value={fixReason}
+          onChange={setFixReason}
+        />
+        <div className="fields two">
+          {c.magic.arts.map((art, i) => (
+            <Num
+              key={art.id}
+              label={`Первоначальный предел: ${art.id === "sorcery" ? "колдовство" : "фэйри"}`}
+              value={art.initialLimit}
+              min={0}
+              disabled={!fixReason.trim()}
+              onChange={(n) =>
+                change((d) => {
+                  if (!fixReason.trim())
+                    throw new Error("Укажите основание решения Рефери.");
+                  recordRuling(
+                    d,
+                    "Первоначальный Предел Напряжения",
+                    fixReason,
+                  );
+                  d.magic.arts[i].initialLimit = n;
+                })
+              }
+            />
+          ))}
+        </div>
+        {c.generation.manual && (
+          <>
             <div className="fields two">
               <Num
                 label="Ум при прежнем освоении искусства"
@@ -333,13 +266,15 @@ export function Magic({ c, change }: ScreenProps) {
               .map((id) => (
                 <button
                   key={id}
-                  disabled={!increaseReason.trim()}
+                  disabled={!fixReason.trim()}
                   onClick={() =>
                     change((d) => {
+                      if (!fixReason.trim())
+                        throw new Error("Укажите основание решения Рефери.");
                       recordRuling(
                         d,
                         "Перенос ранее освоенного искусства",
-                        increaseReason,
+                        fixReason,
                       );
                       d.magic.arts.push({
                         id,
@@ -354,456 +289,243 @@ export function Magic({ c, change }: ScreenProps) {
                   {id === "sorcery" ? "колдовство" : "искусство фэйри"}
                 </button>
               ))}
-            <Num
-              label="Накопленное Напряжение по решению Рефери"
-              value={c.magic.strain}
-              min={0}
-              disabled={!increaseReason.trim()}
-              onChange={(n) =>
-                change((d) => {
-                  recordRuling(
-                    d,
-                    "Особое изменение накопленного Напряжения",
-                    increaseReason,
-                  );
-                  d.magic.strain = n;
-                })
-              }
-            />
-          </details>
+          </>
         )}
-      </Section>
-      {hasArts.length > 0 && (
-        <Section title="Подготовка магии">
-          <div className="fields two">
-            <Select
-              label="Известная формула для применения"
-              value={formula?.id ?? ""}
-              onChange={(s) => setSelected(s)}
-              options={
-                known.length
-                  ? known.map((x) => ({ value: x, label: spellById[x].name }))
-                  : [{ value: "", label: "Сначала изучите формулу" }]
-              }
-            />
-            {formula && (
-              <Select
-                label="Базовая стоимость режима"
-                value={String(cost)}
-                onChange={(s) => setBaseCost(Number(s))}
-                options={formula.modes.map((x) => ({
-                  value: String(x.cost),
-                  label: `${x.cost} · ${roundText(x.rounds)} · ${x.save ? x.save + "+" : "без спасброска"}`,
-                }))}
-              />
-            )}
-            {formula && ["Ветер", "Песня Ветра"].includes(formula.name) && (
-              <Select
-                label="Применение Ветра"
-                value={application}
-                onChange={(v) => setApplication(v as "combat" | "sails")}
-                options={[
-                  {
-                    value: "combat",
-                    label: "В схватке · 4 раунда, без поддержания",
-                  },
-                  {
-                    value: "sails",
-                    label: "Для парусов · первый час, затем 1 Напряжение в час",
-                  },
-                ]}
-              />
-            )}
-            {formula &&
-              ["Ветер", "Песня Ветра"].includes(formula.name) &&
-              application === "sails" && (
-                <Select
-                  label="Судно для Ветра"
-                  value={windCarrier}
-                  onChange={setWindCarrier}
-                  options={[
-                    { value: "", label: "Другое судно · учитывается Рефери" },
-                    ...c.companions
-                      .filter((x) => x.kind === "transport")
-                      .map((x) => ({ value: x.id, label: x.name })),
-                  ]}
-                />
-              )}
-            <Field
-              label="Цель и выбранный способ применения"
-              value={target}
-              onChange={setTarget}
-            />
-            <Select
-              label="Помощь одного магического предмета"
-              value={support}
-              onChange={setSupport}
-              options={[
-                { value: "", label: "Только собственное Напряжение" },
-                ...activeItems(c)
-                  .filter((x) => assistanceAvailable(c, x) > 0)
-                  .map((x) => ({
-                    value: x.id,
-                    label: Number.isFinite(assistanceAvailable(c, x))
-                      ? `${x.name} · доступно ${assistanceAvailable(c, x)}`
-                      : `${x.name} · стоимость вдвое с округлением вверх`,
-                  })),
-              ]}
-            />
-          </div>
-          {formula && (
-            <p>
-              Фактическое Напряжение:{" "}
-              {multiplier === null ? "формула недоступна" : cost * multiplier}.
-              Базовое время и спасбросок берутся из выбранного режима. Личный
-              Предел: {limit}.{" "}
-              {spellSaveModifier(c, formula) === -1 &&
-                "Меч заклинаний: −1 к спасброскам против ваших Чар."}
-            </p>
-          )}
-          <button
-            className="primary"
-            disabled={!formula || c.mode === "creation"}
-            onClick={() =>
-              change((d) =>
-                startCast(
-                  d,
-                  formula.id,
-                  cost,
-                  support,
-                  target,
-                  application,
-                  windCarrier,
-                ),
-              )
-            }
-          >
-            Начать подготовку и накопить Напряжение
-          </button>
-          {prepared && preparationState(prepared) === "interrupted" && (
-            <p role="status">
-              {preparationStatusText(prepared)}. Накопленное Напряжение
-              сохраняется; новую подготовку начинают заново.
-            </p>
-          )}
-          {prepared &&
-            preparationState(prepared) === "preparing" &&
-            !prepared.reviewRequired && (
-              <div className="preparation">
-                <h3>
-                  {spellById[prepared.formulaId]?.name ??
-                    "Пробуждение предмета"}{" "}
-                  ·{" "}
-                  {preparationState(prepared) === "preparing"
-                    ? "подготовка"
-                    : preparationStatusText(prepared)}
-                </h3>
-                <p>
-                  Осталось {prepared.remaining} из{" "}
-                  {count(prepared.rounds, "раунда", "раундов", "раундов")}.
-                  Собственного Напряжения оплачено {prepared.ownCost}; цель:{" "}
-                  {prepared.target || "не указана"}.
-                </p>
-                {preparationState(prepared) === "preparing" && (
-                  <div className="toolbar">
-                    <button
-                      onClick={() => change((d) => advancePreparation(d))}
-                    >
-                      Завершить раунд подготовки
-                    </button>
-                    <button onClick={() => change((d) => interruptCast(d))}>
-                      Попадание / прерывание
-                    </button>
-                    <button
-                      onClick={() =>
-                        change((d) => interruptCast(d, "voluntary"))
-                      }
-                    >
-                      Отменить подготовку
-                    </button>
-                  </div>
-                )}
-                <p className="hint">
-                  При прерывании или отмене Напряжение и возможности предмета не
-                  возвращаются.
-                </p>
-              </div>
-            )}
-        </Section>
-      )}
-      {c.mode === "campaign" && (
-        <>
-          <ActiveEffects c={c} change={change} notice={() => {}} />
-        </>
-      )}
+        <Field
+          label="Исключение Рефери для покровителя (союз без колдовства)"
+          value={refereeDraft}
+          multiline
+          onChange={setRefereeDraft}
+        />
+        <button
+          disabled={!fixReason.trim()}
+          onClick={() =>
+            change((d) => {
+              if (!fixReason.trim())
+                throw new Error("Укажите основание решения Рефери.");
+              recordRuling(
+                d,
+                "Исключение Рефери для покровителя",
+                fixReason,
+              );
+              const current = d.magic.animalPatron ?? blankPatron;
+              d.magic.animalPatron = {
+                ...current,
+                refereeException: refereeDraft.trim(),
+              };
+            })
+          }
+        >
+          Записать исключение Рефери для покровителя
+        </button>
+      </details>
       <details className="section details">
-        <summary>Каталог Чар, Песен и Рун · обучение</summary>
-
+        <summary>Начертания и постоянные зачарования</summary>
+        <div className="ledger">
+          <span>
+            Записи предметов (учёт вручную){" "}
+            <b>
+              {usage.annual} / {limit}
+            </b>
+          </span>
+          <span>
+            Действующие фокусы и узоры{" "}
+            <b>
+              {usage.focuses} / {limit}
+            </b>
+          </span>
+        </div>
+        <p className="hint">
+          Годовой предел охватывает 365 дней личного времени. Работу можно
+          вручную исключить из годовой суммы отметкой в записи; сама запись
+          сохраняется.
+        </p>
         <div className="fields two">
           <Field
-            label="Поиск магической формулы"
-            value={query}
-            onChange={setQuery}
+            label="Название зачарования"
+            value={enchantName}
+            onChange={setEnchantName}
           />
           <Select
-            label="Группа магических формул"
-            value={group}
-            onChange={setGroup}
+            label="Вид зачарования"
+            value={enchantKind}
+            onChange={setEnchantKind}
             options={[
-              { value: "", label: "Все 125 формул" },
-              ...Object.entries(groupNames).map(([value, label]) => ({
-                value,
-                label,
-              })),
+              {
+                value: "item",
+                label: "Зачарование предмета (годовой учёт)",
+              },
+              { value: "focus", label: "Постоянный фокус сооружения" },
+              { value: "ward", label: "Одноразовый охранный узор" },
             ]}
           />
+          <Num
+            label="Назначенная стоимость зачарования"
+            value={enchantCost}
+            min={1}
+            onChange={setEnchantCost}
+          />
+          <Num
+            label="День завершения (допустим 0)"
+            value={enchantDay}
+            min={0}
+            onChange={setEnchantDay}
+          />
+          <Field
+            label="Начертание и магические знаки"
+            value={enchantPattern}
+            onChange={setEnchantPattern}
+          />
         </div>
-        <Check
-          label="Только известные формулы"
-          value={showKnown}
-          onChange={setShowKnown}
+        <Field
+          label="Способ, условия, источник знаний и завершённый обряд"
+          value={enchantNotes}
+          multiline
+          onChange={setEnchantNotes}
         />
-        <div className="spell-list">
-          {selectable.map((s) => {
-            const learned = known.includes(s.id),
-              issues = formulaLearningErrors(c, s),
-              fae = ["song", "rune"].includes(s.group),
-              pending = c.education.some(
-                (x) => x.courseId === "formula:" + s.id && !x.completed,
-              );
-            return (
-              <details key={s.id} className="spell">
-                <summary>
-                  <span>
-                    {s.name}
-                    {learned && <b className="badge">изучено</b>}
-                    {pending && <b className="badge">обучение</b>}
-                  </span>
-                  <small>{s.modes.map((x) => x.cost).join(" / ")} Напр.</small>
-                </summary>
-                <p className="micro">
-                  {groupNames[s.group]} · {s.distance} · {s.duration}
+        <button
+          disabled={!enchantName.trim() || !enchantNotes.trim()}
+          onClick={() =>
+            change((d) =>
+              recordEnchantment(d, {
+                name: enchantName,
+                kind: enchantKind as "item" | "focus" | "ward",
+                cost: enchantCost,
+                completionDay: enchantDay,
+                notes: enchantNotes,
+                pattern: enchantPattern,
+              }),
+            )
+          }
+        >
+          Записать завершённое зачарование
+        </button>
+        <button
+          onClick={() =>
+            change((d) =>
+              recordPermanentConsecration(
+                d,
+                enchantName.trim(),
+                enchantNotes.trim(),
+              ),
+            )
+          }
+        >
+          Записать постоянное Освящение · {permanentConsecrationCost} Напряжения
+        </button>
+        <p className="hint">
+          Постоянное Освящение записывается как зачарование предмета стоимостью{" "}
+          {permanentConsecrationCost}; укажите место или предмет в названии и при
+          необходимости добавьте заметку.
+        </p>
+        {!c.magic.enchantments.length && (
+          <p className="hint">
+            Записей зачарований пока нет. Добавьте завершённое зачарование
+            формой выше.
+          </p>
+        )}
+        {c.magic.enchantments.map((x) => (
+          <details key={x.id}>
+            <summary>
+              {x.name} · {x.cost} · день {x.completionDay}
+              {x.pattern ? ` · ${x.pattern}` : ""}
+              {x.kind === "item" && x.excluded
+                ? " · исключено из годовой суммы"
+                : ""}
+            </summary>
+            <p>{x.notes}</p>
+            {x.kind === "item" ? (
+              <>
+                <Check
+                  label="Исключить из годовой суммы (запись сохраняется)"
+                  value={x.excluded}
+                  onChange={(v) =>
+                    change((d) => setEnchantmentExcluded(d, x.id, v))
+                  }
+                />
+                <p className="hint">
+                  Прекращение или передача предмета не исключает годовую запись
+                  раньше срока. Исключённая работа остаётся в журнале.
                 </p>
-                <ReferenceButton title={s.name}>
-                  Полное описание в справочнике
-                </ReferenceButton>
-                <div className="toolbar">
-                  {learned ? (
-                    <button
-                      onClick={() => {
-                        setSelected(s.id);
-                        setBaseCost(s.modes[0].cost);
-                      }}
-                    >
-                      Выбрать для применения
-                    </button>
-                  ) : (
-                    <button
-                      disabled={
-                        pending ||
-                        issues.length > 0 ||
-                        (c.mode === "creation" && !fae)
-                      }
-                      onClick={() => addFormula(s.id)}
-                    >
-                      {c.mode === "creation"
-                        ? "Включить в начальное образование · 1 месяц"
-                        : `Начать изучение · ${fmtDays(s.group === "common" ? 14 : fae ? 30 : 28)}`}
-                    </button>
-                  )}
-                  {c.mode === "campaign" && c.generation.manual && !learned && (
-                    <button
-                      onClick={() =>
-                        change((d) => {
-                          if (!increaseReason.trim())
-                            throw new Error(
-                              "Запишите основание ручного переноса изученной формулы в поле завершённой магической подготовки.",
-                            );
-                          recordRuling(
-                            d,
-                            "Изученная формула: " + s.name,
-                            increaseReason,
-                          );
-                          d.magic.known.push(s.id);
-                        })
-                      }
-                    >
-                      Внести изученную ранее
-                    </button>
-                  )}
-                </div>
-                {!learned && issues.length > 0 && (
-                  <p className="hint">{issues.join(" ")}</p>
-                )}
-              </details>
-            );
-          })}
-        </div>
-      </details>
-
-      {hasArts.length > 0 && c.mode === "campaign" && (
-        <>
-          <details className="section details">
-            <summary>Начертания и постоянные зачарования</summary>
-
-            <div className="ledger">
-              <span>
-                За последние 365 дней{" "}
-                <b>
-                  {usage.annual} / {limit}
-                </b>
-              </span>
-              <span>
-                Действующие фокусы и узоры{" "}
-                <b>
-                  {usage.focuses} / {limit}
-                </b>
-              </span>
-            </div>
-            <div className="fields two">
-              <Field
-                label="Название зачарования"
-                value={enchantName}
-                onChange={setEnchantName}
-              />
-              <Select
-                label="Вид зачарования"
-                value={enchantKind}
-                onChange={setEnchantKind}
-                options={[
-                  {
-                    value: "item",
-                    label: "Зачарование предмета (годовой учёт)",
-                  },
-                  { value: "focus", label: "Постоянный фокус сооружения" },
-                  { value: "ward", label: "Одноразовый охранный узор" },
-                ]}
-              />
-              <Num
-                label="Назначенная стоимость зачарования"
-                value={enchantCost}
-                min={1}
-                onChange={setEnchantCost}
-              />
-              <Field
-                label="Начертание и магические знаки"
-                value={enchantPattern}
-                onChange={setEnchantPattern}
-              />
-            </div>
-            <Field
-              label="Способ, условия, источник знаний и завершённый обряд"
-              value={enchantNotes}
-              multiline
-              onChange={setEnchantNotes}
-            />
-            <button
-              disabled={!enchantName.trim() || !enchantNotes.trim()}
-              onClick={() =>
-                change((d) => {
-                  const use = enchantmentUsage(d);
-                  if (
-                    (enchantKind === "item" ? use.annual : use.focuses) +
-                      enchantCost >
-                    strainLimit(d)
-                  )
-                    throw new Error(
-                      "Новая работа превышает соответствующий предел изготовления.",
-                    );
-                  d.magic.enchantments.push({
-                    id: newId(),
-                    name: enchantName,
-                    kind: enchantKind,
-                    cost: enchantCost,
-                    completionDay: d.magic.timeHours / 24,
-                    active: true,
-                    notes: enchantNotes,
-                    pattern: enchantPattern,
-                  });
-                })
-              }
-            >
-              Записать завершённое зачарование
-            </button>
-            {c.magic.enchantments.map((x) => (
-              <details key={x.id}>
-                <summary>
-                  {x.name} · {x.cost} · {x.pattern}
-                </summary>
-                <p>{x.notes}</p>
+              </>
+            ) : (
+              <>
                 <Check
                   label="Зачарование или заряд действует"
                   value={x.active}
                   onChange={(v) =>
-                    change((d) => {
-                      d.magic.enchantments.find((y) => y.id === x.id)!.active =
-                        v;
-                    })
+                    change((d) => setEnchantmentActive(d, x.id, v))
                   }
                 />
                 <p className="hint">
-                  Прекращение или передача предмета не удаляет годовую запись
-                  раньше срока.
+                  Отметка «действует» учитывает постоянный фокус или охранный
+                  узор в текущем пределе; на годовую сумму предметов она не
+                  влияет.
                 </p>
-              </details>
-            ))}
+              </>
+            )}
+          </details>
+        ))}
+      </details>
+      <details className="section details">
+        <summary>Магические исследования · учёт прогресса</summary>
+        <p className="hint">
+          Условия, срок и стоимость согласуются с Рефери заранее; прогресс и
+          результат Игрок отмечает вручную.
+        </p>
+        <button
+          onClick={() =>
+            change((d) => {
+              const record = makeRecord("research", "Новое исследование");
+              record.status = "";
+              record.description = "";
+              d.magic.methods.push(record);
+            })
+          }
+        >
+          Записать исследование или освоенный способ
+        </button>
+        {!c.magic.methods.length && (
+          <p className="hint">
+            Записей исследований пока нет. Добавьте исследование или освоенный
+            способ.
+          </p>
+        )}
+        {c.magic.methods.map((x) => (
+          <article key={x.id} className="record">
+            <Field
+              label="Название способа или исследования"
+              value={x.name}
+              onChange={(s) =>
+                change((d) => {
+                  d.magic.methods.find((y) => y.id === x.id)!.name = s;
+                })
+              }
+            />
+            <Field
+              label="Прогресс и результат"
+              value={x.result}
+              multiline
+              onChange={(s) =>
+                change((d) => {
+                  d.magic.methods.find((y) => y.id === x.id)!.result = s;
+                })
+              }
+            />
             <button
               onClick={() =>
                 change((d) => {
-                  d.magic.methods.push(
-                    makeRecord(
-                      "research",
-                      "Новое исследование или способ зачарования",
-                    ),
+                  d.magic.methods = d.magic.methods.filter(
+                    (y) => y.id !== x.id,
                   );
                 })
               }
             >
-              Записать исследование или освоенный способ
+              Удалить запись исследования
             </button>
-            {c.magic.methods.map((x) => (
-              <article key={x.id} className="record">
-                <Field
-                  label="Название способа или исследования"
-                  value={x.name}
-                  onChange={(s) =>
-                    change((d) => {
-                      d.magic.methods.find((y) => y.id === x.id)!.name = s;
-                    })
-                  }
-                />
-                <Field
-                  label="Условия, срок, стоимость и результат исследования"
-                  value={x.description}
-                  multiline
-                  onChange={(s) =>
-                    change((d) => {
-                      d.magic.methods.find((y) => y.id === x.id)!.description =
-                        s;
-                    })
-                  }
-                />
-                <Field
-                  label="Статус исследования"
-                  value={x.status}
-                  onChange={(s) =>
-                    change((d) => {
-                      d.magic.methods.find((y) => y.id === x.id)!.status = s;
-                    })
-                  }
-                />
-              </article>
-            ))}
-          </details>
-        </>
-      )}
-      {c.mode === "creation" && education.remaining < 0 && (
-        <Errors
-          errors={[
-            "Начальное магическое обучение превышает бюджет образования.",
-          ]}
-        />
-      )}
+          </article>
+        ))}
+      </details>
     </>
   );
 }

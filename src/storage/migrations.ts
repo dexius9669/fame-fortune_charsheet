@@ -3,9 +3,74 @@ import { magicProperties } from "../model/character";
 import type { Character } from "../model/character";
 import { makeItem } from "../engine/equipment";
 import { normalizeMagicEffects } from "../engine/magic";
+import { gearById } from "../data";
 
 export const CURRENT_SCHEMA_VERSION = 3;
 type Migration = (value: Record<string, unknown>) => Record<string, unknown>;
+const LEGACY_POLEAXE = {
+  id: "legacy-poleaxe",
+  name: "Полэкс",
+  category: "weapon",
+  priceBronze: 1500,
+  packSize: 1,
+  load: 1,
+  loadGroup: "",
+  line: 1183,
+  body: "Снижает Бросок Защиты цели дополнительно на 1",
+  grade: 2,
+  training: "poleaxe",
+  ranges: null,
+  twoHanded: true,
+  ranged: false,
+  piercing: false,
+  rate: "1 за раунд",
+};
+function migrateLegacyPoleaxe(value: Record<string, unknown>) {
+  if (!Array.isArray(value.items)) return;
+  for (const raw of value.items) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    if (item.catalogId !== "poleaxe" || item.custom) continue;
+    const name =
+      typeof item.name === "string" && item.name.trim()
+        ? item.name
+        : LEGACY_POLEAXE.name;
+    item.custom = { ...LEGACY_POLEAXE, name };
+    item.catalogId = "custom";
+    item.notes = [
+      typeof item.notes === "string" ? item.notes : "",
+      "Полэкс исключён из каталога правил 3.3.22; предмет и история покупки сохранены как собственные.",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+}
+const renamedGearNames: Record<string, string> = {
+  polearm: "Древковое оружие",
+  greatsword: "Меч, двуручный",
+  shortsword: "Меч, короткий",
+  bastard: "Меч, полуторный / Бастард",
+  "ration-tinned": "Консервированный паёк на 7 дней",
+};
+/** Renamed catalog entries update only untouched default names, never custom renames. */
+function migrateRenamedItems(value: Record<string, unknown>) {
+  if (!Array.isArray(value.items)) return;
+  for (const raw of value.items) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    if (item.custom) continue;
+    const catalogId = String(item.catalogId);
+    const oldName = Object.hasOwn(renamedGearNames, catalogId)
+      ? renamedGearNames[catalogId]
+      : undefined;
+    const definition = Object.hasOwn(gearById, catalogId)
+      ? gearById[catalogId]
+      : undefined;
+    if (!oldName || !definition) continue;
+    if (typeof item.name === "string" && item.name.trim() === oldName)
+      item.name = definition.name;
+  }
+}
 const migrations: Record<number, Migration> = {
   2: (value) => {
     // Storage history cannot prove current quantities or container contents.
@@ -56,6 +121,8 @@ const migrations: Record<number, Migration> = {
       "review",
     ].indexOf(String(value.creationStage));
     if (generation) {
+      // Legacy flag, kept only so old records stay unchanged. Iteration 04 removed
+      // the hidden age-confirmation requirement, so nothing reads this value.
       generation.ageChoiceMade = !!(generation.ageRoll || generation.manual);
       generation.educationApproved =
         Array.isArray(value.education) &&
@@ -73,11 +140,14 @@ const migrations: Record<number, Migration> = {
       ) &&
       Array.isArray(value.items)
     ) {
-      const alreadyExists = value.items.some(
+      const existing = value.items.find(
         (x) =>
           (x as { magic?: { gift?: string } }).magic?.gift === "Меч заклинаний",
-      );
-      if (!alreadyExists) {
+      ) as { id?: unknown } | undefined;
+      let swordId: string;
+      if (existing) {
+        swordId = String(existing.id);
+      } else {
         const sword = makeItem("shortsword");
         // Missing historical properties were never rolled by the old engine.
         // Do not invent them during a deterministic migration.
@@ -107,7 +177,13 @@ const migrations: Record<number, Migration> = {
         sword.notes =
           "Восстановлен прежний результат наследства без новых бросков. Исходная версия не определила профиль клинка, Б, металл, интеллект и запреты; уточните эти свойства с Рефери. Право владения от образования не зависит.";
         value.items.push(sword);
+        swordId = sword.id;
       }
+      const linked = Array.isArray(inheritance.itemIds)
+        ? inheritance.itemIds.filter((x): x is string => typeof x === "string")
+        : [];
+      if (!linked.includes(swordId)) linked.push(swordId);
+      inheritance.itemIds = [...new Set(linked)];
       inheritance.pending = "";
       inheritance.resolution = [
         inheritance.resolution,
@@ -138,6 +214,8 @@ export function migrateCharacter(value: unknown): unknown {
       throw new Error("Ошибка миграции формата.");
     result = next;
   }
+  migrateLegacyPoleaxe(result);
+  migrateRenamedItems(result);
   normalizeMagicEffects(result as unknown as Character);
   normalizeHarness(result as unknown as Character);
   return result;

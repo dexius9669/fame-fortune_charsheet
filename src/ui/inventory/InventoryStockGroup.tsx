@@ -8,6 +8,7 @@ import {
   consumeSupply,
   inventoryName,
   isAccessible,
+  isFeedStock,
   itemDefinition,
 } from "../../engine/equipment";
 import { type ScreenProps } from "../shared";
@@ -44,7 +45,9 @@ export function InventoryStockGroup({
     groupConsumable =
       ["torches", "ration", "ration-tinned", "oil"].includes(
         groupDefinition.id,
-      ) || !!first.feedFor;
+      ) ||
+      groupDefinition.category === "natural-material" ||
+      isFeedStock(first);
   const water = groupDefinition.id === "waterskin",
     stock = water ? waterStock(c, ids) : null;
   return (

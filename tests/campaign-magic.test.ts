@@ -1,138 +1,244 @@
 import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { person, formula, magician } from "./helpers";
+import { caster } from "./viii-1-helpers";
+import { exportCharacter, parseCharacterJson, validateCharacter } from "../src/storage";
 import {
-  advancePreparation,
-  reconcileMagicItems,
-  restoreMindControl,
-  startCast,
-  interruptCast,
-  activateTalisman,
+  addMagicEffect,
+  enchantmentUsage,
+  maintenanceReference,
+  normalizeMagicEffects,
+  permanentConsecrationCost,
+  recordEnchantment,
+  recordPermanentConsecration,
+  strainLimit,
 } from "../src/engine/magic";
-import { caster, cast, charm } from "./viii-1-helpers";
-import { formula } from "./helpers";
-import { exportCharacter, importJson } from "../src/storage";
 import type { Character } from "../src/model/character";
-import { makeItem } from "../src/engine/equipment";
-import { useScroll, activateRenewable } from "../src/engine/magic";
+import { Magic } from "../src/ui/Magic";
+import { ActiveEffects } from "../src/ui/MagicEffects";
 
-const block = (c: Character) =>
-  c.vitals.conditions.push({
-    id: "no-words",
-    name: "Не может говорить",
-    kind: "custom",
-    notes: "Решение Рефери",
-    action: 0,
-    physical: 0,
-    ranged: 0,
-    defense: 0,
-    speed: 1,
-    active: true,
-    blocksMagic: true,
-  });
-function prepare(c: Character) {
-  const f = formula("Зрение Мага");
-  c.magic.known.push(f.id);
-  startCast(c, f.id, f.modes[0].cost);
-}
-describe("прерывание подготовки состоянием на границах движка и JSON", () => {
-  it.each(["state", "advance", "import"])(
-    "%s: паралич прерывает подготовку, сохраняет Напряжение и прежние Чары",
-    (boundary) => {
-      let c = caster();
-      const active = cast(c, "Зрение Мага");
-      prepare(c);
-      const strain = c.magic.strain;
-      c.combat.paralyzed = true;
-      if (boundary === "state") reconcileMagicItems(c);
-      if (boundary === "advance") advancePreparation(c);
-      if (boundary === "import")
-        c = importJson(exportCharacter(c)).characters[0];
-      expect(c.magic.preparation!.state).toBe("interrupted");
-      expect(c.magic.strain).toBe(strain);
-      expect(c.magic.effects).toHaveLength(1);
-      expect(c.magic.effects[0]).toEqual(active);
-      c.combat.paralyzed = false;
-      for (let i = 0; i < 10; i++) advancePreparation(c);
-      expect(c.magic.effects).toHaveLength(1);
-      expect(c.magic.preparation!.state).toBe("interrupted");
-    },
-  );
-  it("особое запрещающее состояние прерывает, штраф или замедление сами по себе не прерывают", () => {
-    const c = caster();
-    prepare(c);
-    block(c);
-    c.vitals.conditions[0].blocksMagic = false;
-    c.vitals.conditions[0].speed = 0.5;
-    c.vitals.conditions[0].action = -2;
-    reconcileMagicItems(c);
-    expect(c.magic.preparation!.state).toBe("preparing");
-    c.vitals.conditions[0].blocksMagic = true;
-    reconcileMagicItems(c);
-    expect(c.magic.preparation!.state).toBe("interrupted");
-  });
-  it("пробуждение талисмана также прерывается без появления свойства", () => {
-    const c = caster(),
-      item = charm("Алмаз");
-    c.items.push(item);
-    c.combat.inEncounter = false;
-    activateTalisman(c, item.id, "protection");
-    block(c);
-    advancePreparation(c);
-    expect(c.magic.preparation!.state).toBe("interrupted");
-    expect(item.magic.activeMode).toBe("");
-    expect(c.magic.effects).toHaveLength(0);
-  });
-  it("восстановление Подчинения разума нельзя завершить под Параличом", () => {
-    const c = caster(100),
-      effect = cast(c, "Подчинение разума");
-    effect.active = false;
-    effect.status = "suspended";
-    effect.linkState = "suspended";
-    restoreMindControl(c, effect.id, 10, true);
-    const strain = c.magic.strain;
-    c.combat.paralyzed = true;
-    advancePreparation(c);
-    expect(effect.linkState).toBe("suspended");
-    expect(effect.active).toBe(false);
-    expect(c.magic.strain).toBe(strain);
-    expect(c.magic.preparation!.state).toBe("interrupted");
-  });
-  it("попадание без ранений прерывает отдельно от изменения числа ранений", () => {
-    const c = caster();
-    prepare(c);
-    const wounds = c.vitals.wounds,
-      strain = c.magic.strain;
-    interruptCast(c);
-    expect(c.vitals.wounds).toBe(wounds);
-    expect(c.magic.strain).toBe(strain);
-    expect(c.magic.effects).toHaveLength(0);
-  });
-  it("импорт прерванного свитка идемпотентен; Паралич запрещает начало чтения", () => {
-    const c = caster(),
-      item = makeItem("writing"),
-      f = formula("Создание плодов");
-    item.magic.useKind = "scroll";
-    c.items.push(item);
-    useScroll(c, item.id, f.id, 1);
-    c.combat.paralyzed = true;
-    const restored = importJson(exportCharacter(c)).characters[0];
-    expect(restored.items[0].quantity).toBe(0);
-    expect(restored.magic.effects).toHaveLength(0);
-    expect(importJson(exportCharacter(restored)).characters[0]).toEqual(
-      restored,
+const roundtrip = (c: Character) =>
+  parseCharacterJson(exportCharacter(c)).character;
+
+describe("3.3.22: уточнения формул и новые Чары", () => {
+  it("Очарование человека, Повиновение, Снятие чар и Телепатия сохраняют обновлённые условия", () => {
+    expect(formula("Очарование человека").body).toContain(
+      "После первого успешного очарования человек получает −1 к спасброску при каждой новой попытке",
     );
-    expect(() => useScroll(c, item.id, f.id, 1)).toThrow("состояние");
+    expect(formula("Повиновение", "light").body).toContain(
+      "Спасброска в этом случае нет",
+    );
+    expect(formula("Снятие чар").body).toContain("Стоимость снимаемых Чар");
+    expect(formula("Телепатия / мысленные удары").body).toContain(
+      "нужен общий язык",
+    );
   });
-  it("возобновляемая формула не завершает подготовку под запрещающим состоянием", () => {
-    const c = caster(),
-      item = makeItem("dagger"),
-      f = formula("Создание плодов");
-    item.magic.formulaIds = [f.id];
-    c.items.push(item);
-    activateRenewable(c, item.id, f.id, 1);
-    block(c);
-    advancePreparation(c);
-    expect(c.magic.preparation!.state).toBe("interrupted");
-    expect(c.magic.effects).toHaveLength(0);
-    expect(item.magic.lastUsedHour).toBeNull();
+  it("справочная стоимость поддержания извлекается из описания формул", () => {
+    expect(
+      maintenanceReference(formula("Управление мёртвыми", "dark")),
+    ).toContain("1 единица Напряжения каждые 24 часа");
+    expect(maintenanceReference(formula("Подчинение разума"))).toContain(
+      "1 единица Напряжения каждые 24 часа",
+    );
+    expect(maintenanceReference(formula("Ветер", "special"))).toContain(
+      "поддержания требует 1 Напряжения",
+    );
+    expect(maintenanceReference(formula("Зрение Мага"))).toBe("");
+    expect(maintenanceReference(formula("Левитация"))).toBe("");
+  });
+});
+
+describe("упрощённый учёт магии", () => {
+  it("текущее Напряжение меняется вручную, предел остаётся расчётным", () => {
+    const c = magician();
+    expect(strainLimit(c)).toBe(3);
+    c.magic.strain = 2;
+    expect(roundtrip(c).magic.strain).toBe(2);
+  });
+  it("действующие воздействия — простой редактируемый список", () => {
+    const c = caster();
+    const id = addMagicEffect(c, "Управление мёртвыми");
+    const effect = c.magic.effects.find((x) => x.id === id)!;
+    effect.target = "Кладбище";
+    effect.notes =
+      "Подчинено 5 мертвецов.\nСледующая оплата 17 марта в 14:00.\nПоддержание — 5 Напряжения в сутки.";
+    const restored = roundtrip(c);
+    expect(restored.magic.effects).toEqual([
+      {
+        id,
+        name: "Управление мёртвыми",
+        target: "Кладбище",
+        notes:
+          "Подчинено 5 мертвецов.\nСледующая оплата 17 марта в 14:00.\nПоддержание — 5 Напряжения в сутки.",
+        active: true,
+      },
+    ]);
+    restored.magic.effects[0].notes = "Запись изменена вручную";
+    restored.magic.effects[0].active = false;
+    expect(roundtrip(restored).magic.effects[0]).toMatchObject({
+      notes: "Запись изменена вручную",
+      active: false,
+    });
+  });
+  it("старая механическая запись импортируется как простая без запуска механики", () => {
+    const c = magician();
+    const f = formula("Подчинение разума");
+    const raw = JSON.parse(exportCharacter(c));
+    raw.character.magic.preparation = {
+      formulaId: f.id,
+      state: "preparing",
+      rounds: 10,
+      remaining: 4,
+      baseCost: 8,
+      actualCost: 8,
+      ownCost: 8,
+    };
+    raw.character.magic.effects = [
+      {
+        id: "legacy",
+        name: "Подчинение разума",
+        formulaId: f.id,
+        baseCost: 8,
+        nextDueHour: 24,
+        active: true,
+        status: "active",
+        target: "Стражник",
+        notes: "Старая заметка",
+        result: "Цель подчинена",
+        maintenance: { cost: 1, intervalHours: 24, failure: "suspend" },
+        resistance: { intervalHours: 168, nextDueHour: 168, failures: 0, permanentAfter: 3, permanent: false },
+        undeadTargets: [{ id: "x", nextDueHour: 24 }],
+        reviewRequired: ["уточнить"],
+      },
+    ];
+    raw.character.magic.timeHours = 42;
+    raw.character.magic.lastRestHour = 12;
+    const imported = parseCharacterJson(JSON.stringify(raw)).character;
+    expect(
+      imported.magic as unknown as Record<string, unknown>,
+    ).toMatchObject({});
+    expect(
+      (imported.magic as unknown as Record<string, unknown>).preparation,
+    ).toBeUndefined();
+    expect(
+      (imported.magic as unknown as Record<string, unknown>).timeHours,
+    ).toBeUndefined();
+    expect(
+      (imported.magic as unknown as Record<string, unknown>).lastRestHour,
+    ).toBeUndefined();
+    expect(imported.magic.effects).toHaveLength(2);
+    expect(imported.magic.effects[0]).toEqual({
+      id: "legacy",
+      name: "Подчинение разума",
+      target: "Стражник",
+      notes:
+        "Старая заметка\nПоддержание: 1 ед. Напряжения каждые 24 часа.\nСледующая оплата: на 24-м часу.\nСледующий спасбросок: на 168-м часу.\nТребует уточнения: уточнить.\nЦель подчинена",
+      active: true,
+    });
+    expect(imported.magic.effects[1]).toMatchObject({
+      name: "Подчинение разума",
+      target: "",
+      notes:
+        "Незаконченная подготовка: Подчинение разума.\nСобственного Напряжения оплачено: 8.\nОсталось раундов: 4 из 10.",
+      active: true,
+    });
+    expect(typeof imported.magic.effects[1].id).toBe("string");
+    expect(imported.magic.effects[1].id).not.toBe("");
+    expect(imported.magic.strain).toBe(c.magic.strain);
+    expect(normalizeMagicEffects(structuredClone(imported))).toEqual(imported);
+  });
+  it("импорт без старой подготовки и с обычными эффектами не падает", () => {
+    const c = person();
+    delete (c.magic as unknown as Record<string, unknown>).effects;
+    expect(() => validateCharacter(structuredClone(c))).not.toThrow();
+  });
+});
+
+describe("журнал зачарований", () => {
+  it("Освящение стоимостью 4 и ручной учёт записей", () => {
+    const c = caster(40);
+    expect(permanentConsecrationCost).toBe(4);
+    recordPermanentConsecration(c, "Камень у ворот");
+    expect(c.magic.enchantments.at(-1)).toMatchObject({
+      name: "Постоянное Освящение: Камень у ворот",
+      kind: "item",
+      cost: 4,
+      active: true,
+    });
+    expect(enchantmentUsage(c).annual).toBe(4);
+    recordEnchantment(c, {
+      name: "Бытовое зачарование: плащ",
+      kind: "item",
+      cost: 1,
+      notes: "Плащ не промокает под дождём",
+    });
+    expect(enchantmentUsage(c).annual).toBe(5);
+    const small = caster(3);
+    expect(() => recordPermanentConsecration(small, "Алтарь")).toThrow(
+      /предел/,
+    );
+    const restored = roundtrip(c);
+    expect(restored.magic.enchantments).toHaveLength(2);
+  });
+});
+
+describe("интерфейс магии", () => {
+  it("показывает изученные формулы, путь, справочное поддержание и исследования без счётчика Напряжения", () => {
+    const c = caster();
+    c.magic.known = [formula("Управление мёртвыми", "dark").id];
+    c.magic.strain = 2;
+    addMagicEffect(c, "Управление мёртвыми");
+    const html = renderToStaticMarkup(
+      createElement(Magic, { c, change: () => {}, notice: () => {} }),
+    );
+    expect(html).toContain("Изученные формулы");
+    expect(html).toContain("Колдовской путь: Свет");
+    expect(html).toContain("Обучение");
+    expect(html).toContain("Стоимость поддержания (справочно)");
+    expect(html).toContain("1 единица Напряжения каждые 24 часа");
+    expect(html).toContain("Магические исследования");
+    expect(html).not.toContain("Текущее Напряжение (изменяется вручную)");
+    expect(html).not.toContain("Известно ");
+    expect(html).not.toContain("Действующие воздействия");
+    expect(html).not.toContain("Начать подготовку и накопить Напряжение");
+    expect(html).not.toContain("Подготовка магии");
+    expect(html).not.toContain("Учёт игрового времени");
+    expect(html).not.toContain("Очередность оплаты");
+  });
+  it("компактный список воздействий раскрывает поля только по выбору и по draft", () => {
+    const c = caster();
+    const id = addMagicEffect(c, "Управление мёртвыми");
+    const compact = renderToStaticMarkup(
+      createElement(ActiveEffects, {
+        c,
+        change: () => {},
+        notice: () => {},
+      }),
+    );
+    expect(compact).toContain(`data-effect="${id}"`);
+    expect(compact).toContain("Изменить");
+    expect(compact).toContain("Завершить");
+    expect(compact).not.toContain("Название воздействия");
+    expect(compact).not.toContain("<textarea");
+    const draft = renderToStaticMarkup(
+      createElement(ActiveEffects, {
+        c,
+        change: () => {},
+        notice: () => {},
+        creating: true,
+      }),
+    );
+    expect(draft).toContain("Название воздействия");
+    expect(draft).toContain("Сохранить воздействие");
+    expect(draft).toContain("Отмена");
+    const empty = renderToStaticMarkup(
+      createElement(ActiveEffects, {
+        c: caster(),
+        change: () => {},
+        notice: () => {},
+      }),
+    );
+    expect(empty).toBe("");
   });
 });

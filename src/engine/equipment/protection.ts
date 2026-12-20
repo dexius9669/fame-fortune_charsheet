@@ -1,16 +1,18 @@
 import { type Character, type Item } from "../../model/character";
+import type { Gear } from "../../data";
+import {
+  weaponDefenseContext,
+  weaponHoldsTwoHands,
+  type DefenseContext,
+  type RangeZone,
+} from "../combat";
 import { activeItems, itemDefinition, owned } from "./items";
 import { strengthCategory, scores, modifiers, plus, sum } from "../core";
 import { savingBonus } from "../magic-items";
 import { movement } from "./load";
-import { carrierLoads } from "../logistics";
+import { carrierLoads, personCarrier } from "../logistics";
 
-export type DefenseContext =
-  | "melee"
-  | "heavy"
-  | "ranged"
-  | "piercing-close"
-  | "special-piercing";
+export type { DefenseContext };
 /** Base defense never inherits opponent facts from a saved character. Contextual bonuses require explicit arguments. */
 export function defense(
   c: Character,
@@ -68,16 +70,17 @@ export function defense(
       (x !== shield || shieldApplies) &&
       (itemDefinition(x).category !== "weapon" || x === main),
   );
-  const magicDefense = Math.max(
-    0,
-    ...physicalActive.map((x) =>
-      Math.max(
-        x.magic.defense,
-        attackerHasMagic && x.magic.effectId === "Колокольчики" ? 2 : 0,
-      ),
-    ),
+  const magicDefenseOf = (x: Item) =>
+    x.magic.enchanted
+      ? Math.max(
+          x.magic.defense,
+          attackerHasMagic && x.magic.effectId === "Колокольчики" ? 2 : 0,
+        )
+      : 0;
+  const magicDefense = Math.max(0, ...physicalActive.map(magicDefenseOf));
+  const magicalRight = physicalActive.some(
+    (x) => x.magic.enchanted && x.magic.grantsDefense,
   );
-  const magicalRight = physicalActive.some((x) => x.magic.grantsDefense);
   const magicSave = savingBonus(c, "magic").bonus;
   if (context === "special-piercing") {
     const magicalArmor = [armor, shieldApplies ? shield : undefined].filter(
@@ -126,11 +129,7 @@ export function defense(
     });
   if (magicDefense) {
     const source = physicalActive.find(
-      (x) =>
-        Math.max(
-          x.magic.defense,
-          attackerHasMagic && x.magic.effectId === "Колокольчики" ? 2 : 0,
-        ) === magicDefense,
+      (x) => magicDefenseOf(x) === magicDefense,
     );
     components.push({
       name: source?.name ?? "Магическая защита",
@@ -165,6 +164,51 @@ export function defense(
         : "Нет применимых прибавок к защите.") +
       " Ослабление и Усталость не уменьшают БЗ.",
   };
+}
+export interface DefenseAgainstOptions {
+  throwing?: boolean;
+  range?: RangeZone;
+  attackerHasMagic?: boolean;
+  weaponId?: string;
+}
+/** Resolve the defender's БЗ context from the attacker's actual weapon properties. */
+export function defenseAgainst(
+  c: Character,
+  attacker: Item | Gear,
+  options: DefenseAgainstOptions = {},
+) {
+  const item =
+    "catalogId" in attacker && "magic" in attacker
+      ? (attacker as Item)
+      : undefined;
+  const d = item ? itemDefinition(item) : (attacker as Gear);
+  const armor = activeItems(c).find(
+    (x) => itemDefinition(x).category === "armor",
+  );
+  const armorDef = armor ? (itemDefinition(armor).defense ?? 0) : 0;
+  const targetArmor =
+    armorDef >= 4
+      ? "superheavy"
+      : armorDef === 3
+        ? "heavy"
+        : armorDef === 2
+          ? "medium"
+          : armorDef === 1
+            ? "light"
+            : null;
+  const context = weaponDefenseContext(d, {
+    item,
+    throwing: options.throwing,
+    range: options.range,
+    targetArmor,
+    twoHands: item ? weaponHoldsTwoHands(d, item) : !!d.twoHanded,
+  });
+  return defense(
+    c,
+    context,
+    options.weaponId,
+    options.attackerHasMagic ?? false,
+  );
 }
 export function equipmentWarnings(c: Character) {
   const warnings: string[] = [];
@@ -206,7 +250,13 @@ export function equipmentWarnings(c: Character) {
       warnings.push(
         `${carrier.name}: превышена безопасная вместимость транспорта.`,
       );
-  if (sum(c.companions.map((x) => (x.rider ? 1 : 0))) > 1)
+  if (
+    sum(
+      c.companions
+        .filter((x) => !personCarrier(x.kind))
+        .map((x) => (x.rider ? 1 : 0)),
+    ) > 1
+  )
     warnings.push("Одновременно выбран более чем один скакун для персонажа.");
   return warnings;
 }

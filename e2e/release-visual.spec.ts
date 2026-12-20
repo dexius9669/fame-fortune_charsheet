@@ -15,10 +15,9 @@ async function seed(page: Page, c: Character, theme: string) {
       localStorage.setItem(
         key,
         JSON.stringify({
-          version: 1,
+          version: 2,
           revision: 0,
-          activeId: c.id,
-          characters: [c],
+          character: c,
         }),
       );
       localStorage.setItem(themeKey, theme);

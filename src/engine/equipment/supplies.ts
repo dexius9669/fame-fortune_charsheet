@@ -8,7 +8,9 @@ import {
   ammunitionType,
   itemDefinition,
   waterAmount,
+  waterskinCapacity,
   isCarrierItem,
+  isFeedStock,
   makeItem,
 } from "./items";
 import { transferItem, splitItem, mergeItems } from "./inventory";
@@ -64,9 +66,11 @@ export function consumeSupply(c: Character, id: string) {
   if (!isAccessible(c, item.location))
     throw new Error("Этот запас сейчас недоступен.");
   if (itemDefinition(item).id === "waterskin") {
-    if (!waterAmount(item)) throw new Error("Бурдюк пуст.");
-    const empty = item.quantity > 1 ? splitItem(c, id, 1) : item;
-    setWater(c, empty.id, 0);
+    const amount = waterAmount(item);
+    if (!amount) throw new Error("Бурдюк пуст.");
+    const remaining = Math.max(0, amount - 1 / waterskinCapacity(item));
+    const target = item.quantity > 1 ? splitItem(c, id, 1) : item;
+    setWater(c, target.id, remaining);
   } else {
     if (item.purchasePacks > 0) item.purchaseAltered = true;
     item.quantity--;
@@ -76,6 +80,36 @@ export function consumeSupply(c: Character, id: string) {
       item.primary = false;
     }
   }
+}
+
+/** Assign bought or received feed to one animal without creating another item. */
+export function assignFeed(
+  c: Character,
+  id: string,
+  animalId: string,
+  quantity?: number,
+) {
+  const item = owned(c).find((x) => x.id === id);
+  if (!item || !isFeedStock(item))
+    throw new Error("Выберите запас фуража или полученного корма.");
+  if (animalId) {
+    const animal = c.companions.find(
+      (x) => x.id === animalId && x.kind === "animal",
+    );
+    if (!animal) throw new Error("Животное отсутствует в отряде.");
+  }
+  const amount = quantity ?? item.quantity;
+  if (
+    !Number.isSafeInteger(amount) ||
+    amount <= 0 ||
+    amount > item.quantity
+  )
+    throw new Error("Укажите целое количество корма в пределах запаса.");
+  const target =
+    amount < item.quantity ? splitItem(c, id, amount) : item;
+  if (animalId) target.feedFor = animalId;
+  else delete target.feedFor;
+  return target.id;
 }
 
 export function stockAdditionReason(

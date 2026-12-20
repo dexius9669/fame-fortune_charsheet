@@ -1,4 +1,5 @@
 import { formatDuration, numberText } from "../presentation/text";
+import { naturalMaterialTraitModifiers } from "./natural-materials";
 import {
   origins,
   physicalTraits,
@@ -6,6 +7,7 @@ import {
   type Character,
   type Coins,
   type Dice,
+  type Item,
   type Origin,
   type Trait,
 } from "../model/character";
@@ -22,8 +24,16 @@ export function die(random: Random = Math.random): number {
 export function roll2d6(random: Random = Math.random): Dice {
   return [die(random), die(random)];
 }
+/** Declared traits with a stored 2d6 result, in the XVIII order; foreign keys are ignored. */
+export function rolledTraits(c: Character): Trait[] {
+  return traits.filter((t) => !!c.generation.traitRolls[t]);
+}
+/** Declared traits without a stored 2d6 result, in the XVIII order. */
+export function missingTraits(c: Character): Trait[] {
+  return traits.filter((t) => !c.generation.traitRolls[t]);
+}
 export function rollTraits(c: Character, random: Random = Math.random) {
-  if (Object.keys(c.generation.traitRolls).length)
+  if (rolledTraits(c).length)
     throw new Error(
       "Черты уже определены. Для исключения используйте ручной ввод с решением Рефери.",
     );
@@ -56,8 +66,79 @@ export function originFromRoll(total: number): Origin {
 export function rollOrigin(c: Character, random: Random = Math.random) {
   if (c.generation.originRoll || c.generation.ageRoll)
     throw new Error("Происхождение и возраст уже определены.");
+  if (c.generation.doubled)
+    throw new Error("Возраст удвоен: повторный бросок недоступен.");
   c.generation.originRoll = roll2d6(random);
   c.generation.origin = originFromRoll(sum(c.generation.originRoll));
+  c.generation.ageRoll = roll2d6(random);
+  c.generation.baseAge = sum(c.generation.ageRoll) + 18;
+  c.age = c.generation.baseAge;
+}
+/** Age is known: rolled, or set by the referee in manual creation mode. */
+export function ageDetermined(c: Character) {
+  return c.generation.ageRoll !== null || c.generation.manual;
+}
+/** Origin is known: rolled, picked from the list, or set by the referee in manual creation mode. */
+export function originDetermined(c: Character) {
+  return (
+    c.generation.originRoll !== null ||
+    c.generation.originChosen ||
+    c.generation.manual
+  );
+}
+export const educationReadinessHint =
+  "Сначала определите происхождение и возраст на шаге 2.";
+/**
+ * Creation education budget may be spent only when age and origin are known:
+ * manual referee mode, or determined by roll/choice. Campaign education is unaffected.
+ */
+export function creationEducationReady(c: Character) {
+  return (
+    c.mode !== "creation" ||
+    c.generation.manual ||
+    (ageDetermined(c) && originDetermined(c))
+  );
+}
+/** Creation age is fixed once the inheritance check has recorded its result. */
+export function creationAgeLocked(c: Character) {
+  return c.mode === "creation" && c.generation.inheritance.checked;
+}
+export const ageLockedHint = "Возраст зафиксирован после проверки наследства.";
+/** Manual creation age edits baseAge and derives current age from doubling. */
+export function setCreationAge(c: Character, baseAge: number) {
+  if (c.mode !== "creation")
+    throw new Error(
+      "Ручная правка возраста в генераторе доступна только при создании.",
+    );
+  if (creationAgeLocked(c)) throw new Error(ageLockedHint);
+  if (!Number.isFinite(baseAge) || baseAge < 0)
+    throw new Error("Укажите неотрицательный возраст.");
+  c.generation.baseAge = baseAge;
+  c.age = c.generation.doubled ? baseAge * 2 : baseAge;
+}
+export function inheritanceAgeMismatch(c: Character) {
+  return (
+    c.mode === "creation" &&
+    c.generation.doubled &&
+    c.generation.inheritance.checked &&
+    c.age !== c.generation.inheritance.age
+  );
+}
+export function inheritanceAgeMismatchMessage(c: Character) {
+  return `Возраст при проверке наследства: ${c.generation.inheritance.age}; текущий возраст: ${c.age}.`;
+}
+/** Restore the age recorded by the inheritance check without touching rewards. */
+export function restoreInheritanceAge(c: Character) {
+  if (!c.generation.inheritance.checked)
+    throw new Error("Наследство ещё не проверено.");
+  const age = c.generation.inheritance.age;
+  c.age = age;
+  c.generation.baseAge = c.generation.doubled ? age / 2 : age;
+}
+export function rollAge(c: Character, random: Random = Math.random) {
+  if (c.generation.ageRoll) throw new Error("Возраст уже определён.");
+  if (c.generation.doubled)
+    throw new Error("Возраст удвоен: повторный бросок недоступен.");
   c.generation.ageRoll = roll2d6(random);
   c.generation.baseAge = sum(c.generation.ageRoll) + 18;
   c.age = c.generation.baseAge;
@@ -65,8 +146,57 @@ export function rollOrigin(c: Character, random: Random = Math.random) {
 export function doubleAge(c: Character) {
   if (c.mode !== "creation" || c.generation.doubled)
     throw new Error("Возраст удваивают один раз до завершения создания.");
+  if ((c.generation.strengthTraining?.levels ?? 0) > 0)
+    throw new Error(
+      "Сначала отмените повышение Силы за счёт начального образования.",
+    );
+  if (c.education.length > 0)
+    throw new Error("Удвоение возраста недоступно после выбора обучения.");
   c.generation.doubled = true;
   c.age = c.generation.baseAge * 2;
+}
+export function strengthTrainingStart(c: Character) {
+  return (
+    c.traits.base.strength +
+    c.traits.permanent.strength -
+    c.traits.ageLoss.strength
+  );
+}
+export function strengthTrainingLevels(c: Character) {
+  return c.generation.strengthTraining?.levels ?? 0;
+}
+export function strengthTrainingCostFor(
+  start: number,
+  levels: number,
+): number | null {
+  if (!Number.isInteger(levels) || levels < 0) return null;
+  if (levels === 0) return 0;
+  if (!Number.isFinite(start) || !Number.isInteger(start) || start < 2 || start > 12)
+    return null;
+  let strength = start,
+    days = 0;
+  for (let i = 0; i < levels; i++) {
+    const cost = traitTrainingDays(strength);
+    if (cost === null) return null;
+    days += cost;
+    strength++;
+  }
+  return days;
+}
+export function strengthTrainingCost(c: Character): number | null {
+  return strengthTrainingCostFor(
+    strengthTrainingStart(c),
+    strengthTrainingLevels(c),
+  );
+}
+export function strengthTrainingDays(c: Character) {
+  const stored = c.generation.strengthTraining;
+  if (c.mode !== "creation" && stored && stored.levels > 0) {
+    if (stored.days > 0) return stored.days;
+    if (stored.startStrength !== undefined)
+      return strengthTrainingCostFor(stored.startStrength, stored.levels) ?? 0;
+  }
+  return strengthTrainingCost(c) ?? 0;
 }
 export function ageRow(age: number) {
   if (age < 20 || age >= 70) return null;
@@ -85,6 +215,18 @@ export function ageLossRequired(c: Character) {
     possible,
   );
 }
+/** Valid age-loss allocation for the one-time inheritance check and its guards. */
+export function ageLossAllocationValid(c: Character) {
+  return (
+    sum(physicalTraits.map((t) => c.traits.ageLoss[t])) ===
+      ageLossRequired(c) &&
+    physicalTraits.every(
+      (t) =>
+        c.traits.ageLoss[t] >= 0 &&
+        c.traits.base[t] + c.traits.permanent[t] - c.traits.ageLoss[t] >= 2,
+    )
+  );
+}
 export function educationBudget(c: Character) {
   const social = origins[c.generation.origin].months * 30;
   const ageBonus = (ageRow(c.age)?.months ?? 0) * 30;
@@ -99,13 +241,28 @@ export function educationBudget(c: Character) {
     total: Math.min(social + ageBonus, lifetime),
   };
 }
+/** Display term: whole months of education and the days removed by unavailableDays. */
+export function educationTerm(c: Character) {
+  const budget = educationBudget(c);
+  const months = Math.floor(budget.total / 30);
+  const restDays = budget.total - months * 30;
+  const deduction =
+    Math.min(
+      budget.social + budget.ageBonus,
+      Math.max(0, (c.age - 6) * 360),
+    ) - budget.total;
+  return { months, restDays, deduction };
+}
 export function permanentScores(c: Character): Record<Trait, number> {
-  return Object.fromEntries(
+  const result = Object.fromEntries(
     traits.map((t) => [
       t,
       c.traits.base[t] + c.traits.permanent[t] - c.traits.ageLoss[t],
     ]),
   ) as Record<Trait, number>;
+  // Initial education may raise Strength before derived stats are calculated.
+  result.strength += strengthTrainingLevels(c);
+  return result;
 }
 export function baseScores(c: Character): Record<Trait, number> {
   const p = permanentScores(c);
@@ -113,17 +270,31 @@ export function baseScores(c: Character): Record<Trait, number> {
     traits.map((t) => [t, p[t] + c.traits.temporary[t]]),
   ) as Record<Trait, number>;
 }
-export function effectiveScores(c: Character): Record<Trait, number> {
+/** A worn magical item that can supply temporary or passive properties. */
+export function isActiveEnchantedItem(x: Item): boolean {
+  return (
+    x.location === "self" &&
+    x.status === "owned" &&
+    x.quantity > 0 &&
+    x.equipped &&
+    x.magic.enchanted
+  );
+}
+/** Caster-only item properties require the sorcery art (including creation education). */
+export function hasSorcery(c: Character): boolean {
+  return (
+    c.magic.arts.some((x) => x.id === "sorcery") ||
+    (c.mode === "creation" &&
+      c.education.some((x) => x.courseId === "sorcery" && x.completed))
+  );
+}
+function effectiveScoresCore(
+  c: Character,
+  includeNaturalMaterials: boolean,
+): Record<Trait, number> {
   const result = baseScores(c),
-    items = c.items.filter(
-      (x) =>
-        x.location === "self" &&
-        x.status === "owned" &&
-        x.quantity > 0 &&
-        x.equipped,
-    );
-  const has = (name: string) =>
-    items.some((x) => x.magic.enchanted && x.magic.effectId === name);
+    items = c.items.filter(isActiveEnchantedItem);
+  const has = (name: string) => items.some((x) => x.magic.effectId === name);
   const activated = (name: string, mode: string) =>
     items.some((x) => x.magic.effectId === name && x.magic.activeMode === mode);
   const blood = has("Кровь");
@@ -136,21 +307,35 @@ export function effectiveScores(c: Character): Record<Trait, number> {
   if (has("Ворон")) result.mind = Math.ceil(result.mind * 1.2);
   if (activated("Бык", "strength")) result.strength *= 2;
   if (activated("Изумруд", "mind")) result.mind *= 2;
-  if (activated("Жёлтый", "yellow"))
+  if (includeNaturalMaterials) {
+    const material = naturalMaterialTraitModifiers(c, permanentScores(c));
+    for (const t of traits) result[t] += material[t];
+  }
+  if (activated("Жёлтый", "yellow") && hasSorcery(c))
     for (const t of traits) result[t] = Math.max(12, result[t]);
   return result;
+}
+export function effectiveScores(c: Character): Record<Trait, number> {
+  return effectiveScoresCore(c, true);
+}
+/** Derived limits ignore temporary natural-material trait bonuses. */
+export function effectiveScoresWithoutNaturalMaterials(
+  c: Character,
+): Record<Trait, number> {
+  return effectiveScoresCore(c, false);
 }
 export function scores(c: Character): Record<Trait, number> {
   return effectiveScores(c);
 }
 export function activeYellow(c: Character) {
-  return c.items.some(
-    (x) =>
-      x.equipped &&
-      x.location === "self" &&
-      x.status === "owned" &&
-      x.magic.effectId === "Жёлтый" &&
-      x.magic.activeMode === "yellow",
+  return (
+    hasSorcery(c) &&
+    c.items.some(
+      (x) =>
+        isActiveEnchantedItem(x) &&
+        x.magic.effectId === "Жёлтый" &&
+        x.magic.activeMode === "yellow",
+    )
   );
 }
 export function strengthCategory(strength: number) {
@@ -169,7 +354,7 @@ export function woundFormula(
 }
 export function woundLimit(c: Character) {
   const t = permanentScores(c);
-  const current = effectiveScores(c);
+  const current = effectiveScoresWithoutNaturalMaterials(c);
   const initial = activeYellow(c)
     ? woundFormula(current.strength, current.health, current.dexterity)
     : (c.vitals.initialWoundLimit ??
@@ -200,6 +385,17 @@ export function raiseNaturalWounds(c: Character) {
 export function weakened(c: Character) {
   const limit = woundLimit(c);
   return c.vitals.wounds > 0 && limit - c.vitals.wounds <= Math.ceil(limit / 3);
+}
+/** An active condition of kind berserk; the only source of truth for Ярость. */
+export function berserkActive(c: Character) {
+  return c.vitals.conditions.some((x) => x.active && x.kind === "berserk");
+}
+/**
+ * Действующее Ослабление: ранения достигли порога, и Ярость его не снимает.
+ * Сводка и строка состояния показывают ограничение только при true.
+ */
+export function weakenedActive(c: Character) {
+  return weakened(c) && !berserkActive(c);
 }
 export function traitTrainingDays(strength: number) {
   return strength < 5
@@ -271,6 +467,12 @@ export function creditMoney(coins: Coins, value: number) {
   else if (value % 100 === 0) coins.silver += value / 100;
   else coins.bronze += value;
 }
+/** Поступление бронзовых монет ровно в том номинале, в каком их получили. */
+export function creditBronze(coins: Coins, value: number) {
+  if (!Number.isSafeInteger(value) || value < 0)
+    throw new Error("Сумма должна быть целым числом бронзовых монет.");
+  coins.bronze += value;
+}
 export function payMoney(coins: Coins, cost: number) {
   if (!Number.isSafeInteger(cost) || cost < 0)
     throw new Error("Некорректная цена.");
@@ -330,16 +532,6 @@ export function fatigueState(c: Character) {
     ),
   );
 }
-export function deprivationDamage(
-  hours: number,
-  kind: "food" | "water",
-  rate: string,
-) {
-  if (rate === "full") return 0;
-  const factor = rate === "half" ? 2 : 1,
-    first = (kind === "food" ? 168 : 72) * factor;
-  return hours < first ? 0 : 1 + Math.floor((hours - first) / (24 * factor));
-}
 export function modifiers(c: Character) {
   const grouped = new Map<string, Character["vitals"]["conditions"][number]>();
   for (const entry of c.vitals.conditions.filter((x) => x.active)) {
@@ -354,8 +546,7 @@ export function modifiers(c: Character) {
     }
   }
   const active = [...grouped.values()];
-  const berserk = active.some((x) => x.kind === "berserk");
-  const weak = weakened(c) && !berserk ? -2 : 0,
+  const weak = weakenedActive(c) ? -2 : 0,
     fatigue = -fatigueState(c);
   return {
     weak,
@@ -366,7 +557,7 @@ export function modifiers(c: Character) {
     defense: sum(active.map((x) => x.defense)),
     speed: Math.min(
       c.combat.paralyzed ? 0 : 1,
-      weakened(c) && !berserk ? 0.5 : 1,
+      weakenedActive(c) ? 0.5 : 1,
       fatigue === -2 ? 0.25 : fatigue === -1 ? 0.5 : 1,
       ...active.map((x) => x.speed),
     ),

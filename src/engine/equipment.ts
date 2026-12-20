@@ -12,12 +12,15 @@ export {
   containerContents,
   containerCount,
   waterAmount,
+  waterskinCapacity,
+  waterDailySupplies,
   isAccessible,
   equipmentFamily,
   canEquip,
   compatibleItems,
   inventoryGroups,
   inventoryName,
+  isFeedStock,
 } from "./equipment/items";
 export {
   splitItem,
@@ -27,7 +30,9 @@ export {
   makePrimary,
   useWeapon,
   removeCarrier,
+  clearFeedAssignments,
   mountCarrier,
+  carrierHasCargo,
   coinWallets,
   moveCoins,
   transferStock,
@@ -43,6 +48,7 @@ export {
   undoPurchasePack,
   changePurchasePacks,
   sellItem,
+  sellCarrier,
 } from "./equipment/transactions";
 export {
   fillContainer,
@@ -54,17 +60,31 @@ export {
   ammunitionVariants,
   spendAmmunition,
   recoverAmmunition,
+  assignFeed,
 } from "./equipment/supplies";
-export { inventoryLoad, encumbrance, movement } from "./equipment/load";
+export {
+  inventoryLoad,
+  encumbrance,
+  movement,
+  type SpeedLimit,
+} from "./equipment/load";
 export {
   type DefenseContext,
+  type DefenseAgainstOptions,
   defense,
+  defenseAgainst,
   equipmentWarnings,
 } from "./equipment/protection";
-export { lifeSavior, addWounds, healWounds, healthStatus } from "./health";
 export {
-  sailSpeedMultiplier,
+  lifeSavior,
+  addWounds,
+  healWounds,
+  healthStatus,
+  woundsWouldKill,
+} from "./health";
+export {
   carrierLoads,
+  personCarrier,
   logistics,
   logisticsWarnings,
   partyMovement,

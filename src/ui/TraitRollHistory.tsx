@@ -22,7 +22,7 @@ export function TraitRollHistory({ c }: { c: ScreenProps["c"] }) {
                 <td>
                   {c.generation.traitRolls[t]
                     ? `${c.generation.traitRolls[t]!.join(" + ")} = ${sum(c.generation.traitRolls[t]!)}`
-                    : "Бросок не выполнен"}
+                    : "—"}
                 </td>
                 <td>{c.traits.base[t]}</td>
               </tr>

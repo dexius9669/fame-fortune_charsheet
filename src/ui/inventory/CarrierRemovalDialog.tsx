@@ -1,5 +1,9 @@
 import { useState } from "react";
-import { removeCarrier, returnPurchase } from "../../engine/equipment";
+import {
+  removeCarrier,
+  returnPurchase,
+  sellCarrier,
+} from "../../engine/equipment";
 import { Check, Modal, Num, Select, type ScreenProps } from "../shared";
 
 export function CarrierRemovalDialog({
@@ -36,15 +40,17 @@ export function CarrierRemovalDialog({
         min={0}
         onChange={setSalePrice}
       />
+      <p className="hint">
+        Ноль означает передачу без оплаты. Сумма зачисляется бронзовыми монетами
+        без автоматического размена. Груз и монеты переносятся к выбранному
+        месту.
+      </p>
       <button
         className="primary"
         onClick={() => {
-          change((d) => {
-            removeCarrier(d, removing, cargoTarget, lostCargo);
-            if (salePrice) {
-              d.money.bronze += salePrice;
-            }
-          });
+          change((d) =>
+            sellCarrier(d, removing, cargoTarget, lostCargo, salePrice),
+          );
           close();
         }}
       >

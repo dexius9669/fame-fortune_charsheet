@@ -1,679 +1,252 @@
-import { useState } from "react";
-import { preparationStatus } from "../model/preparation";
-import { preparationStatusText } from "../presentation/preparation";
-import { magicDefinition, type DurationKind } from "../engine/magic-items";
+import { useEffect, useState } from "react";
 import {
-  advanceTime,
-  assistanceAvailable,
-  endMagicEffect,
-  maintenanceCost,
-  maintenanceSupport,
-  planMaintenance,
-  declineMaintenance,
-  payMaintenance,
-  pendingMagicEvents,
-  resolveMagicEffect,
-  recordEmeraldProfit,
-  resolveResistance,
-  restoreMindControl,
-  reviewLegacyEffect,
-  reviewLegacyPreparation,
+  addMagicEffect,
+  removeMagicEffect,
   type MagicEffect,
 } from "../engine/magic";
-import { spellById } from "../data";
-import { count, dayText, hourText, minuteText, roundText } from "./text";
-import {
-  Check,
-  Field,
-  Num,
-  Rule,
-  ReferenceButton,
-  Section,
-  Select,
-  type ScreenProps,
-} from "./shared";
-export function effectDurationText(e: MagicEffect) {
-  const n = Math.max(0, e.remaining ?? 0);
-  return e.durationKind === "rounds"
-    ? roundText(n)
-    : e.durationKind === "minutes"
-      ? minuteText(n)
-      : e.durationKind === "hours"
-        ? hourText(n)
-        : e.durationKind === "days"
-          ? dayText(n)
-          : ({
-              encounter: "до конца схватки",
-              concentration: "пока сохраняется сосредоточение",
-              condition: "пока выполняется условие",
-              permanent: "постоянное воздействие",
-              instant: "мгновенное воздействие",
-            }[e.durationKind ?? "condition"] ?? "по описанию");
+import { Field, Section, type ScreenProps } from "./shared";
+
+export const EFFECT_HISTORY_PAGE = 50;
+export interface EffectDraft {
+  name: string;
+  target: string;
+  notes: string;
 }
-function until(hours: number) {
-  const n = Math.max(0, hours);
-  return n >= 24
-    ? dayText(n / 24)
-    : n >= 1
-      ? hourText(n)
-      : n >= 1 / 60
-        ? minuteText(n * 60)
-        : roundText(n * 600);
+export function emptyEffectDraft(): EffectDraft {
+  return { name: "", target: "", notes: "" };
 }
-const durations = [
-  ["rounds", "Раунды"],
-  ["minutes", "Минуты"],
-  ["hours", "Часы"],
-  ["days", "Дни"],
-  ["encounter", "До конца схватки"],
-  ["concentration", "Сосредоточение"],
-  ["condition", "По условию из описания"],
-  ["permanent", "Постоянно"],
-  ["instant", "Мгновенно"],
-].map(([value, label]) => ({ value, label }));
-function EffectRow({ c, change, e }: ScreenProps & { e: MagicEffect }) {
-  const [result, setResult] = useState(""),
-    [profit, setProfit] = useState(0),
-    [kind, setKind] = useState<DurationKind>(e.durationKind ?? "condition"),
-    [amount, setAmount] = useState(e.remaining ?? 0),
-    [support, setSupport] = useState(e.maintenance?.supportId ?? ""),
-    [distance, setDistance] = useState(0),
-    [confirmed, setConfirmed] = useState(false),
-    [reason, setReason] = useState(""),
-    [age, setAge] = useState(0),
-    [due, setDue] = useState(0),
-    [saveDue, setSaveDue] = useState(0),
-    [link, setLink] = useState<"active" | "suspended" | "broken">("suspended"),
-    [application, setApplication] = useState<"combat" | "sails">("combat"),
-    [failures, setFailures] = useState(0),
-    [permanent, setPermanent] = useState(false);
-  const formulaName = spellById[e.formulaId]?.name;
-  const sourceItem = c.items.find((x) => x.id === e.sourceItemId);
-  const referenceTitle =
-    formulaName ?? (sourceItem && magicDefinition(sourceItem)?.name);
-  const isMind = formulaName === "Подчинение разума",
-    hasResistance = isMind || formulaName === "Преследование",
-    isWind = ["Ветер", "Песня Ветра"].includes(formulaName ?? "");
-  const m = e.maintenance,
-    cost = maintenanceCost(c, e),
-    needsReview = !!e.reviewRequired?.length;
-  const live = e.active || e.status === "due" || e.status === "suspended";
-  const helpers = maintenanceSupport(c, e),
-    selectedSupport = helpers.some((x) => x.id === support) ? support : "";
-  const competing =
-    c.magic.effects.filter(
-      (x) =>
-        x.maintenance &&
-        (x.active || x.status === "due") &&
-        x.nextDueHour === e.nextDueHour,
-    ).length > 1;
-  return (
-    <article className="active-effect" data-effect={e.id}>
-      <h3>{e.name}</h3>
-      <p>Цель: {e.target || "Не указана"}.</p>
-      <p>
-        {needsReview
-          ? "Старая запись требует уточнения по решению Рефери."
-          : e.status === "pending"
-            ? "Ожидает разрешения результата"
-            : e.status === "due"
-              ? "Наступил срок оплаты. Продвижение времени остановлено; воздействие ожидает решения."
-              : e.linkState === "suspended"
-                ? "Власть приостановлена. Цель действует свободно."
-                : e.linkState === "broken"
-                  ? "Связь окончательно разрушена."
-                  : e.active
-                    ? e.linkState === "active"
-                      ? `Власть действует${e.resistance?.permanent ? ". Подчинение постоянное, поддержание обязательно" : ""}.`
-                      : `Осталось: ${effectDurationText(e)}`
-                    : e.status === "resisted"
-                      ? "Не подействовало"
-                      : `Воздействие окончено${e.result ? ": " + e.result : ""}`}
-      </p>
-      {!needsReview && live && m && (
-        <div className="maintenance">
-          <p>
-            Поддержание:{" "}
-            {count(m.cost, "Напряжение", "Напряжения", "Напряжений")}{" "}
-            {m.intervalHours === 24
-              ? "каждые 24 часа"
-              : m.intervalHours === 1
-                ? "за каждый последующий час"
-                : "за каждый раунд"}
-            .
-            {cost !== m.cost &&
-              ` Фактическая стоимость: ${cost === null ? "формула недоступна" : cost}.`}
-            {e.status !== "suspended" &&
-              ` Следующая оплата: ${m.pending ? "сейчас" : "через " + until(e.nextDueHour - c.magic.timeHours)}.`}
-          </p>
-          {e.status !== "suspended" && (
-            <>
-              {helpers.length > 0 && (
-                <Select
-                  label="Помощь предмета"
-                  ariaLabel={`Помощь предмета при поддержании: ${e.name}`}
-                  value={selectedSupport}
-                  onChange={setSupport}
-                  options={[
-                    { value: "", label: "Только собственное Напряжение" },
-                    ...helpers.map((x) => ({
-                      value: x.id,
-                      label: `${x.name} · доступно ${assistanceAvailable(c, x)}`,
-                    })),
-                  ]}
-                />
-              )}
-              <Select
-                label="Поддержание"
-                ariaLabel={`Выбор поддержания: ${e.target}`}
-                value={m.choice}
-                onChange={(v) =>
-                  change((d) =>
-                    planMaintenance(
-                      d,
-                      e.id,
-                      v as "ask" | "continue" | "stop",
-                      selectedSupport,
-                      m.order,
-                    ),
-                  )
-                }
-                options={[
-                  {
-                    value: "ask",
-                    label: "Остановить время и запросить решение",
-                  },
-                  {
-                    value: "continue",
-                    label: "Поддерживать при наступлении срока",
-                  },
-                  { value: "stop", label: "Отказаться при наступлении срока" },
-                ]}
-              />
-              {competing && (
-                <Num
-                  label="Очередность оплаты"
-                  min={1}
-                  value={(m.order ?? 0) + 1}
-                  onChange={(n) =>
-                    change((d) =>
-                      planMaintenance(
-                        d,
-                        e.id,
-                        m.choice,
-                        selectedSupport,
-                        n - 1,
-                      ),
-                    )
-                  }
-                />
-              )}
-              {m.choice === "continue" && helpers.length > 0 && (
-                <button
-                  onClick={() =>
-                    change((d) =>
-                      planMaintenance(
-                        d,
-                        e.id,
-                        "continue",
-                        selectedSupport,
-                        m.order,
-                      ),
-                    )
-                  }
-                >
-                  Сохранить помощь предмета
-                </button>
-              )}
-              {m.pending && (
-                <button
-                  onClick={() =>
-                    change((d) => payMaintenance(d, e.id, selectedSupport))
-                  }
-                >
-                  Оплатить поддержание
-                </button>
-              )}
+export function effectDraftError(draft: EffectDraft): string {
+  return draft.name.trim() ? "" : "Укажите название воздействия.";
+}
+/** Adds one complete record; an empty name is rejected without touching the sheet. */
+export function applyEffectDraft(
+  c: Parameters<typeof addMagicEffect>[0],
+  draft: EffectDraft,
+): string | null {
+  if (effectDraftError(draft)) return null;
+  const id = addMagicEffect(c, draft.name.trim());
+  const effect = c.magic.effects.find((x) => x.id === id)!;
+  effect.target = draft.target.trim();
+  effect.notes = draft.notes;
+  return id;
+}
+export function historyPage<T>(
+  items: T[],
+  limit = EFFECT_HISTORY_PAGE,
+): T[] {
+  return items.slice(0, limit);
+}
+
+/** The single effects list on the main sheet. Only the selected row opens its fields. */
+export function ActiveEffects({
+  c,
+  change,
+  creating = false,
+  onCreatingChange,
+  initialEndedOpen = false,
+}: Pick<ScreenProps, "c" | "change"> & {
+  notice?: ScreenProps["notice"];
+  creating?: boolean;
+  onCreatingChange?: (creating: boolean) => void;
+  /** Kept for callers outside the main sheet; empty state still renders nothing. */
+  showWhenEmpty?: boolean;
+  /** Controls the initial state of the history disclosure. */
+  initialEndedOpen?: boolean;
+}) {
+  const [editingId, setEditingId] = useState("");
+  const [endedOpen, setEndedOpen] = useState(initialEndedOpen);
+  const [endedLimit, setEndedLimit] = useState(EFFECT_HISTORY_PAGE);
+  const [draftName, setDraftName] = useState("");
+  const [draftTarget, setDraftTarget] = useState("");
+  const [draftNotes, setDraftNotes] = useState("");
+  const [draftError, setDraftError] = useState("");
+  useEffect(() => {
+    if (creating) return;
+    setDraftName("");
+    setDraftTarget("");
+    setDraftNotes("");
+    setDraftError("");
+    setEditingId("");
+  }, [creating]);
+  const effects = c.magic.effects;
+  if (!effects.length && !creating) return null;
+  const active = effects.filter((e) => e.active);
+  const inactive = effects.filter((e) => !e.active);
+  const update = (id: string, patch: Partial<MagicEffect>) =>
+    change((d) => {
+      const entry = d.magic.effects.find((x) => x.id === id);
+      if (entry) Object.assign(entry, patch);
+    });
+  const remove = (id: string) => {
+    change((d) => removeMagicEffect(d, id));
+    if (editingId === id) setEditingId("");
+  };
+  const row = (e: MagicEffect, history: boolean) => (
+    <article
+      key={e.id}
+      className={history ? "active-effect ended-effect" : "active-effect"}
+      data-effect={e.id}
+    >
+      {editingId === e.id ? (
+        <>
+          <div className="fields two">
+            <Field
+              label="Название воздействия"
+              value={e.name}
+              onChange={(s) => update(e.id, { name: s })}
+            />
+            <Field
+              label="Цель"
+              value={e.target}
+              onChange={(s) => update(e.id, { target: s })}
+            />
+          </div>
+          <Field
+            label="Сведения: условия, срок, поддержание и напоминания"
+            value={e.notes}
+            multiline
+            onChange={(s) => update(e.id, { notes: s })}
+          />
+          <div className="toolbar effect-actions">
+            <button onClick={() => setEditingId("")}>Готово</button>
+            {history ? (
               <button
-                onClick={() => change((d) => declineMaintenance(d, e.id))}
+                onClick={() => {
+                  update(e.id, { active: true });
+                  setEditingId("");
+                }}
               >
-                Отказаться от поддержания
+                Вернуть в действующие
               </button>
-            </>
-          )}
-        </div>
-      )}
-      {!needsReview &&
-        e.resistance &&
-        !e.resistance.permanent &&
-        e.linkState !== "broken" &&
-        live && (
-          <div className="resistance">
-            <p>
-              Следующая проверка сопротивления:{" "}
-              {e.resistance.pending
-                ? "сейчас"
-                : "через " +
-                  until(e.resistance.nextDueHour - c.magic.timeHours)}
-              . Засчитано провалов: {e.resistance.failures}.
-            </p>
-            {e.resistance.pending && (
-              <div className="toolbar">
-                <button
-                  onClick={() =>
-                    change((d) => resolveResistance(d, e.id, true, result))
-                  }
-                >
-                  Спасбросок успешен · разрушить связь
-                </button>
-                <button
-                  onClick={() =>
-                    change((d) => resolveResistance(d, e.id, false, result))
-                  }
-                >
-                  Спасбросок провален
-                </button>
-              </div>
+            ) : (
+              <button
+                onClick={() => {
+                  update(e.id, { active: false });
+                  setEditingId("");
+                }}
+              >
+                Завершить
+              </button>
+            )}
+            <button onClick={() => remove(e.id)}>Удалить запись воздействия</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="active-effect-summary">
+            <h3>{e.name}</h3>
+            {e.target && <span className="effect-target">Цель: {e.target}</span>}
+            {e.notes && (
+              <p
+                className={
+                  history ? "effect-note ended-note" : "effect-note"
+                }
+              >
+                {e.notes}
+              </p>
             )}
           </div>
-        )}
-      {!needsReview && e.linkState === "suspended" && (
-        <div className="restoration">
-          <p>
-            Восстановление: 5 Напряжения, два раунда, расстояние до 48 м.
-            Применяется множитель колдовской традиции.
-          </p>
-          {helpers.length > 0 && (
-            <Select
-              label="Помощь предмета"
-              ariaLabel={`Помощь предмета при восстановлении: ${e.target}`}
-              value={selectedSupport}
-              onChange={setSupport}
-              options={[
-                { value: "", label: "Только собственное Напряжение" },
-                ...helpers.map((x) => ({
-                  value: x.id,
-                  label: `${x.name} · доступно ${assistanceAvailable(c, x)}`,
-                })),
-              ]}
-            />
-          )}
-          <Num
-            label="Расстояние до цели"
-            value={distance}
-            min={0}
-            max={48}
-            onChange={setDistance}
-          />
-          <Check
-            label="Цель и расстояние подтверждены Рефери"
-            value={confirmed}
-            onChange={setConfirmed}
-          />
-          <button
-            disabled={!confirmed || !!e.resistance?.pending}
-            onClick={() =>
-              change((d) =>
-                restoreMindControl(
-                  d,
-                  e.id,
-                  distance,
-                  confirmed,
-                  selectedSupport,
-                ),
-              )
-            }
-          >
-            Начать восстановление власти
-          </button>
-        </div>
-      )}
-      <details>
-        <summary>Подробнее · условия и результат</summary>
-        {referenceTitle ? (
-          <ReferenceButton title={referenceTitle}>
-            Полное описание в справочнике
-          </ReferenceButton>
-        ) : (
-          <Rule title="Описание воздействия" body={e.notes} />
-        )}
-        <Field
-          label="Результат"
-          value={e.status === "pending" ? result : (e.result ?? "")}
-          multiline
-          onChange={(s) =>
-            e.status === "pending"
-              ? setResult(s)
-              : change((d) => {
-                  d.magic.effects.find((x) => x.id === e.id)!.result = s;
-                })
-          }
-        />
-        {(e.status === "pending" || needsReview) && (
-          <>
-            <Select
-              label="Вид продолжительности"
-              ariaLabel={`Вид продолжительности: ${e.name}`}
-              value={kind}
-              onChange={(s) => setKind(s as DurationKind)}
-              options={durations}
-            />
-            {["rounds", "minutes", "hours", "days"].includes(kind) && (
-              <Num
-                label="Продолжительность"
-                min={0}
-                step="any"
-                value={amount}
-                onChange={setAmount}
-              />
-            )}
-          </>
-        )}
-        {needsReview && (
-          <>
-            <p>
-              {e.reviewRequired?.join(" ")} Исходные сведения сохранены; импорт
-              не меняет расходы Напряжения.
-            </p>
-            <Field
-              label="Основание уточнения старого воздействия"
-              value={reason}
-              onChange={setReason}
-            />
-            <Num
-              label="Прошло часов с возникновения"
-              min={0}
-              max={c.magic.timeHours}
-              value={age}
-              onChange={setAge}
-            />
-            {isWind && (
-              <Select
-                label="Применение формулы"
-                value={application}
-                onChange={(v) => setApplication(v as "combat" | "sails")}
-                options={[
-                  { value: "combat", label: "В схватке" },
-                  { value: "sails", label: "Для парусов" },
-                ]}
-              />
-            )}
-            {(isMind || isWind || !!e.maintenancePerRound) && (
-              <Num
-                label="Часов до следующей оплаты"
-                value={due}
-                min={0}
-                step="any"
-                onChange={setDue}
-              />
-            )}
-            {hasResistance && (
+          <div className="toolbar effect-actions">
+            <button onClick={() => setEditingId(e.id)}>Изменить</button>
+            {history ? (
               <>
-                {isMind && (
-                  <Select
-                    label="Состояние прежней связи"
-                    value={link}
-                    onChange={(v) => setLink(v as typeof link)}
-                    options={[
-                      { value: "active", label: "Власть действует" },
-                      { value: "suspended", label: "Власть приостановлена" },
-                      { value: "broken", label: "Связь разрушена" },
-                    ]}
-                  />
-                )}
-                <Num
-                  label="Часов до следующего спасброска"
-                  min={0}
-                  value={saveDue}
-                  onChange={setSaveDue}
-                />
-                <Num
-                  label="Засчитанные провалы спасбросков"
-                  min={0}
-                  value={failures}
-                  onChange={setFailures}
-                />
-                <Check
-                  label="Постоянное подчинение подтверждено Рефери"
-                  value={permanent}
-                  onChange={setPermanent}
-                />
+                <button onClick={() => update(e.id, { active: true })}>
+                  Вернуть в действующие
+                </button>
+                <button onClick={() => remove(e.id)}>
+                  Удалить запись воздействия
+                </button>
               </>
+            ) : (
+              <button onClick={() => update(e.id, { active: false })}>
+                Завершить
+              </button>
             )}
-            <button
-              disabled={!reason.trim()}
-              onClick={() =>
-                change((d) =>
-                  reviewLegacyEffect(d, e.id, reason, {
-                    kind,
-                    remaining: ["rounds", "minutes", "hours", "days"].includes(
-                      kind,
-                    )
-                      ? amount
-                      : undefined,
-                    onsetHour: Math.max(0, d.magic.timeHours - age),
-                    nextDueHour: d.magic.timeHours + due,
-                    nextSaveHour: d.magic.timeHours + saveDue,
-                    application,
-                    linkState: link,
-                    failures,
-                    permanent,
-                  }),
-                )
-              }
-            >
-              Уточнить старое воздействие
-            </button>
-          </>
-        )}
-      </details>
-      {e.status === "pending" && e.property === "profit" && e.sourceItemId && (
-        <Num
-          label="Дополнительная прибыль Изумруда, серебряные"
-          value={profit}
-          min={0}
-          onChange={setProfit}
-        />
-      )}
-      {e.status === "pending" && !needsReview && (
-        <div className="toolbar">
-          <button
-            onClick={() =>
-              change((d) =>
-                e.property === "profit" && e.sourceItemId
-                  ? recordEmeraldProfit(d, e.id, profit, result)
-                  : resolveMagicEffect(d, e.id, true, result, {
-                      kind,
-                      amount: ["rounds", "minutes", "hours", "days"].includes(
-                        kind,
-                      )
-                        ? amount
-                        : undefined,
-                    }),
-              )
-            }
-          >
-            Зафиксировать применение
-          </button>
-          <button
-            onClick={() =>
-              change((d) => resolveMagicEffect(d, e.id, false, result))
-            }
-          >
-            Не подействовало / спасбросок успешен
-          </button>
-        </div>
-      )}
-      {(e.active || e.status === "suspended" || e.status === "due") && (
-        <button
-          onClick={() =>
-            change((d) =>
-              endMagicEffect(
-                d,
-                e.id,
-                e.linkState
-                  ? "Связь окончательно разрушена: " +
-                      (result ||
-                        "по решению Рефери; Снятие чар, Рассеивание магии или оберег")
-                  : "Воздействие прекращено",
-              ),
-            )
-          }
-        >
-          {e.linkState
-            ? "Отметить окончательное разрушение связи"
-            : e.canEnd
-              ? "Прекратить воздействие"
-              : "Отметить окончание воздействия"}
-        </button>
+          </div>
+        </>
       )}
     </article>
   );
-}
-function LegacyPreparation({ c, change }: ScreenProps) {
-  const [reason, setReason] = useState(""),
-    [amount, setAmount] = useState(0),
-    [kind, setKind] = useState<DurationKind>("minutes"),
-    [decision, setDecision] = useState<"" | "interrupted" | "cancelled">("");
-  const unknown =
-    preparationStatus(c.magic.preparation)?.reason === "unknown-status";
-  if (unknown)
-    return (
-      <details>
-        <summary>Уточнить старую подготовку · решение Рефери</summary>
-        <p>{preparationStatusText(c.magic.preparation)}.</p>
-        <p>
-          Уточните окончание этой записи. Напряжение, предметы, оставшееся время
-          и журнал воздействий сохранятся.
-        </p>
-        <Select
-          label="Состояние прежней подготовки"
-          value={decision}
-          onChange={(v) => setDecision(v as typeof decision)}
-          options={[
-            { value: "", label: "Выберите состояние" },
-            { value: "interrupted", label: "Подготовка была прервана" },
-            { value: "cancelled", label: "Подготовка была отменена" },
-          ]}
-        />
-        <Field
-          label="Основание решения Рефери"
-          value={reason}
-          onChange={setReason}
-        />
-        <button
-          disabled={!reason.trim() || !decision}
-          onClick={() =>
-            change((d) =>
-              reviewLegacyPreparation(
-                d,
-                reason,
-                undefined,
-                undefined,
-                decision || undefined,
-              ),
-            )
-          }
-        >
-          Зафиксировать состояние записи
-        </button>
-      </details>
-    );
+  const saveDraft = () => {
+    const draft = { name: draftName, target: draftTarget, notes: draftNotes };
+    const error = effectDraftError(draft);
+    if (error) {
+      setDraftError(error);
+      return;
+    }
+    change((d) => {
+      applyEffectDraft(d, draft);
+    });
+    setDraftName("");
+    setDraftTarget("");
+    setDraftNotes("");
+    setDraftError("");
+    onCreatingChange?.(false);
+  };
+  const cancelDraft = () => {
+    setDraftName("");
+    setDraftTarget("");
+    setDraftNotes("");
+    setDraftError("");
+    onCreatingChange?.(false);
+  };
   return (
-    <details>
-      <summary>Уточнить старую подготовку · решение Рефери</summary>
-      <p>
-        Старое сохранение не доказывает момент завершения и обычный способ
-        сотворения. Подтвердите их и оставшийся срок. Напряжение сохранится.
-      </p>
-      <Field
-        label="Основание: подтверждено обычное сотворение"
-        value={reason}
-        onChange={setReason}
-      />
-      <Select
-        label="Единица оставшейся продолжительности"
-        value={kind}
-        onChange={(v) => setKind(v as DurationKind)}
-        options={durations}
-      />
-      <Num
-        label="Осталось времени по решению Рефери"
-        value={amount}
-        min={0}
-        onChange={setAmount}
-      />
-      <button
-        disabled={!reason.trim()}
-        onClick={() =>
-          change((d) => reviewLegacyPreparation(d, reason, amount, kind))
-        }
-      >
-        Подтвердить старое обычное сотворение
-      </button>
-    </details>
-  );
-}
-export function ActiveEffects(props: ScreenProps) {
-  const { c, change } = props;
-  const [endedOpen, setEndedOpen] = useState(false);
-  const [endedLimit, setEndedLimit] = useState(50);
-  const effects = c.magic.effects,
-    active = effects.filter(
-      (e) =>
-        e.active || ["pending", "suspended", "due"].includes(e.status ?? ""),
-    ),
-    activeSet = new Set(active),
-    ended = effects.filter((e) => !activeSet.has(e)),
-    oldPrep = c.magic.preparation?.reviewRequired;
-  if (!effects.length && !oldPrep) return null;
-  const content = (
-    <>
-      {oldPrep && <LegacyPreparation {...props} />}
-      {pendingMagicEvents(c).length > 0 && (
-        <p role="status">
-          Продвижение времени остановлено до разрешения результата, оплаты или
-          спасброска.
-        </p>
+    <Section title="Действующие воздействия">
+      {!active.length && !creating && (
+        <p className="empty">Действующих воздействий нет.</p>
       )}
-      {active.map((e) => (
-        <EffectRow {...props} key={e.id} e={e} />
-      ))}
-      {!!ended.length && (
-        <details onToggle={(event) => setEndedOpen(event.currentTarget.open)}>
-          <summary>Окончившиеся воздействия · {ended.length}</summary>
+      {active.map((e) => row(e, false))}
+      {creating && (
+        <div className="active-effect active-effect-draft">
+          <div className="fields two">
+            <Field
+              label="Название воздействия"
+              value={draftName}
+              onChange={(s) => {
+                setDraftName(s);
+                if (draftError) setDraftError("");
+              }}
+            />
+            <Field
+              label="Цель"
+              value={draftTarget}
+              onChange={setDraftTarget}
+            />
+          </div>
+          <Field
+            label="Сведения: условия, срок, поддержание и напоминания"
+            value={draftNotes}
+            multiline
+            onChange={setDraftNotes}
+          />
+          {draftError && (
+            <p className="hint" role="alert">
+              {draftError}
+            </p>
+          )}
+          <div className="toolbar effect-actions">
+            <button onClick={saveDraft}>Сохранить воздействие</button>
+            <button onClick={cancelDraft}>Отмена</button>
+          </div>
+        </div>
+      )}
+      {inactive.length > 0 && (
+        <details
+          onToggle={(event) => setEndedOpen(event.currentTarget.open)}
+        >
+          <summary>Завершённые воздействия · {inactive.length}</summary>
           {endedOpen && (
             <>
-              {ended.slice(0, endedLimit).map((e) => (
-                <EffectRow {...props} key={e.id} e={e} />
-              ))}
-              {ended.length > endedLimit && (
+              {historyPage(inactive, endedLimit).map((e) => row(e, true))}
+              {inactive.length > endedLimit && (
                 <button onClick={() => setEndedLimit((n) => n + 50)}>
-                  Показать ещё 50 воздействий
+                  Показать ещё 50
                 </button>
               )}
             </>
           )}
         </details>
       )}
-      <details>
-        <summary>Учёт игрового времени</summary>
-        <div className="toolbar">
-          <button onClick={() => change((d) => advanceTime(d, 1 / 600))}>
-            Учесть игровой раунд
-          </button>
-          <button onClick={() => change((d) => advanceTime(d, 1 / 60))}>
-            Учесть игровую минуту
-          </button>
-          <button onClick={() => change((d) => advanceTime(d, 1))}>
-            Учесть игровой час
-          </button>
-          <button onClick={() => change((d) => advanceTime(d, 24))}>
-            Учесть игровые сутки
-          </button>
-        </div>
-      </details>
-    </>
+    </Section>
   );
-  return <Section title="Действующие воздействия">{content}</Section>;
 }

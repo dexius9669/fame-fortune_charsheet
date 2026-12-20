@@ -10,7 +10,6 @@ import {
   strengthCategory,
   sum,
 } from "../engine/core";
-import { educationResult } from "../engine/education";
 import {
   buyItem,
   carrierLoads,
@@ -18,10 +17,14 @@ import {
   makeItem,
   makePrimary,
   movement,
+  personCarrier,
   returnPurchase,
   scores,
 } from "../engine/equipment";
-import { inheritanceMoney } from "../engine/inheritance";
+import {
+  formatInheritanceSilver,
+  inheritanceMoney,
+} from "../engine/inheritance";
 import {
   Check,
   Field,
@@ -33,15 +36,46 @@ import {
 } from "./shared";
 import {
   shopGoods,
+  shopWeaponModifiers,
   proficiencyLabel,
   purchaseReceipts,
   masteryFilterApplies,
+  availabilityName,
+  availabilityOf,
+  availabilityThreshold,
+  weaponOrderPrice,
 } from "../presentation/shop";
 import { gearHelp } from "../presentation/gear";
 import { undoPurchasePack } from "../engine/equipment";
+import { burdenName, porterLoadText } from "./inventory/presentation";
 
 export function travelRecommendations(c: ScreenProps["c"]) {
   return recommendations(c).map((x) => x.text);
+}
+/**
+ * S06: предпросмотр Нагрузки после массовой закупки. Степень и подпись берутся
+ * из движка, поэтому при одном тяжёлом доспехе видна причина ограничения.
+ */
+export function purchasePreview(
+  c: ScreenProps["c"],
+  destination: string,
+  goodId: string,
+  count: number,
+) {
+  const draft = structuredClone(c);
+  buyItem(draft, goodId, count, destination);
+  const next = movement(draft),
+    carrier = carrierLoads(draft).find((x) => x.id === destination);
+  return (
+    `После покупки: при себе ${next.load}/${next.capacity} · ${burdenName(next.rank, next.name)}` +
+    (carrier
+      ? ` · ${carrier.name} ${
+          personCarrier(carrier.kind)
+            ? porterLoadText(carrier)
+            : `${carrier.load}/${carrier.capacity} · ${burdenName(carrier.rank, carrier.encumbranceName)}${carrier.unsafe ? " · Превышена безопасная вместимость транспорта" : ""}`
+        }`
+      : "")
+  );
 }
 function ShopContent({
   c,
@@ -59,11 +93,18 @@ function ShopContent({
     [bulk, setBulk] = useState(""),
     [bulkCount, setBulkCount] = useState(1);
   const money = moneyValue(c.money),
-    education = educationResult(c),
+    weaponModifiers = shopWeaponModifiers(c),
     creation = c.mode === "creation",
     capitalReady =
       !creation || !!c.generation.capitalRoll || c.generation.manual;
-  const goods = shopGoods(c, query, category, masteredOnly, affordableOnly);
+  const goods = shopGoods(
+    c,
+    query,
+    category,
+    masteredOnly,
+    affordableOnly,
+    weaponModifiers,
+  );
   const receipts = useMemo(() => purchaseReceipts(c), [c]);
   const suggested = c.items.find((x) => x.id === suggestion);
   const purchase = (id: string, count = 1, wear = false) => {
@@ -75,7 +116,7 @@ function ShopContent({
       if (
         creation &&
         destination === "self" &&
-        education.weaponModifiers[good.training ?? ""] === 1 &&
+        weaponModifiers[good.training ?? ""] === 1 &&
         bought &&
         !bought.primary &&
         good.category === "weapon" &&
@@ -102,15 +143,7 @@ function ShopContent({
     bulkCount > 0
   ) {
     try {
-      const draft = structuredClone(c);
-      buyItem(draft, selectedGood.id, bulkCount, destination);
-      const next = movement(draft),
-        carrier = carrierLoads(draft).find((x) => x.id === destination);
-      projected =
-        `После покупки: при себе ${next.load}/${next.capacity} · ${next.rank ? next.name : "Не обременён"}` +
-        (carrier
-          ? ` · ${carrier.name} ${carrier.load}/${carrier.capacity} · ${carrier.rank ? carrier.encumbranceName : "Не обременён"}${carrier.unsafe ? " · Превышена безопасная вместимость транспорта" : ""}`
-          : "");
+      projected = purchasePreview(c, destination, selectedGood.id, bulkCount);
     } catch {
       /* The purchase command validates the input. */
     }
@@ -146,7 +179,11 @@ function ShopContent({
             { value: "stashed", label: "Хранилище" },
             ...carrierLoads(c).map((x) => ({
               value: x.id,
-              label: `${x.name} — ${x.load}/${x.capacity}`,
+              label: `${x.name} — ${
+                personCarrier(x.kind)
+                  ? porterLoadText(x)
+                  : `${x.load}/${x.capacity}`
+              }`,
             })),
           ]}
           onChange={setDestination}
@@ -168,7 +205,8 @@ function ShopContent({
           </button>
           {inheritanceMoney(c) > 0 && (
             <p className="hint">
-              Наследство уже учтено: {formatMoney(inheritanceMoney(c))}.
+              Наследство уже учтено:{" "}
+              {formatInheritanceSilver(inheritanceMoney(c))}
             </p>
           )}
         </div>
@@ -183,7 +221,7 @@ function ShopContent({
               : c.generation.manual
                 ? "введён вручную"
                 : "не определён"}{" "}
-            · Наследство: {formatMoney(inheritanceMoney(c))} · Потрачено:{" "}
+            · Наследство: {formatInheritanceSilver(inheritanceMoney(c))} · Потрачено:{" "}
             {formatMoney(sum(c.items.map((x) => x.paidBronze)))}
           </p>
           {receipts.map((r) => (
@@ -262,6 +300,12 @@ function ShopContent({
           onChange={setAffordableOnly}
         />
       </div>
+      {creation && (
+        <p className="micro">
+          При создании доступность товаров не проверяется; категория доступности
+          указана для справки.
+        </p>
+      )}
       <div className="shop-list">
         {goods.map((g) => {
           const history = receipts.filter((r) => r.parts[0].catalogId === g.id),
@@ -272,10 +316,12 @@ function ShopContent({
               : history.find((r) => !r.reason)?.packReason ||
                 history.at(-1)?.packReason ||
                 "Начальных покупок этого товара нет",
-            trained = education.weaponModifiers[g.training ?? ""] ?? -1,
+            trained = weaponModifiers[g.training ?? ""] ?? -1,
             heavy =
               ["armor", "shield", "weapon"].includes(g.category) &&
               (g.grade ?? 0) > strengthCategory(scores(c).strength),
+            availability = availabilityOf(g),
+            orderPrice = weaponOrderPrice(g),
             buyReason = reasonFor(g.priceBronze),
             open = expanded === g.id;
           return (
@@ -300,6 +346,7 @@ function ShopContent({
                 <span>
                   Нагрузка {g.load === null ? "по условиям перевозки" : g.load}
                 </span>
+                <span>Доступность: {availabilityName(g)}</span>
                 {g.category === "weapon" && (
                   <span className={trained === 1 ? "positive" : ""}>
                     {proficiencyLabel(trained)}
@@ -368,6 +415,21 @@ function ShopContent({
                     {gearHelp(g) ||
                       "Обычная вещь; применение зависит от обстоятельств."}
                   </p>
+                  <p className="hint">
+                    Доступность: {availabilityName(g)} ·{" "}
+                    {availabilityThreshold(availability)}
+                    {!creation &&
+                      "; наличие и проверку 2к6 определяет Рефери, покупка не блокируется."}
+                  </p>
+                  {orderPrice !== null &&
+                    availabilityOf(g) !== "common" && (
+                      <p className="hint">
+                        Если оружия нет в наличии, заказ у мастера:{" "}
+                        {formatMoney(orderPrice)} (+50% к исходной цене{" "}
+                        {formatMoney(g.priceBronze!)}). Обычное наличие
+                        оплачивается по обычной цене.
+                      </p>
+                    )}
                   {heavy && (
                     <p className="danger">
                       {g.category === "armor"
@@ -377,7 +439,12 @@ function ShopContent({
                           : "Штраф к атаке; особые преимущества ограничены."}
                     </p>
                   )}
-                  {g.ranges && <p>Дальность: {g.ranges.join(" / ")} м.</p>}
+                  {g.ranges && (
+                    <p>
+                      Дальность: {g.ranges.join(" / ")} м
+                      {g.rate ? ` · ${g.rate}` : ""}.
+                    </p>
+                  )}
                   {!creation &&
                     destination === "self" &&
                     canEquip(makeItem(g.id)) && (
@@ -429,6 +496,10 @@ function ShopContent({
               ? "Цена Рефери"
               : formatMoney(selectedGood.priceBronze * bulkCount)}{" "}
             · {selectedGood.packSize * bulkCount} шт.
+          </p>
+          <p className="hint">
+            Доступность: {availabilityName(selectedGood)} ·{" "}
+            {availabilityThreshold(availabilityOf(selectedGood))}.
           </p>
           {reasonFor(selectedGood.priceBronze, bulkCount) && (
             <p className="hint">

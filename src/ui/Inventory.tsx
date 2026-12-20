@@ -1,5 +1,6 @@
 import { InventoryWallet } from "./inventory/InventoryWallet";
 import { InventoryCarriers } from "./inventory/InventoryCarriers";
+import { InventoryPorters } from "./inventory/InventoryPorters";
 import { InventoryStockGroup } from "./inventory/InventoryStockGroup";
 import { LogisticsSummary } from "./inventory/LogisticsSummary";
 import {
@@ -19,6 +20,7 @@ import { loadView } from "../engine/expedition";
 
 import { useState } from "react";
 import { Shop } from "./Shop";
+import { NaturalMaterialsCatalog } from "./inventory/NaturalMaterials";
 
 import { type Item } from "../model/character";
 
@@ -117,6 +119,7 @@ export function Inventory(props: ScreenProps) {
       <Shop {...props} />
       <LogisticsSummary c={c} />
       <InventoryWallet {...props} carriers={carriers} />
+      <NaturalMaterialsCatalog {...props} />
       <Section
         title="Имущество"
         aside={
@@ -171,6 +174,12 @@ export function Inventory(props: ScreenProps) {
             ))}
         </details>
       </Section>
+      <InventoryPorters
+        {...props}
+        carriers={carriers}
+        rows={rows}
+        renderStock={renderStock}
+      />
       <InventoryCarriers
         {...props}
         carriers={carriers}

@@ -4,8 +4,14 @@ export {
   arts,
   syncArts,
   traditionMultiplier,
+  personalFormulaCosts,
+  type PersonalFormulaMode,
   faeSequence,
   formulaLearningErrors,
+  formulaLearningDays,
+  formulaPending,
+  formulaLearningStatus,
+  startFormulaStudy,
   starterFormulas,
 } from "./magic/knowledge";
 export {
@@ -13,52 +19,29 @@ export {
   itemPool,
   assistanceAvailable,
   spellSaveModifier,
-  maintenanceCost,
-  maintenanceSupport,
+  maintenanceReference,
+  maintenanceCostNote,
+  specialMaintenanceCosts,
   addStrainIncrease,
   enchantmentUsage,
 } from "./magic/resources";
 export {
-  startCast,
-  interruptCast,
-  reconcilePreparation,
-  advancePreparation,
-  restoreMindControl,
-} from "./magic/preparation";
-export {
-  pendingMagicEvents,
+  addMagicEffect,
+  removeMagicEffect,
   type MagicEffect,
-  durationFromText,
-  makeEffect,
-  ensurePreparationEffect,
-  resolveMagicEffect,
-  endMagicEffect,
-  stopItemEffect,
 } from "./magic/effects";
 export {
-  advanceTime,
-  rest,
-  exertion,
-  planMaintenance,
-  declineMaintenance,
-  payMaintenance,
-  resolveResistance,
-  tickMagicRound,
-  reconcileMagicItems,
-  beginEncounter,
-  endEncounter,
-} from "./magic/time";
-export {
-  useScroll,
-  activateTalisman,
-  activateRenewable,
-  triggerWard,
-  rechargeWard,
-  applyAmuletProperty,
-  recordEmeraldProfit,
-} from "./magic/item-use";
-export {
   normalizeMagicEffects,
-  reviewLegacyPreparation,
-  reviewLegacyEffect,
+  hasLegacyMagicData,
 } from "./magic/legacy";
+export {
+  permanentConsecrationCost,
+  householdEnchantmentCosts,
+  recordEnchantment,
+  setEnchantmentExcluded,
+  setEnchantmentActive,
+  recordPermanentConsecration,
+  dedicatedWeaponBonus,
+  weaponAnnualCost,
+  weaponDedicationSummary,
+} from "./magic/inscription";

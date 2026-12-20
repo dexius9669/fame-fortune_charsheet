@@ -18,6 +18,13 @@ export function gearHelp(g: Gear): string {
     buckler: "+1 к БЗ только в ближнем бою.",
     shield: "+1 к БЗ с фронта.",
     "shield-heavy": "+2 к БЗ с фронта; только для сильных Персонажей.",
+    "horse-armor": "Конная броня: +3 к БЗ, Нагрузка 4.",
+    kaltrops: "Заграждение против пешего движения; см. правила схватки.",
+    fodder: "Корм для животных, одна единица фуража.",
+    "ration-tinned": "Сушёный паёк на 7 дней.",
   };
-  return byId[g.id] || g.body || g.loadText || "";
+  if (byId[g.id]) return byId[g.id];
+  if (/^\d+(?:[.,]\d+)?$/.test(g.body.trim()))
+    return g.loadText ? `Нагрузка: ${g.loadText}` : "";
+  return g.body || g.loadText || "";
 }

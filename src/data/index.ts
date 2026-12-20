@@ -7,6 +7,12 @@ export type SpellGroup =
   | "dark"
   | "song"
   | "rune";
+export type Availability =
+  | "common"
+  | "uncommon"
+  | "rare"
+  | "very-rare"
+  | "unavailable";
 export interface Spell {
   id: string;
   name: string;
@@ -37,10 +43,14 @@ export interface Gear {
   ranged?: boolean;
   piercing?: boolean;
   rate?: string;
+  availability?: Availability;
+  heavyVsArmor?: "superheavy";
+  heavyWhenTwoHands?: boolean;
   capacity?: number;
   speed?: number;
   feed?: number;
   water?: number;
+  armorLoad?: number;
   loadText?: string;
 }
 export interface Course {
@@ -56,12 +66,17 @@ export interface Course {
   category: string;
   weapon?: string;
 }
-export interface RuleSection {
+export interface NaturalMaterial {
   id: string;
-  title: string;
-  depth: number;
-  line: number;
+  name: string;
+  category: "plant" | "animal" | "mineral";
+  availability: {
+    unawakened: string;
+    awakened: string;
+  } | null;
+  awakeningRequired: boolean;
   body: string;
+  line: number;
 }
 export interface MagicDefinition {
   id: string;
@@ -88,6 +103,7 @@ export const catalogs = raw as unknown as {
   magicItems: MagicDefinition[];
   inheritanceSwordBody: string;
   traditions: Tradition[];
+  naturalMaterials: NaturalMaterial[];
 };
 export const gearById = Object.fromEntries(catalogs.gear.map((x) => [x.id, x]));
 export const courseById = Object.fromEntries(
@@ -95,6 +111,9 @@ export const courseById = Object.fromEntries(
 );
 export const spellById = Object.fromEntries(
   catalogs.spells.map((x) => [x.id, x]),
+);
+export const naturalMaterialById = Object.fromEntries(
+  catalogs.naturalMaterials.map((x) => [x.id, x]),
 );
 export const groupNames: Record<SpellGroup, string> = {
   common: "Общие Чары",
@@ -118,4 +137,5 @@ export const categoryNames: Record<string, string> = {
   "animal-armor": "Броня животных",
   amulet: "Амулеты",
   talisman: "Талисманы",
+  "natural-material": "Природные материалы",
 };

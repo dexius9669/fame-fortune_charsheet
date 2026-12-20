@@ -1,63 +1,40 @@
-import { MagicItems } from "./MagicItems";
+import { AppliedItemProperties } from "./AppliedItemProperties";
 import { ActiveEffects } from "./MagicEffects";
 import { useState } from "react";
 import { traits, traitNames } from "../model/character";
-import { fatigueState, plus, weakened } from "../engine/core";
+import { fatigueState, plus, weakenedActive, woundLimit } from "../engine/core";
 import {
   addWounds,
-  ammunitionType,
-  containerCapacity,
-  containerCount,
-  containerType,
-  consumeSupply,
-  fillContainer,
   healWounds,
   healthStatus,
-  inventoryName,
-  itemDefinition,
-  owned,
   scores,
-  setWater,
+  woundsWouldKill,
 } from "../engine/equipment";
-import { beginEncounter, endEncounter } from "../engine/magic";
 import { Identity } from "./Identity";
 import { Checks } from "./Checks";
 import { combatConditions, Derived, Health } from "./Sheet";
 import { Armament } from "./Armament";
 import { Errors, Modal, Section, type ScreenProps } from "./shared";
-import { LogisticsSummary } from "./inventory/LogisticsSummary";
 import { characterWarnings } from "../engine/character";
-import { ReceiveStockButton } from "./StockControls";
+import { SheetSupplies } from "./SheetSupplies";
+import { SheetEducation } from "./SheetEducation";
+import { SheetNotes } from "./SheetNotes";
+import { numberText } from "./text";
 
-const supplies = new Set([
-  "torches",
-  "oil",
-  "ration",
-  "ration-tinned",
-  "waterskin",
-  "arrows",
-  "bolts",
-  "stones",
-  "javelins",
-]);
-
-export function Overview(props: ScreenProps & { openInventory: () => void }) {
-  const { c, change, openInventory } = props;
+export function Overview(
+  props: ScreenProps & { openInventory: () => void; openMagic?: boolean },
+) {
+  const { c, change, notice, openInventory, openMagic } = props;
   const [editor, setEditor] = useState("");
   const [conditionId, setConditionId] = useState("");
+  const [creatingEffect, setCreatingEffect] = useState(false);
+  const [confirmingWound, setConfirmingWound] = useState(false);
   const values = scores(c);
-  const stock = c.items.filter(
-    (x) =>
-      x.location === "self" &&
-      ["owned", "used"].includes(x.status) &&
-      (supplies.has(itemDefinition(x).id) || !!ammunitionType(x)),
-  );
-  const containers = owned(c).filter(
-    (x) => x.location === "self" && containerType(x),
-  );
   const activeConditions = c.vitals.conditions.filter((x) => x.active);
   const fixedConditions = combatConditions.filter((x) => c.combat[x.key]);
   const fatigue = ["Отдохнувший", "Утомлённый", "Изнурённый"][fatigueState(c)];
+  const state = healthStatus(c),
+    limit = woundLimit(c);
 
   return (
     <>
@@ -82,25 +59,40 @@ export function Overview(props: ScreenProps & { openInventory: () => void }) {
         </dl>
       </section>
 
+      <AppliedItemProperties {...props} />
+
+      <SheetEducation {...props} openMagic={openMagic} />
+
       <Section
         title="Состояние"
         aside={
-          <button
-            className="text-button"
-            onClick={() => {
-              setConditionId("");
-              setEditor("conditions");
-            }}
-          >
-            Добавить состояние
-          </button>
+          <div className="section-actions">
+            <button
+              className="text-button"
+              onClick={() => {
+                setConditionId("");
+                setEditor("conditions");
+              }}
+            >
+              Добавить состояние
+            </button>
+            <button
+              className="text-button"
+              onClick={() => setCreatingEffect(true)}
+            >
+              Добавить воздействие
+            </button>
+          </div>
         }
       >
         <div className="state-row">
           <p className="state-line">
-            <strong>{healthStatus(c)}</strong>
+            <strong>{state}</strong>
+            <span>
+              · Ранения {numberText(c.vitals.wounds)} / {numberText(limit)}
+            </span>
             <span>· {fatigue}</span>
-            {weakened(c) && (
+            {state !== "Погиб" && weakenedActive(c) && (
               <span>
                 · Ослаблен: −2 к применимым действиям, скорость не быстрее
                 половины
@@ -110,30 +102,22 @@ export function Overview(props: ScreenProps & { openInventory: () => void }) {
           <div className="context-actions" aria-label="Действия состояния">
             <button
               className="danger-button"
-              onClick={() => change((d) => addWounds(d, 1))}
+              disabled={state === "Погиб"}
+              onClick={() => {
+                // Подтверждение нужно только для нажатия, которое приведёт к гибели.
+                if (woundsWouldKill(c, 1)) setConfirmingWound(true);
+                else change((d) => addWounds(d, 1));
+              }}
             >
               Ранение +1
             </button>
             <button
-              disabled={c.vitals.wounds === 0 || healthStatus(c) === "Погиб"}
+              disabled={c.vitals.wounds === 0 || state === "Погиб"}
               onClick={() => change((d) => healWounds(d, 1))}
             >
               Лечение −1
             </button>
             <button onClick={() => setEditor("rest")}>Отдых и усталость</button>
-            <button
-              onClick={() =>
-                change((d) =>
-                  c.combat.inEncounter === true
-                    ? endEncounter(d)
-                    : beginEncounter(d),
-                )
-              }
-            >
-              {c.combat.inEncounter === true
-                ? "Завершить схватку"
-                : "Начать схватку"}
-            </button>
           </div>
         </div>
         {(activeConditions.length > 0 || fixedConditions.length > 0) && (
@@ -162,7 +146,7 @@ export function Overview(props: ScreenProps & { openInventory: () => void }) {
                 {x.physical ? ` · физические ${plus(x.physical)}` : ""}
                 {x.defense ? ` · защита ${plus(x.defense)}` : ""}
                 {x.speed < 1 ? ` · скорость ×${x.speed}` : ""}
-                {x.blocksMagic ? " · подготовка магии недоступна" : ""}
+                {x.blocksMagic ? " · магия недоступна" : ""}
                 <button
                   className="text-button"
                   aria-label={`Изменить состояние: ${x.name}`}
@@ -203,122 +187,20 @@ export function Overview(props: ScreenProps & { openInventory: () => void }) {
           </button>
         }
       >
-        {containers.length > 0 && (
-          <div className="supplies-list">
-            {containers.map((x) => (
-              <div className="supply-row" key={x.id}>
-                <span className="supply-name">
-                  <b>{x.name}</b>
-                  <small>
-                    {containerType(x) === "arrows" ? "стрелы" : "болты"}
-                  </small>
-                </span>
-                <span className="supply-controls">
-                  <b className="item-qty">
-                    {containerCount(c, x.id)}/{containerCapacity(x)}
-                  </b>
-                  <button
-                    disabled={
-                      containerCount(c, x.id) >= containerCapacity(x) ||
-                      !owned(c).some(
-                        (v) =>
-                          v.location === "self" &&
-                          !v.containerId &&
-                          ammunitionType(v) === containerType(x),
-                      )
-                    }
-                    onClick={() => change((d) => fillContainer(d, x.id))}
-                  >
-                    Наполнить
-                  </button>
-                </span>
-                <button className="text-button" onClick={openInventory}>
-                  Переложить
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-        {stock.length > 0 ? (
-          <div className="supplies-list">
-            {stock.map((x) => {
-              const water = itemDefinition(x).id === "waterskin",
-                available =
-                  x.quantity > 0 && x.status === "owned" && (!water || x.full),
-                kind =
-                  ammunitionType(x) === "bolts"
-                    ? "болт"
-                    : ammunitionType(x) === "arrows"
-                      ? "стрела"
-                      : inventoryName(x);
-              return (
-                <div className="supply-row" key={x.id}>
-                  <span className="supply-name">
-                    <b>{x.name}</b>
-                    <small>
-                      {water
-                        ? x.full
-                          ? "Полный"
-                          : "Пустой"
-                        : x.containerId
-                          ? "в ёмкости"
-                          : "при себе"}
-                    </small>
-                  </span>
-                  <span className="supply-controls">
-                    <button
-                      aria-label={
-                        water
-                          ? "Выпить воду из бурдюка"
-                          : `Израсходовать: ${kind}`
-                      }
-                      disabled={!available}
-                      onClick={() => change((d) => consumeSupply(d, x.id))}
-                    >
-                      −
-                    </button>
-                    <b className="item-qty">{x.quantity}</b>
-                    {water ? (
-                      <button
-                        aria-label="Наполнить бурдюк"
-                        onClick={() => change((d) => setWater(d, x.id, 1))}
-                      >
-                        +
-                      </button>
-                    ) : (
-                      <ReceiveStockButton c={c} change={change} id={x.id} />
-                    )}
-                  </span>
-                  <button className="text-button" onClick={openInventory}>
-                    Переложить
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          !containers.length && (
-            <p className="empty">
-              Припасов при себе нет. Запас воды, пищи и боеприпасов ведётся в
-              имуществе.
-            </p>
-          )
-        )}
-        <p className="micro">
-          «+» фиксирует фактически полученный предмет, а не покупку. Стоимость
-          покупок учитывается в имуществе.
-        </p>
+        <SheetSupplies c={c} change={change} notice={notice} />
       </Section>
 
-      <LogisticsSummary c={c} />
       <Errors errors={characterWarnings(c)} title="Условия снаряжения" />
 
-      <MagicItems {...props} />
-      <ActiveEffects {...props} />
+      <ActiveEffects
+        {...props}
+        creating={creatingEffect}
+        onCreatingChange={setCreatingEffect}
+      />
+      <SheetNotes {...props} />
       <details className="section details">
-        <summary>Биография и заметки</summary>
+        <summary>Биография</summary>
         <p>{c.identity.background || "Предыстория пока не записана."}</p>
-        <p>{c.identity.notes}</p>
         <div className="toolbar">
           <button onClick={() => setEditor("identity")}>
             Изменить Черты и биографию
@@ -351,6 +233,48 @@ export function Overview(props: ScreenProps & { openInventory: () => void }) {
           {editor === "derived" && <Derived {...props} />}
         </Modal>
       )}
+      {confirmingWound && (
+        <DeathConfirm
+          wounds={c.vitals.wounds}
+          limit={limit}
+          cancel={() => setConfirmingWound(false)}
+          confirm={() => {
+            change((d) => addWounds(d, 1));
+            setConfirmingWound(false);
+          }}
+        />
+      )}
     </>
+  );
+}
+
+/** Гибель подтверждают только тогда, когда нажатие действительно её вызовет. */
+export function DeathConfirm({
+  wounds,
+  limit,
+  confirm,
+  cancel,
+}: {
+  wounds: number;
+  limit: number;
+  confirm: () => void;
+  cancel: () => void;
+}) {
+  return (
+    <Modal title="Последнее ранение" close={cancel}>
+      <p>
+        Ранения {numberText(wounds)} / {numberText(limit)}. После этого нажатия
+        Персонаж погибнет; обычное лечение не возвращает погибшего к жизни.
+      </p>
+      <p className="hint">
+        Если ранение введено по ошибке, выберите «Отмена»: лист не изменится.
+      </p>
+      <div className="toolbar">
+        <button className="danger-button" onClick={confirm}>
+          Записать ранение
+        </button>
+        <button onClick={cancel}>Отмена</button>
+      </div>
+    </Modal>
   );
 }

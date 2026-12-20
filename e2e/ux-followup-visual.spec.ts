@@ -39,7 +39,10 @@ for (const theme of ["dark", "light"]) {
         await page.getByLabel("Закрыть диалог").click();
       }
       await page.locator(".checks > summary").click();
-      await page.getByText("Формы Безумия · к6", { exact: true }).click();
+      if (phase === "after")
+        await expect(page.locator(".checks")).not.toContainText(
+          "Формы Безумия",
+        );
       await page.locator(".checks").screenshot({ path: `${path}-checks.png` });
       for (const name of ["Добавить состояние", "Отдых и усталость"]) {
         await page.getByRole("button", { name, exact: true }).click();
@@ -56,16 +59,10 @@ for (const theme of ["dark", "light"]) {
           page.getByLabel("Атакующее существо владеет магией"),
         ).toHaveCount(0);
       }
-      await page
-        .locator(".tab-bar")
-        .getByRole("button", { name: "Образование", exact: true })
-        .click();
-      const education = page.locator("details.section").filter({
-        has: page.locator("summary", {
-          hasText: "Дополнительно: свои курсы",
-        }),
+      const education = page.locator("section.section").filter({
+        has: page.getByRole("heading", { name: "Образование", exact: true }),
       });
-      await education.locator(":scope > summary").click();
+      await expect(education).toBeVisible();
       await education.screenshot({ path: `${path}-education-editor.png` });
       await importCharacter(page, followupMage(true), "mage.json");
       await page.locator("main").screenshot({ path: `${path}-effects.png` });

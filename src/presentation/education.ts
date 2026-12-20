@@ -1,5 +1,6 @@
 import { catalogs, courseById, type Course } from "../data";
 import type { Character } from "../model/character";
+import { creationEducationReady } from "../engine/core";
 import {
   courseNeedsTopic,
   educationResult,
@@ -21,12 +22,19 @@ const summaries: Record<string, string> = {
   wrestling: "Захваты, броски и удержания",
   unarmed: "Удары руками, ногами, локтями и коленями",
   veterinary: "Уход и лечение животных знакомого вида",
-  "animal-training": "Обучение знакомых домашних животных",
+  "animal-training": "Дрессировка животных выбранного вида и обучение командам",
   "ship-role": "Выбранная роль в управлении судном",
   ranger: "Охота, следопытство, добыча пропитания, ручной топор",
   sailor: "Судовая практика, кинжал, плавание и язык морского общения",
   merchant: "Торговля, арифметика, грамотность на одном известном языке",
-  engineer: "Строительство, арифметика, грамотность",
+  engineer: "Инженерное дело выбранной области, арифметика, грамотность.",
+  "craft:каменщик":
+    "Каменная кладка, кирпич, раствор и оценка состояния кладки",
+  "craft:кораблестроитель":
+    "Судовое снаряжение, ремонт и постройка деревянных судов по проекту",
+  "craft:контрабандист":
+    "Тайники, сокрытие и маскировка грузов, обнаружение спрятанного",
+  "craft:слежка": "Скрытное наблюдение и преследование в поселениях",
   sorcery:
     "Колдовство, грамотность, арифметика, магический язык и три Общие формулы",
   "soldier-spear": "Копьё, кинжал и Владение Щитом",
@@ -49,6 +57,27 @@ export function courseSummary(course: Course) {
       ?.slice(0, 170) || course.requirements
   );
 }
+export const educationCategories = [
+  "Все",
+  "Профессии",
+  "Оружие",
+  "Умения",
+  "Ремёсла",
+  "Языки",
+  "Магия",
+];
+export function matchesCourseCategory(course: Course, category: string) {
+  return (
+    category === "Все" ||
+    (category === "Языки" && ["literacy", "language"].includes(course.id)) ||
+    (category === "Ремёсла" && course.category === "Ремёсла и занятия") ||
+    (category === "Умения" &&
+      ["Общее образование", "Физическая и военная подготовка"].includes(
+        course.category,
+      )) ||
+    course.category === category
+  );
+}
 export function defaultTopic(c: Character, id: string) {
   return ["literacy", "merchant", "sorcery"].includes(id)
     ? c.identity.nativeLanguage
@@ -60,7 +89,8 @@ export function defaultTopic(c: Character, id: string) {
 }
 export const needsTopic = courseNeedsTopic;
 export function courseTopics(c: Character, id: string) {
-  if (id === "engineer") return ["Гражданская", "Военная"];
+  if (id === "engineer")
+    return ["Гражданская", "Военная", "Морская гражданская", "Морская военная"];
   if (id === "soldier-bow") return ["shortbow", "longbow", "compositebow"];
   if (id === "literacy" || id === "merchant")
     return languageList(c)
@@ -68,13 +98,20 @@ export function courseTopics(c: Character, id: string) {
       .map((x) => x.name);
   return null; // An open specialization is entered by the player, never invented.
 }
+export interface EducationOptions {
+  familiar?: boolean;
+  agreedDays?: number | null;
+  studiedDays?: number;
+}
 export function educationOffer(
   c: Character,
   course: Course,
   topic = defaultTopic(c, course.id),
   partial = false,
+  options: EducationOptions = {},
 ) {
   const education = educationResult(c);
+  const ready = creationEducationReady(c);
   // A trained military archer learns another bow via the existing weapon
   // course, rather than repeating military service and the dagger training.
   const target =
@@ -82,8 +119,10 @@ export function educationOffer(
       ? (courseById["weapon:" + topic] ?? course)
       : course;
   const entry = makeStudy(c, target.id, topic);
-  entry.requirementsConfirmed = true; // Preview only; availability of a teacher is confirmed separately.
+  if (options.familiar !== undefined) entry.familiar = options.familiar;
+  if (options.agreedDays !== undefined) entry.agreedDays = options.agreedDays;
   const plan = planCourse(c, entry, education.known);
+  entry.assignedDays = plan.days;
   const same = c.education.some(
     (x) =>
       x.courseId === target.id &&
@@ -98,36 +137,48 @@ export function educationOffer(
     (plan.days + Math.min(entry.creditDays, plan.fullDays)) / 2 -
       Math.min(entry.creditDays, plan.fullDays),
   );
-  if (partial) {
-    entry.completed = false;
-    entry.studiedDays = half;
+  const time = partial ? half : (options.studiedDays ?? plan.days);
+  if (c.mode === "creation" || partial) {
+    entry.studiedDays = time;
+    entry.completed = time === plan.days;
   }
   const simulation = { ...c, education: [...c.education, entry] };
-  const errors = educationResult(simulation).entries.at(-1)?.errors ?? [];
-  const acquired = educationResult({
-    ...c,
-    education: [
-      ...c.education,
-      { ...entry, completed: !partial || entry.completed },
-    ],
-  }).entries.at(-1)!;
-  const time = partial ? half : plan.days;
+  // Requirements confirmation is a campaign completion gate, not a blocker for
+  // offering/adding a course; the stored entry keeps its real flag value.
+  const result = educationResult(simulation).entries.at(-1)!;
+  const errors = result.issues
+    .filter((issue) => issue.code !== "requirements_unconfirmed")
+    .map((issue) => issue.message);
+  const acquired =
+    c.mode === "campaign" && !partial
+      ? educationResult({
+          ...c,
+          education: [...c.education, { ...entry, completed: true }],
+        }).entries.at(-1)!
+      : result;
   const budgetError = c.mode === "creation" && time > education.remaining;
   const topicRequired = needsTopic(target.id) && !topic.trim();
   const topicErrors = errors.filter(
-    (x) => !/Укажите язык|сначала необходимо знать устный язык/.test(x),
+    (x) =>
+      !/Укажите (?:тему, язык, область или специальность курса|язык)|сначала необходимо знать устный язык/.test(
+        x,
+      ),
   );
   const reason = same
     ? "Уже выбрано"
     : plan.duplicate
       ? "Входит в освоенную подготовку"
-      : errors.length
-        ? errors.join(" ")
-        : budgetError
-          ? "Недостаточно времени"
-          : plan.days < plan.fullDays
-            ? plan.reason
-            : "Доступно";
+      : !ready
+        ? "Сначала определите происхождение и возраст."
+        : errors.length
+          ? errors.join(" ")
+          : topicRequired
+            ? "Укажите тему, язык, область или специальность курса."
+            : budgetError
+              ? "Недостаточно времени"
+              : plan.days < plan.fullDays
+                ? plan.reason
+                : "Доступно";
   return {
     entry,
     plan,
@@ -141,12 +192,14 @@ export function educationOffer(
     gains: acquired.grants.filter((id) => !education.known.has(id)),
     weaponModifiers: acquired.weaponModifiers,
     configurable:
+      ready &&
       topicRequired &&
       !same &&
       !plan.duplicate &&
       !topicErrors.length &&
       !budgetError,
     available:
+      ready &&
       !topicRequired &&
       !same &&
       !plan.duplicate &&
@@ -159,11 +212,12 @@ export function educationAvailability(
   c: Character,
   course: Course,
   partial = false,
+  options: EducationOptions = {},
 ) {
   const topics = courseTopics(c, course.id);
   const offers = (topics ?? [defaultTopic(c, course.id)]).map((topic) => ({
     topic,
-    offer: educationOffer(c, course, topic, partial),
+    offer: educationOffer(c, course, topic, partial, options),
   }));
   const chosen =
     offers.find((x) => x.offer.available || x.offer.configurable) ?? offers[0];
@@ -191,7 +245,9 @@ export function weaponName(id: string) {
       .filter((g) => g.training === id)
       .map((g) => g.name)
       .join(" / ") ||
-    catalogs.courses.find((x) => x.weapon === id)?.name ||
+    catalogs.courses
+      .find((x) => x.weapon === id)
+      ?.name.replace(/^Владение:\s*/, "") ||
     "Оружейная подготовка"
   );
 }
@@ -208,7 +264,7 @@ export function educationTopicLabel(id: string) {
   if (id === "engineer") return "Инженерная область";
   if (id === "soldier-bow") return "Вид лука";
   if (id === "language") return "Изучаемый язык";
-  if (id === "riding") return "Вид животного";
+  if (id === "riding" || id === "animal-training") return "Вид животного";
   if (id === "lore") return "Область знаний";
   if (id === "sailor") return "Язык морского общения";
   return "Область подготовки";

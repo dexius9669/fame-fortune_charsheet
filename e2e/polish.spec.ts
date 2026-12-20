@@ -245,34 +245,39 @@ test("POL: одинаковая вместимость в имуществе и 
   const quiver = c.items.find((x) => x.catalogId === "quiver")!,
     arrows = c.items.find((x) => x.catalogId === "arrows")!;
   await load(page, c);
-  const supplies = page.locator(".supply-row").filter({
-    has: page.getByRole("button", {
-      name: "Записать полученное: Стрелы, 20 шт.",
-      exact: true,
-    }),
-  });
+  // Ёмкость колчана на листе та же, что в имуществе: 20/20 в колчане.
+  const supplies = page.locator(".supply-row").filter({ hasText: "Стрелы" });
+  await expect(supplies).toContainText("20/20 в колчане");
+  await expect(supplies).not.toContainText("в запасе");
+  // Запись полученного и пополнение колчана остались только в имуществе.
   await expect(
-    supplies.getByRole("button", {
-      name: "Записать полученное: Стрелы, 20 шт.",
-      exact: true,
-    }),
-  ).toBeDisabled();
+    supplies.getByRole("button", { name: /Записать полученное/ }),
+  ).toHaveCount(0);
+  await expect(
+    supplies.getByRole("button", { name: "Наполнить", exact: true }),
+  ).toHaveCount(0);
   await page.setViewportSize({ width: 320, height: 900 });
-  await supplies.locator(".stock-limit > summary").click();
-  const reasonBox = await supplies.locator(".stock-limit > p").boundingBox();
-  expect(reasonBox!.x).toBeGreaterThanOrEqual(0);
-  expect(reasonBox!.x + reasonBox!.width).toBeLessThanOrEqual(320);
-  await supplies.locator(".stock-limit > summary").click();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).toBe(true);
   await supplies
     .getByRole("button", { name: "Израсходовать: стрела", exact: true })
     .click();
-  await supplies
+  await expect(supplies).toContainText("19/20 в колчане");
+  expect(containerCount(await saved(page), quiver.id)).toBe(19);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  // Пополнение колчана до предела — поштучно, в имуществе.
+  await page.getByRole("button", { name: "Имущество", exact: true }).click();
+  await page
+    .locator('.container-contents [data-catalog="arrows"]')
     .getByRole("button", {
       name: "Записать полученное: Стрелы, 20 шт.",
       exact: true,
     })
     .click();
   expect(containerCount(await saved(page), quiver.id)).toBe(20);
+  await page.getByRole("button", { name: "Персонаж", exact: true }).click();
+  await expect(supplies).toContainText("20/20 в колчане");
   await page
     .locator(".weapon-row")
     .filter({ hasText: "Лук, короткий" })
@@ -309,6 +314,7 @@ test("POL: одинаковая вместимость в имуществе и 
       exact: true,
     }),
   ).toBeDisabled();
+  await page.setViewportSize({ width: 320, height: 900 });
   await inside.locator(".stock-limit > summary").click();
   const inventoryReason = await inside
     .locator(".stock-limit > p")
@@ -332,7 +338,7 @@ test("POL: одинаковая вместимость в имуществе и 
   );
 });
 
-test("POL: персональный справочник, специализации, частичный курс и защита удаления", async ({
+test("POL: специализации, частичный курс и защита удаления", async ({
   page,
 }) => {
   const c = rich();
@@ -345,54 +351,85 @@ test("POL: персональный справочник, специализац
   partial.weaponProgress.handaxe = 180;
   c.mode = "campaign";
   await load(page, c);
-  await page.getByRole("button", { name: "Образование", exact: true }).click();
-  if (!(await page.locator(".selected-course").first().isVisible()))
-    await page.locator(".mobile-selection-disclosure > summary").click();
-  const selection = page.locator(".education-selection");
-  await expect(selection).toContainText("Освоенное образование · 3");
-  await expect(selection).toContainText("Лук, длинный");
-  await expect(selection).not.toContainText("longbow");
+  const education = page.locator("section.section").filter({
+    has: page.getByRole("heading", { name: "Образование", exact: true }),
+  });
+  await expect(education).toBeVisible();
   await expect(
-    selection.getByRole("button", { name: /Удалить курс/ }),
+    page.locator(".education-selection, .education-list"),
   ).toHaveCount(0);
-  for (const title of ["Инженер", "Лучник", "Владение Щитом", "Егерь"]) {
-    const row = selection
-      .locator(".selected-course")
-      .filter({ has: page.getByText(title, { exact: true }) });
-    await expect(row.locator(".course-facts")).toBeVisible();
-    await expect(row.getByRole("button", { name: /Правила/ })).toBeVisible();
+  await expect(
+    page
+      .locator(".tab-bar")
+      .getByRole("button", { name: "Образование", exact: true }),
+  ).toHaveCount(0);
+  for (const line of [
+    "Инженер · Военная",
+    "Лучник · Лук, длинный",
+    "Егерь · изучается · пройдено 500 дней",
+    "Владение Щитом",
+  ]) {
+    await expect(
+      education.locator(".sheet-education-line").filter({ hasText: line }),
+    ).toHaveCount(1);
   }
-  await expect(selection.locator(`[data-study="${partial.id}"]`)).toContainText(
-    "Не завершено",
+  await expect(education).not.toContainText("longbow");
+  const rangerRow = education.locator(
+    `.sheet-education-row[data-study="${partial.id}"]`,
   );
-  await expect(selection.locator(`[data-study="${partial.id}"]`)).toContainText(
-    "Осталось",
+  await expect(rangerRow.locator(".sheet-education-line")).toHaveText(
+    "Егерь · изучается · пройдено 500 дней",
   );
-  await expect(selection.locator(`[data-study="${partial.id}"]`)).toContainText(
-    "Подготовка 0",
+  await rangerRow
+    .getByRole("button", { name: "Изменить", exact: true })
+    .click();
+  let editDialog = page.getByRole("dialog", {
+    name: "Изменить запись",
+    exact: true,
+  });
+  await expect(editDialog).toBeVisible();
+  await expect(
+    editDialog.getByLabel("Владение: Топор, ручной, дней", { exact: true }),
+  ).toHaveValue("180");
+  await editDialog.getByLabel("Закрыть диалог").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  const shieldRow = education.locator(
+    '.sheet-education-row[data-course="shield-training"]',
   );
-  await expect(selection).toContainText("Прикрытие щитом и работа в строю");
-  await selection.locator(`[data-study="${partial.id}"]`).screenshot({
+  await expect(shieldRow).toHaveCount(1);
+  await shieldRow.getByRole("button", { name: "Изменить", exact: true }).click();
+  editDialog = page.getByRole("dialog", {
+    name: "Изменить запись",
+    exact: true,
+  });
+  await expect(editDialog).toBeVisible();
+  let nativeDialog = false;
+  page.on("dialog", async (d) => {
+    nativeDialog = true;
+    await d.dismiss();
+  });
+  await editDialog
+    .getByRole("button", { name: "Удалить запись", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect
+    .poll(async () =>
+      (await saved(page)).education.some(
+        (x) => x.courseId === "shield-training",
+      ),
+    )
+    .toBe(false);
+  expect(nativeDialog).toBe(false);
+  await expect(
+    education.locator('.sheet-education-row[data-course="shield-training"]'),
+  ).toHaveCount(0);
+  await education.screenshot({
     path: test.info().outputPath("education-details.png"),
   });
-  await page
-    .locator("details.section")
-    .filter({
-      has: page.locator("summary", { hasText: "Дополнительно: свои курсы" }),
-    })
-    .locator(":scope > summary")
-    .click();
-  page.once("dialog", (d) => d.dismiss());
-  await page
-    .locator(".education-list")
-    .getByRole("button", { name: "Удалить курс Владение Щитом", exact: true })
-    .click();
-  expect(
-    (await saved(page)).education.some((x) => x.courseId === "shield-training"),
-  ).toBe(true);
 });
 
-test("POL: особый шаблон боеприпасов доступен в основном листе", async ({
+test("POL: особый шаблон боеприпасов записывают в имуществе", async ({
   page,
 }) => {
   const c = rich();
@@ -412,6 +449,14 @@ test("POL: особый шаблон боеприпасов доступен в 
   arrow.magic.enchanted = true;
   arrow.magic.B = 2;
   await load(page, c);
+  // На листе остаётся только расход: запись полученного живёт в имуществе.
+  await expect(
+    page.getByRole("button", {
+      name: "Записать полученное: Серебряные стрелы",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Имущество", exact: true }).click();
   const control = page.getByRole("button", {
     name: "Записать полученное: Серебряные стрелы",
     exact: true,

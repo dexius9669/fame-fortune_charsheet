@@ -1,219 +1,189 @@
-import { preparationState } from "../model/preparation";
 import { z } from "zod";
-import { characterSchema, type Character } from "../model/character";
-import { courseById, gearById, spellById } from "../data";
-import { reconcilePreparation } from "../engine/magic";
-import { migrateCharacter } from "./migrations";
+import type { Character } from "../model/character";
+import { safeKeys, validateCharacter } from "./validation";
 import {
-  ammunitionType,
-  containerType,
-  containerCapacity,
-  containerCount,
-  owned,
-} from "../engine/equipment";
+  buildLegacySelection,
+  parseLegacyCollection,
+  type LegacySelection,
+} from "./legacy";
+import { hasLegacyMagicData } from "../engine/magic/legacy";
+
+export { validateCharacter } from "./validation";
+export type { LegacySelection, LegacyCandidate } from "./legacy";
+export { legacyCharacter } from "./legacy";
 
 export const STORAGE_KEY = "psiu:fame-fortune:characters:v1";
 export const BACKUP_KEY = STORAGE_KEY + ":backup";
 export const DAMAGED_KEY = STORAGE_KEY + ":damaged";
 export const THEME_KEY = "psiu:fame-fortune:theme";
-export interface Repository {
-  version: 1;
+export const LOCAL_VERSION = 2;
+
+export interface LocalSave {
+  version: 2;
   revision: number;
-  activeId: string;
-  characters: Character[];
+  character: Character | null;
 }
-const repositorySchema = z.object({
-  version: z.literal(1),
+export function emptyLocalSave(revision = 0): LocalSave {
+  return { version: 2, revision, character: null };
+}
+const localSaveSchema = z.object({
+  version: z.literal(2),
   revision: z.number().int().nonnegative(),
-  activeId: z.string(),
-  characters: z.array(z.unknown()).max(1000),
+  character: z.unknown().nullable(),
 });
-const forbidden = new Set(["__proto__", "constructor", "prototype"]);
-function safeKeys(value: unknown, depth = 0) {
-  if (depth > 60) throw new Error("Слишком глубокая вложенность JSON.");
-  if (value && typeof value === "object")
-    for (const [key, child] of Object.entries(value)) {
-      if (forbidden.has(key))
-        throw new Error("JSON содержит недопустимое имя поля.");
-      safeKeys(child, depth + 1);
+
+export type LocalLoad =
+  | { kind: "saved"; save: LocalSave; raw: string; warnings: string[] }
+  | {
+      kind: "legacy-auto";
+      legacy: LegacySelection;
+      raw: string;
+      warnings: string[];
     }
-}
-export function validateCharacter(input: unknown): Character {
-  safeKeys(input);
-  const parsed = characterSchema.safeParse(migrateCharacter(input));
-  if (!parsed.success) {
-    const reason = parsed.error.issues[0];
-    throw new Error(
-      "Некорректный персонаж: " +
-        reason.path.join(".") +
-        " — " +
-        reason.message,
-    );
+  | {
+      kind: "legacy-select";
+      legacy: LegacySelection;
+      raw: string;
+      warnings: string[];
+    }
+  | { kind: "error"; error: string; raw: string; revision: number };
+
+export function storedRevision(raw: string): number {
+  try {
+    const value = JSON.parse(raw) as { revision?: unknown };
+    return typeof value?.revision === "number" &&
+      Number.isInteger(value.revision) &&
+      value.revision >= 0
+      ? value.revision
+      : 0;
+  } catch {
+    return 0;
   }
-  const c = parsed.data;
-  for (const id of c.magic.known)
-    if (!Object.hasOwn(spellById, id))
-      throw new Error(
-        "Неизвестная формула: " +
-          id +
-          ". Нужна явная миграция версии или перенос исследования в заметки.",
-      );
-  for (const item of c.items)
-    for (const id of item.magic.formulaIds) {
-      if (!Object.hasOwn(spellById, id))
-        throw new Error("Неизвестная формула предмета: " + id);
-      const cost = item.magic.formulaModes[id];
-      if (
-        cost !== undefined &&
-        !spellById[id].modes.some((x) => x.cost === cost)
-      )
-        throw new Error(
-          "Недопустимый сохранённый режим предмета: " + item.name,
-        );
-    }
-  if (
-    new Set(c.items.map((x) => x.id)).size !== c.items.length ||
-    new Set(c.education.map((x) => x.id)).size !== c.education.length
-  )
-    throw new Error("Внутри персонажа повторяются идентификаторы записей.");
-  for (const item of c.items)
-    if (!item.custom && !Object.hasOwn(gearById, item.catalogId))
-      throw new Error(
-        "Неизвестный предмет без собственного определения: " + item.name,
-      );
-  for (const entry of c.education)
-    if (
-      !entry.custom &&
-      !Object.hasOwn(courseById, entry.courseId) &&
-      !(
-        entry.courseId.startsWith("formula:") &&
-        Object.hasOwn(spellById, entry.courseId.slice(8))
-      )
-    )
-      throw new Error(
-        "Неизвестный курс без собственного определения: " + entry.courseId,
-      );
-  const carrierIds = new Set([
-    "self",
-    "stashed",
-    ...c.companions.map((x) => x.id),
-  ]);
-  for (const item of c.items)
-    if (
-      !carrierIds.has(item.location) ||
-      item.sharedWith.some((x) => !carrierIds.has(x))
-    )
-      throw new Error("У предмета отсутствует носильщик: " + item.name);
-  if (new Set(c.companions.map((x) => x.id)).size !== c.companions.length)
-    throw new Error("Повторяются идентификаторы носильщиков.");
-  for (const item of c.items)
-    if (ammunitionType(item) && !Number.isSafeInteger(item.quantity))
-      throw new Error("Количество боеприпасов должно быть целым.");
-  for (const item of c.items)
-    if (item.containerId && item.status === "owned" && item.quantity > 0) {
-      const container = owned(c).find((x) => x.id === item.containerId);
-      if (
-        !container ||
-        !containerType(container) ||
-        containerType(container) !== ammunitionType(item) ||
-        container.location !== item.location ||
-        item.sharedWith.length
-      )
-        throw new Error("Некорректное размещение боеприпасов: " + item.name);
-      if (containerCount(c, container.id) > containerCapacity(container))
-        throw new Error("Переполнена ёмкость: " + container.name);
-    }
-  for (const carrier of c.companions)
-    if (
-      carrier.draftFor &&
-      !c.companions.some(
-        (x) => x.id === carrier.draftFor && x.kind === "transport",
-      )
-    )
-      throw new Error("Отсутствует транспорт упряжки.");
-  for (const pile of c.coinPiles ?? [])
-    if (!carrierIds.has(pile.location))
-      throw new Error("У монет отсутствует носильщик.");
-  if (!carrierIds.has(c.moneyLocation))
-    throw new Error("Неизвестное местонахождение кошелька.");
-  for (const list of [
-    c.records,
-    c.rulings,
-    c.vitals.conditions,
-    c.magic.effects,
-  ])
-    if (new Set(list.map((x) => x.id)).size !== list.length)
-      throw new Error("Внутри персонажа повторяются идентификаторы записей.");
-  if (c.companions.some((x) => ["self", "stashed"].includes(x.id)))
-    throw new Error("Недопустимый идентификатор носильщика.");
-  const prep = c.magic.preparation;
-  if (prep && preparationState(prep) === "preparing") {
-    if (prep.formulaId && !Object.hasOwn(spellById, prep.formulaId))
-      throw new Error("Неизвестная формула подготовки.");
-    if (prep.itemId && !c.items.some((x) => x.id === prep.itemId))
-      throw new Error("Отсутствует предмет текущей подготовки.");
-    if (
-      prep.restoreEffectId &&
-      !c.magic.effects.some((x) => x.id === prep.restoreEffectId)
-    )
-      throw new Error("Отсутствует восстанавливаемая магическая связь.");
-  }
-  reconcilePreparation(c);
-  return c;
 }
-export function emptyRepository(): Repository {
-  return { version: 1, revision: 0, activeId: "", characters: [] };
-}
-export function loadRepository(storage?: Pick<Storage, "getItem">): {
-  repository: Repository;
-  error: string;
-  raw: string;
-} {
+export function loadLocalSave(
+  storage?: Pick<Storage, "getItem">,
+): LocalLoad {
   let raw = "";
   try {
     raw = (storage ?? localStorage).getItem(STORAGE_KEY) ?? "";
-    if (!raw) return { repository: emptyRepository(), error: "", raw: "" };
-    const value = JSON.parse(raw);
+    if (!raw)
+      return {
+        kind: "saved",
+        save: emptyLocalSave(0),
+        raw: "",
+        warnings: [],
+      };
+    const value = JSON.parse(raw) as unknown;
     safeKeys(value);
-    const parsed = repositorySchema.parse(value);
-    const repository: Repository = {
-      ...parsed,
-      characters: parsed.characters.map(validateCharacter),
+    if (!value || typeof value !== "object" || Array.isArray(value))
+      throw new Error("Неподдерживаемый формат локального сохранения.");
+    const version = (value as { version?: unknown }).version;
+    if (version === 1) {
+      const parsed = parseLegacyCollection(value);
+      // Check before validation: migration itself rewrites legacy magic
+      // fields in place, which would hide the risk.
+      const riskySingle =
+        parsed.characters.length === 1 &&
+        hasLegacyMagicData(parsed.characters[0]);
+      const legacy = buildLegacySelection({
+        characters: parsed.characters,
+        activeId: parsed.activeId,
+        revision: parsed.revision,
+        raw,
+        source: "storage",
+        requireNonEmpty: false,
+      });
+      // A single sheet without magic automation keeps the simple one-step
+      // launch. Legacy magic facts are rewritten, so the player sees the
+      // original bytes and confirms the transition first.
+      if (legacy.characters.length <= 1 && !riskySingle)
+        return {
+          kind: "legacy-auto",
+          legacy,
+          raw,
+          warnings: legacy.warnings,
+        };
+      return {
+        kind: "legacy-select",
+        legacy,
+        raw,
+        warnings: legacy.warnings,
+      };
+    }
+    if (version !== LOCAL_VERSION)
+      throw new Error("Версия локального сохранения не поддерживается.");
+    const parsed = localSaveSchema.parse(value);
+    if (parsed.character !== null && hasLegacyMagicData(parsed.character)) {
+      // A version 2 sheet saved by the old mechanical engine is still a
+      // rewrite of the player's data: require explicit confirmation and keep
+      // the original record downloadable until the new write succeeds.
+      const legacy = buildLegacySelection({
+        characters: [parsed.character],
+        activeId: (parsed.character as { id?: unknown }).id,
+        revision: parsed.revision,
+        raw,
+        source: "storage",
+        requireNonEmpty: false,
+      });
+      return {
+        kind: "legacy-select",
+        legacy,
+        raw,
+        warnings: legacy.warnings,
+      };
+    }
+    const warnings: string[] = [];
+    const character =
+      parsed.character === null
+        ? null
+        : validateCharacter(parsed.character, warnings);
+    return {
+      kind: "saved",
+      save: { version: LOCAL_VERSION, revision: parsed.revision, character },
+      raw,
+      warnings,
     };
-    if (
-      new Set(repository.characters.map((x) => x.id)).size !==
-      repository.characters.length
-    )
-      throw new Error("Повторяются идентификаторы персонажей.");
-    if (
-      repository.characters.length
-        ? !repository.characters.some((c) => c.id === repository.activeId)
-        : repository.activeId !== ""
-    )
-      throw new Error("Активный персонаж отсутствует в сохранении.");
-    return { repository, error: "", raw };
   } catch (e) {
     return {
-      repository: emptyRepository(),
+      kind: "error",
       error:
         "Не удалось прочитать локальное сохранение. " +
         (e instanceof Error ? e.message : String(e)),
       raw,
+      revision: storedRevision(raw),
     };
   }
 }
+
+export function readLegacyAuxiliary(
+  storage?: Pick<Storage, "getItem">,
+): { backupRaw: string; damagedRaw: string } {
+  let backupRaw = "";
+  let damagedRaw = "";
+  try {
+    const target = storage ?? localStorage;
+    backupRaw = target.getItem(BACKUP_KEY) ?? "";
+    damagedRaw = target.getItem(DAMAGED_KEY) ?? "";
+  } catch {
+    /* Storage may be inaccessible; auxiliary legacy keys stay unavailable. */
+  }
+  return { backupRaw, damagedRaw };
+}
+
 export class StorageConflict extends Error {}
 export interface SaveOptions {
   expectedRaw?: string;
-  recoveryPoint?: Repository;
+  /** Explicit recovery of a damaged primary record; the old bytes go to DAMAGED_KEY. */
   replaceDamaged?: boolean;
+  /** Retire the obsolete collection backup key after a successful transition. */
+  retireBackup?: boolean;
 }
-export function saveRepository(
-  repository: Repository,
+export function saveLocalSave(
+  character: Character | null,
   expectedRevision: number,
-  storage?: Pick<Storage, "getItem" | "setItem">,
+  storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">,
   options: SaveOptions = {},
-): Repository {
+): LocalSave {
   try {
     const target = storage ?? localStorage;
     const previous = target.getItem(STORAGE_KEY) ?? "";
@@ -223,73 +193,105 @@ export function saveRepository(
       );
     let nextRevision = expectedRevision + 1;
     if (previous) {
-      let remote: { revision: number } | undefined;
+      let remoteRevision: number | undefined;
       try {
-        remote = repositorySchema.parse(JSON.parse(previous));
+        const value = JSON.parse(previous) as unknown;
+        safeKeys(value);
+        if (
+          value &&
+          typeof value === "object" &&
+          !Array.isArray(value) &&
+          (value as { version?: unknown }).version === 1
+        )
+          remoteRevision = parseLegacyCollection(value).revision;
+        else if (
+          value &&
+          typeof value === "object" &&
+          !Array.isArray(value) &&
+          (value as { version?: unknown }).version === LOCAL_VERSION
+        )
+          remoteRevision = localSaveSchema.parse(value).revision;
       } catch {
         if (!options.replaceDamaged)
           throw new Error(
             "Сохранённые данные повреждены. Экспортируйте текущую работу; исходная запись сохранена для восстановления.",
           );
       }
-      if (remote && options.replaceDamaged && options.expectedRaw !== undefined)
-        nextRevision = Math.max(expectedRevision, remote.revision) + 1;
-      else if (remote && remote.revision !== expectedRevision)
+      if (remoteRevision === undefined) {
+        if (!options.replaceDamaged)
+          throw new Error(
+            "Сохранённые данные повреждены. Экспортируйте текущую работу; исходная запись сохранена для восстановления.",
+          );
+        nextRevision =
+          Math.max(expectedRevision, storedRevision(previous)) + 1;
+      } else if (
+        remoteRevision !== expectedRevision &&
+        !(options.replaceDamaged && options.expectedRaw !== undefined)
+      ) {
         throw new StorageConflict(
           "Сохранение изменено в другой вкладке. Ваши изменения остаются здесь. Скачайте их JSON или загрузите актуальное сохранение.",
         );
+      } else if (options.replaceDamaged && options.expectedRaw !== undefined) {
+        nextRevision = Math.max(expectedRevision, remoteRevision) + 1;
+      }
     } else if (expectedRevision !== 0)
       throw new StorageConflict(
         "Локальная запись удалена другой вкладкой. Скачайте текущую работу перед загрузкой актуального сохранения.",
       );
-    const next = { ...repository, revision: nextRevision };
+    const next: LocalSave = {
+      version: LOCAL_VERSION,
+      revision: nextRevision,
+      character,
+    };
     const serialized = JSON.stringify(next);
-    // One protected recovery point survives ordinary subsequent edits and reloads.
+    const previousDamaged =
+      options.replaceDamaged && previous
+        ? target.getItem(DAMAGED_KEY)
+        : undefined;
     if (options.replaceDamaged && previous)
       target.setItem(DAMAGED_KEY, previous);
-    const previousBackup = target.getItem(BACKUP_KEY);
-    let backupChanged = false;
-    if (options.recoveryPoint) {
-      target.setItem(
-        BACKUP_KEY,
-        JSON.stringify({ ...options.recoveryPoint, recoveryPoint: true }),
-      );
-      backupChanged = true;
-    } else if (previous && !options.replaceDamaged) {
-      const backup = previousBackup;
-      let protectedPoint = false;
-      try {
-        protectedPoint = !!backup && JSON.parse(backup).recoveryPoint === true;
-      } catch {
-        /* replace invalid backup, never the main record */
-      }
-      if (!protectedPoint) {
-        target.setItem(BACKUP_KEY, previous);
-        backupChanged = true;
-      }
-    }
     try {
       target.setItem(STORAGE_KEY, serialized);
     } catch (error) {
-      // A failed main write must not needlessly evict the earlier recovery point.
-      if (backupChanged) {
+      if (options.replaceDamaged && previous) {
         try {
-          target.setItem(BACKUP_KEY, previousBackup ?? "");
+          if (previousDamaged === null || previousDamaged === undefined)
+            target.removeItem(DAMAGED_KEY);
+          else target.setItem(DAMAGED_KEY, previousDamaged);
         } catch {
-          /* The main record and the pre-change recovery point still remain intact. */
+          /* The original primary record is still intact. */
         }
       }
       throw error;
     }
+    if (options.retireBackup !== false) {
+      try {
+        target.removeItem(BACKUP_KEY);
+      } catch {
+        /* Best effort: the new primary record is already committed. */
+      }
+    }
     return next;
   } catch (e) {
     if (e instanceof StorageConflict) throw e;
-    if (e instanceof Error && e.message.startsWith("Сохранённые данные"))
+    if (
+      e instanceof Error &&
+      (e.message.startsWith("Сохранённые данные") ||
+        e.message.startsWith("Не удалось прочитать") ||
+        e.message.startsWith("Повреждённая запись"))
+    )
       throw e;
     throw new Error(
       "Не удалось сохранить данные: хранилище недоступно или заполнено. Изменения остаются в этой вкладке; повторите сохранение или скачайте JSON.",
     );
   }
+}
+
+export function parseCharacterJson(text: string): CharacterImport {
+  const result = importJson(text);
+  if (result.format !== "character")
+    throw new Error("Файл содержит резервную копию, а не лист персонажа.");
+  return result;
 }
 export function exportCharacter(c: Character) {
   return JSON.stringify(
@@ -304,71 +306,59 @@ export function exportCharacter(c: Character) {
     2,
   );
 }
-export function exportBackup(repository: Repository) {
-  return JSON.stringify(
-    {
-      format: "psiu-backup",
-      schemaVersion: 3,
-      exportedAt: new Date().toISOString(),
-      characters: repository.characters,
-      activeId: repository.activeId,
-    },
-    null,
-    2,
-  );
+export interface CharacterImport {
+  format: "character";
+  character: Character;
+  warnings: string[];
 }
-export function importJson(text: string) {
+export interface BackupImport {
+  format: "backup";
+  selection: LegacySelection;
+  warnings: string[];
+}
+export type ImportResult = CharacterImport | BackupImport;
+export function importJson(text: string): ImportResult {
   if (text.length > 20000000) throw new Error("Размер JSON превышает 20 МБ.");
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
     throw new Error(
-      "Файл содержит повреждённый JSON. Существующие персонажи сохранены.",
+      "Файл содержит повреждённый JSON. Текущий лист не изменён.",
     );
   }
   safeKeys(value);
-  if (!value || typeof value !== "object")
-    throw new Error(
-      "JSON должен содержать объект персонажа или резервную копию.",
-    );
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new Error("JSON должен содержать объект персонажа.");
   const data = value as Record<string, unknown>;
   if (![1, 2, 3].includes(Number(data.schemaVersion)))
     throw new Error(
       "Версия схемы не поддерживается. Старые листы ПсИУ и AiF переносят вручную: их механики отличаются.",
     );
-  const items =
-    data.format === "psiu-backup"
-      ? data.characters
-      : data.format === "psiu-character"
-        ? [data.character]
-        : data.id
-          ? [data]
-          : null;
-  if (!Array.isArray(items) || items.length > 1000)
-    throw new Error("Неизвестный формат файла.");
-  const validated = items.map(validateCharacter);
-  if (new Set(validated.map((c) => c.id)).size !== validated.length)
-    throw new Error(
-      "В файле повторяются идентификаторы персонажей. Импорт отменён целиком.",
-    );
-  const activeId =
-    data.format === "psiu-backup" ? data.activeId : (validated[0]?.id ?? "");
-  if (
-    typeof activeId !== "string" ||
-    (validated.length
-      ? !validated.some((c) => c.id === activeId)
-      : activeId !== "")
-  )
-    throw new Error("Активный персонаж отсутствует в резервной копии.");
-  return {
-    characters: validated,
-    activeId,
-    format:
-      data.format === "psiu-backup"
-        ? ("backup" as const)
-        : ("character" as const),
-  };
+  if (data.format === "psiu-backup") {
+    if (!Array.isArray(data.characters) || data.characters.length > 1000)
+      throw new Error("Неизвестный формат файла.");
+    const selection = buildLegacySelection({
+      characters: data.characters,
+      activeId: data.activeId,
+      revision: 0,
+      raw: text,
+      source: "backup",
+      requireNonEmpty: true,
+    });
+    return { format: "backup", selection, warnings: selection.warnings };
+  }
+  const warnings: string[] = [];
+  if (data.format === "psiu-character") {
+    if (!("character" in data)) throw new Error("Неизвестный формат файла.");
+    const character = validateCharacter(data.character, warnings);
+    return { format: "character", character, warnings };
+  }
+  if (data.id) {
+    const character = validateCharacter(data, warnings);
+    return { format: "character", character, warnings };
+  }
+  throw new Error("Неизвестный формат файла.");
 }
 export function download(
   filename: string,

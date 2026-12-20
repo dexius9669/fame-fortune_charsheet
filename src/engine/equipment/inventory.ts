@@ -19,9 +19,10 @@ import {
   itemDefinition,
   isAccessible,
 } from "./items";
-import { refusesVoluntaryRemoval, releaseMagicContact } from "../magic-items";
+import { refusesVoluntaryRemoval } from "../magic-items";
 import { coinCount, sum } from "../core";
 import { releaseTransport } from "../harness";
+import { personCarrier } from "../logistics";
 
 export function splitItem(c: Character, id: string, quantity: number) {
   const item = c.items.find((x) => x.id === id);
@@ -128,7 +129,6 @@ export function transferItem(
   moving.containerId = containerId;
   moving.sharedWith = [];
   if (location !== "self") {
-    releaseMagicContact(c, moving.id);
     moving.equipped = false;
     moving.primary = false;
     if (c.combat.activeWeaponId === moving.id) c.combat.activeWeaponId = "";
@@ -158,7 +158,6 @@ export function equip(c: Character, id: string, on: boolean) {
     for (const other of c.items)
       if (other.id !== item.id && equipmentFamily(other) === family)
         other.equipped = false;
-  if (!on) releaseMagicContact(c, item.id);
   item.equipped = on;
   if (itemDefinition(item).category === "armor")
     c.combat.closedHelmet = on && (itemDefinition(item).defense ?? 0) >= 3;
@@ -188,6 +187,27 @@ export function useWeapon(c: Character, id: string) {
     throw new Error("Оружие недоступно.");
   c.combat.activeWeaponId = id;
 }
+export function clearFeedAssignments(
+  c: Character,
+  carrierIds: Iterable<string>,
+) {
+  const ids = new Set(carrierIds);
+  if (!ids.size) return;
+  for (const item of c.items)
+    if (item.feedFor && ids.has(item.feedFor)) delete item.feedFor;
+}
+/** XVIII-09: есть ли у носильщика вещи, доли, кошелёк или монеты. */
+export function carrierHasCargo(c: Character, id: string) {
+  const carrier = c.companions.find((x) => x.id === id);
+  return (
+    c.items.some((x) => x.location === id || x.sharedWith.includes(id)) ||
+    c.moneyLocation === id ||
+    (c.coinPiles ?? []).some(
+      (x) => x.location === id && coinCount(x.coins) > 0,
+    ) ||
+    (!!carrier && coinCount(carrier.coins) > 0)
+  );
+}
 export function removeCarrier(
   c: Character,
   id: string,
@@ -207,8 +227,13 @@ export function removeCarrier(
       item.equipped = false;
       item.primary = false;
       if (lost) item.status = "lost";
+      item.sharedWith =
+        destination === "stashed"
+          ? []
+          : item.sharedWith.filter((x) => x !== id && x !== destination);
+    } else if (item.sharedWith.includes(id)) {
+      item.sharedWith = item.sharedWith.filter((x) => x !== id);
     }
-    item.sharedWith = item.sharedWith.filter((x) => x !== id);
     if (item.carrierIds?.includes(id)) {
       item.carrierIds = item.carrierIds.filter((x) => x !== id);
       item.quantity = item.carrierIds.length;
@@ -226,16 +251,24 @@ export function removeCarrier(
       coins: { ...carrier.coins },
     });
   }
+  clearFeedAssignments(c, [id]);
   c.companions = c.companions.filter((x) => x.id !== id);
   releaseTransport(c, id);
 }
 export function mountCarrier(c: Character, id: string, riding: boolean) {
   const carrier = c.companions.find((x) => x.id === id);
+  if (carrier && personCarrier(carrier.kind))
+    throw new Error(
+      "На человека нельзя сесть верхом: выберите животное или транспорт.",
+    );
   if (!carrier || !isAccessible(c, id))
     throw new Error("Носильщик сейчас недоступен.");
   if (riding && carrier.draftFor)
     throw new Error("Сначала распрягите животное.");
-  if (riding) for (const other of c.companions) other.rider = false;
+  // Люди не бывают верховыми: их сохранённые признаки не переписываются.
+  if (riding)
+    for (const other of c.companions)
+      if (!personCarrier(other.kind)) other.rider = false;
   carrier.rider = riding;
   if (riding) carrier.assignment = "mount";
   else if (carrier.assignment === "mount") carrier.assignment = "pack";
@@ -344,8 +377,6 @@ export function editInventoryItem(
   if (!item) throw new Error("Предмет отсутствует.");
   edit(item);
   validateInventoryTransition(c, draft);
-  if (!item.equipped || item.status !== "owned" || item.quantity <= 0)
-    releaseMagicContact(draft, id);
   Object.assign(c, draft);
 }
 export function setItemStatus(
@@ -370,7 +401,6 @@ export function setItemStatus(
       );
     throw new Error("Сначала удалите носильщика с распределением его груза.");
   }
-  releaseMagicContact(c, id);
   for (const content of containerContents(c, id)) content.containerId = "";
   item.status = status;
   item.equipped = false;

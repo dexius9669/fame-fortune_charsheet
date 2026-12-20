@@ -102,10 +102,9 @@ describe("POL-R06: составные сроки, дроби и контекст
   it("форматирование не меняет значения и JSON", () => {
     const c = person();
     c.vitals.wounds = 1.5;
-    c.magic.timeHours = 500.125;
     const before = JSON.parse(exportCharacter(c)).character;
     expect(text.woundText(c.vitals.wounds)).toBe("1,5 ранения");
-    expect(fmtDays(c.magic.timeHours)).toBe("1 год 4 месяца 20,125 дня");
+    expect(fmtDays(500.125)).toBe("1 год 4 месяца 20,125 дня");
     expect(JSON.parse(exportCharacter(c)).character).toEqual(before);
   });
 });

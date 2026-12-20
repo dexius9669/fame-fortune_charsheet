@@ -1,6 +1,9 @@
-import { preparationState, setPreparationState } from "../model/preparation";
 import { catalogs } from "../data";
 import { recordRuling, type Character, type Item } from "../model/character";
+import { hasSorcery } from "./core";
+import { naturalMaterialSavingEffect } from "./natural-materials";
+import { affectingItemMode } from "./magic/item-properties";
+export { hasSorcery };
 export type DurationKind =
   | "rounds"
   | "minutes"
@@ -17,8 +20,6 @@ export interface ItemProperty {
   duration: DurationKind;
   amount?: number;
   casterOnly?: boolean;
-  resolution?: boolean;
-  maintain?: number;
   contact?: boolean;
   description?: string;
   generalDuration?: boolean;
@@ -34,45 +35,30 @@ const property = (
 /** Executable modes. Every condition and exception remains available in the source body. */
 export const talismanProperties: Record<string, ItemProperty[]> = {
   Жемчужина: [
-    property("trance", "Транс", "rounds", { amount: 10, resolution: true }),
+    property("trance", "Транс", "rounds", { amount: 10 }),
     property("reserve", "Запас для одной известной формулы", "condition", {
       casterOnly: true,
     }),
   ],
-  Ящерица: [
-    property("heat", "Нестерпимый жар", "instant", { resolution: true }),
-  ],
+  Ящерица: [property("heat", "Нестерпимый жар", "instant")],
   Красный: [
     property("force", "Конус сокрушительной силы", "instant", {
       casterOnly: true,
-      resolution: true,
     }),
   ],
   Зелёный: [
     property("peace", "Область покоя", "rounds", {
       amount: 12,
       casterOnly: true,
-      resolution: true,
     }),
   ],
   Петух: [
-    property("dispel", "Рассеивание постоянных Чар Тьмы", "instant", {
-      resolution: true,
-    }),
-    property("basilisk", "Воздействие на василиска", "instant", {
-      resolution: true,
-    }),
+    property("dispel", "Рассеивание постоянных Чар Тьмы", "instant"),
+    property("basilisk", "Воздействие на василиска", "instant"),
   ],
-  Железо: [
-    property("iron", "Воздействие на уязвимых к железу", "instant", {
-      resolution: true,
-    }),
-  ],
+  Железо: [property("iron", "Воздействие на уязвимых к железу", "instant")],
   Луна: [
-    property("water", "Подчинение водных существ", "concentration", {
-      resolution: true,
-      maintain: 2,
-    }),
+    property("water", "Подчинение водных существ", "concentration"),
     property(
       "discount",
       "Уменьшение стоимости одной известной формулы",
@@ -82,27 +68,18 @@ export const talismanProperties: Record<string, ItemProperty[]> = {
   Кристалл: [
     property("future", "Знание будущего", "hours", {
       amount: 24,
-      resolution: true,
       formulaName: "Знание будущего",
     }),
   ],
   Алмаз: [
-    property("poison", "Яд", "condition", {
-      resolution: true,
-      formulaName: "Яд",
-    }),
+    property("poison", "Яд", "condition", { formulaName: "Яд" }),
     property("protection", "Защитное воздействие"),
   ],
   Аметист: [
-    property("reaction", "Реакция собеседника и Красноречие", "encounter", {
-      resolution: true,
-    }),
+    property("reaction", "Реакция собеседника и Красноречие", "encounter"),
   ],
   Синий: [
-    property("madness", "Безумие", "permanent", {
-      resolution: true,
-      formulaName: "Безумие",
-    }),
+    property("madness", "Безумие", "permanent", { formulaName: "Безумие" }),
   ],
   Жёлтый: [
     property("yellow", "Усиление Заклинателя", "encounter", {
@@ -110,48 +87,31 @@ export const talismanProperties: Record<string, ItemProperty[]> = {
       generalDuration: false,
     }),
     property("hatred", "Ненависть", "condition", {
-      resolution: true,
       formulaName: "Ненависть",
     }),
   ],
   Кабан: [
-    property("death", "Смертельное воздействие", "instant", {
-      resolution: true,
-    }),
+    property("death", "Смертельное воздействие", "instant"),
     property("destruction", "Разрушение", "instant", {
-      resolution: true,
       formulaName: "Разрушение",
     }),
   ],
   Бык: [property("strength", "Удвоение Силы", "rounds", { amount: 3 })],
-  Свинец: [
-    property("death", "Смертельное воздействие", "instant", {
-      resolution: true,
-    }),
-  ],
+  Свинец: [property("death", "Смертельное воздействие", "instant")],
   Изумруд: [
     property("languages", "Языки", "minutes", { amount: 2 }),
-    property("profit", "Прибыль", "instant", { resolution: true }),
+    property("profit", "Прибыль", "instant"),
     property("mind", "Разум", "rounds", { amount: 3 }),
   ],
-  Турмалин: [property("darkness", "Поглощение света", "rounds", { amount: 3 })],
-  Змеевик: [
-    property("rot", "Гниение", "condition", {
-      resolution: true,
-      contact: false,
-    }),
+  Турмалин: [
+    property("darkness", "Поглощение света", "rounds", { amount: 3 }),
   ],
+  Змеевик: [property("rot", "Гниение", "condition", { contact: false })],
 };
-export function hasSorcery(c: Character) {
-  return (
-    c.magic.arts.some((x) => x.id === "sorcery") ||
-    (c.mode === "creation" &&
-      c.education.some((x) => x.courseId === "sorcery" && x.completed))
-  );
-}
 /** Зелёный talisman holds a bearer without sorcery: no voluntary removal. */
 export function refusesVoluntaryRemoval(c: Character, item: Item) {
   return (
+    item.magic.enchanted &&
     item.magic.effectId === "Зелёный" &&
     item.magic.useKind === "talisman" &&
     item.status === "owned" &&
@@ -169,8 +129,31 @@ export function releaseGreenTalisman(c: Character, id: string, reason: string) {
   if (!reason.trim())
     throw new Error("Зафиксируйте решение Рефери о принудительном снятии.");
   recordRuling(c, "Принудительное снятие Зелёного талисмана", reason);
-  releaseMagicContact(c, id);
   item.equipped = false;
+}
+/**
+ * Toggling the enchantment flag never revives an old temporary property.
+ * Removing it (or clearing a contradictory legacy state) also clears the
+ * temporary activation, while the item's name and user notes stay intact.
+ */
+export function setItemEnchanted(item: Item, enchanted: boolean) {
+  if (!enchanted || !item.magic.enchanted) {
+    item.magic.activeMode = "";
+    delete item.magic.remainingRounds;
+  }
+  item.magic.enchanted = enchanted;
+}
+/** Legacy saves may contain enchanted=false together with a stale activeMode. */
+export function normalizeEnchantedItems(c: Character) {
+  if (!c || !Array.isArray(c.items)) return c;
+  for (const item of c.items) {
+    if (!item?.magic) continue;
+    if (!item.magic.enchanted) {
+      item.magic.activeMode = "";
+      delete item.magic.remainingRounds;
+    }
+  }
+  return c;
 }
 export function magicDefinition(item: Item) {
   // A name alone never converts a custom object to a standard one.
@@ -182,38 +165,8 @@ export function itemProperties(c: Character, item: Item) {
     definition = magicDefinition(item);
   let choices = talismanProperties[name] ?? [];
   if (!definition && item.magic.useKind === "talisman")
-    choices = [
-      property("custom", "Свойство по решению Рефери", "condition", {
-        resolution: true,
-      }),
-    ];
-  return choices
-    .filter((x) => !x.casterOnly || hasSorcery(c))
-    .map((x) => {
-      if (
-        name === "Луна" &&
-        x.id === "water" &&
-        Math.max(0, ...c.magic.arts.map((a) => a.initialLimit)) +
-          c.magic.adjustment +
-          c.magic.increases
-            .filter((a) => a.effective)
-            .reduce((n, a) => n + a.amount, 0) <=
-          0
-      )
-        return { ...x, duration: "rounds" as const, amount: 1, maintain: 0 };
-      if (
-        x.duration === "encounter" &&
-        x.generalDuration !== false &&
-        c.combat.inEncounter !== true
-      )
-        return {
-          ...x,
-          duration: "minutes" as const,
-          amount: 1,
-          requiresContext: c.combat.inEncounter === undefined,
-        };
-      return x;
-    });
+    choices = [property("custom", "Свойство по решению Рефери", "condition")];
+  return choices.filter((x) => !x.casterOnly || hasSorcery(c));
 }
 export function passiveDescription(c: Character, item: Item) {
   const id = item.magic.effectId;
@@ -234,10 +187,103 @@ export type SaveContext =
   | "poison"
   | "curse"
   | "soul"
+  | "possession"
   | "fear"
   | "madness"
-  | "illusion";
-export function savingBonus(c: Character, context: SaveContext = "general") {
+  | "illusion"
+  | "enchantment"
+  | "memory"
+  | "hatred";
+export const saveContextLabels: readonly {
+  context: SaveContext;
+  label: string;
+}[] = [
+  { context: "general", label: "Обычный спасбросок" },
+  { context: "magic", label: "Против Чар" },
+  { context: "dark-disaster", label: "Против тёмных бедствий" },
+  { context: "lightning", label: "Против магического электричества" },
+  { context: "weather", label: "Против магического жара и холода" },
+  { context: "poison", label: "Против яда" },
+  { context: "curse", label: "Против проклятий" },
+  { context: "soul", label: "Против похищения души" },
+  {
+    context: "possession",
+    label: "Против прикосновения и одержимости (астральные трупы, эдимму)",
+  },
+  { context: "fear", label: "Против страха" },
+  { context: "madness", label: "Против безумия" },
+  { context: "illusion", label: "Против иллюзий" },
+  { context: "enchantment", label: "Против очарования и телепатии" },
+  { context: "memory", label: "Против потери памяти" },
+  { context: "hatred", label: "Против ненависти и злобы" },
+];
+/**
+ * Одна строка на проверку с её источником. Общая защита от Чар выводится один раз
+ * под своей проверкой, поэтому совместимые частные случаи (очарование, ненависть,
+ * память) показывают только собственную прибавку и не суммируются повторно.
+ */
+export function activeSaveBonuses(c: Character) {
+  return saveContextLabels
+    .map(({ context, label }) => {
+      const raw = rawSavingBonus(c, context);
+      return {
+        context,
+        label,
+        bonus: raw.bonus,
+        immune: raw.immune,
+        source: raw.sources.join(" · "),
+      };
+    })
+    .filter((x) => x.bonus !== 0 || x.immune);
+}
+export function animalPatronActive(c: Character) {
+  const patron = c.magic.animalPatron;
+  return (
+    patron?.active === true &&
+    (hasSorcery(c) || !!patron.refereeException?.trim())
+  );
+}
+function itemSaveContribution(
+  c: Character,
+  x: Item,
+  context: SaveContext,
+): { bonus: number; immune: boolean } {
+  if (!x.magic.enchanted) return { bonus: 0, immune: false };
+  const id = x.magic.effectId,
+    save = x.magic.save,
+    activeMode = x.magic.enchanted
+      ? (affectingItemMode(id, x.magic.activeMode)?.mode ?? "")
+      : "";
+  const immune =
+    (id === "Агат" && context === "poison") ||
+    (id === "Жабий камень" && context === "curse") ||
+    (id === "Воздух" && context === "soul") ||
+    (id === "Топаз" && context === "fear") ||
+    (id === "Алмаз" &&
+      activeMode === "protection" &&
+      ["madness", "illusion"].includes(context));
+  let bonus = 0;
+  if (["Колокольчики", "Жабий камень", "Воздух"].includes(id))
+    bonus = context === "magic" ? save : 0;
+  else if (id === "Распятие")
+    bonus = ["magic", "dark-disaster"].includes(context)
+      ? Math.max(1, save)
+      : 0;
+  else if (id === "Жёлудь")
+    bonus = context === "lightning" ? Math.max(3, save) : save;
+  else if (id === "Агат" && ["weather", "lightning"].includes(context))
+    bonus = Math.max(2, save);
+  else if (id === "Бык")
+    bonus =
+      activeMode === "strength" && ["weather", "lightning"].includes(context)
+        ? Math.max(1, save)
+        : 0;
+  else if (x.magic.gift === "Меч заклинаний")
+    bonus = context === "magic" && !hasSorcery(c) ? 1 : 0;
+  else bonus = Math.max(save, context === "magic" ? x.magic.M : 0);
+  return { bonus, immune };
+}
+function rawSavingBonus(c: Character, context: SaveContext) {
   const active = c.items.filter(
     (x) =>
       x.status === "owned" &&
@@ -245,111 +291,103 @@ export function savingBonus(c: Character, context: SaveContext = "general") {
       x.location === "self" &&
       x.equipped,
   );
-  const bonuses = active.map((x) => {
-    const id = x.magic.effectId,
-      save = x.magic.save;
-    if (["Колокольчики", "Жабий камень", "Воздух"].includes(id))
-      return context === "magic" ? save : 0;
-    if (id === "Распятие")
-      return ["magic", "dark-disaster"].includes(context)
-        ? Math.max(1, save)
-        : 0;
-    if (id === "Жёлудь")
-      return context === "lightning" ? Math.max(3, save) : save;
-    if (id === "Агат" && ["weather", "lightning"].includes(context))
-      return Math.max(2, save);
-    if (id === "Бык" && !x.magic.activeMode) return 0;
-    if (
-      id === "Бык" &&
-      x.magic.activeMode &&
-      ["weather", "lightning"].includes(context)
-    )
-      return Math.max(1, save);
-    if (x.magic.gift === "Меч заклинаний")
-      return context === "magic" && !hasSorcery(c) ? 1 : 0;
-    return Math.max(save, context === "magic" ? x.magic.M : 0);
-  });
-  const immune = active.some(
-    (x) =>
-      (x.magic.effectId === "Агат" && context === "poison") ||
-      (x.magic.effectId === "Жабий камень" && context === "curse") ||
-      (x.magic.effectId === "Воздух" && context === "soul") ||
-      (x.magic.effectId === "Топаз" && context === "fear") ||
-      (x.magic.effectId === "Алмаз" &&
-        x.magic.activeMode === "protection" &&
-        ["madness", "illusion"].includes(context)),
-  );
-  return { bonus: Math.max(0, ...bonuses), immune };
-}
-
-/** Losing contact clears the temporary projection; irreversible results stay in the ledger. */
-export function releaseMagicContact(c: Character, id: string) {
-  const item = c.items.find((x) => x.id === id);
-  if (item) {
-    item.magic.activeMode = "";
-    item.magic.remainingRounds = 0;
+  let bonus = 0,
+    immune = false;
+  const sources = new Set<string>();
+  for (const item of active) {
+    const contribution = itemSaveContribution(c, item, context);
+    bonus = Math.max(bonus, contribution.bonus);
+    immune = immune || contribution.immune;
+    if (contribution.bonus > 0 || contribution.immune)
+      sources.add(item.name);
   }
-  for (const effect of c.magic.effects)
-    if (
-      effect.sourceItemId === id &&
-      effect.contact !== false &&
-      (effect.active || effect.status === "pending")
-    ) {
-      effect.active = false;
-      effect.status = "ended";
-      effect.result = "Утрачен контакт с предметом";
-    }
-  if (
-    c.magic.preparation?.itemId === id &&
-    preparationState(c.magic.preparation) === "preparing"
-  )
-    setPreparationState(c.magic.preparation, "interrupted", "lost-contact");
+  if (animalPatronActive(c) && context === "magic") {
+    bonus = Math.max(bonus, 1);
+    const species = c.magic.animalPatron?.species.trim();
+    sources.add(species ? `Покровитель: ${species}` : "Покровитель животных");
+  }
+  const material = naturalMaterialSavingEffect(c, context);
+  bonus = Math.max(bonus, material.bonus);
+  immune = immune || material.immune;
+  for (const source of material.sources) sources.add(source);
+  return { bonus, immune, sources: [...sources] };
+}
+export function specificSavingBonus(
+  c: Character,
+  context: SaveContext = "general",
+) {
+  const { bonus, immune } = rawSavingBonus(c, context);
+  return { bonus, immune };
+}
+/** Specific magical protections and general protection vs Charms share one save purpose. */
+export type SaveSource = "charm" | "other";
+export const compatibleMagicContexts = new Set<SaveContext>([
+  "enchantment",
+  "hatred",
+  "memory",
+]);
+function combinesGeneralMagic(context: SaveContext, source?: SaveSource) {
+  return source ? source === "charm" : compatibleMagicContexts.has(context);
+}
+function combinedSavingBonus(
+  specific: { bonus: number; immune: boolean },
+  magic: { bonus: number; immune: boolean },
+) {
+  return {
+    bonus: Math.max(specific.bonus, magic.bonus),
+    immune: specific.immune || magic.immune,
+  };
+}
+export function savingBonus(
+  c: Character,
+  context: SaveContext = "general",
+  source?: SaveSource,
+) {
+  const specific = specificSavingBonus(c, context);
+  if (!combinesGeneralMagic(context, source)) return specific;
+  const magic = specificSavingBonus(c, "magic");
+  return combinedSavingBonus(specific, magic);
+}
+export function saveContextSources(
+  c: Character,
+  context: SaveContext,
+  source?: SaveSource,
+) {
+  const raw = rawSavingBonus(c, context);
+  if (!combinesGeneralMagic(context, source)) return raw.sources;
+  const magic = rawSavingBonus(c, "magic");
+  return [...new Set([...raw.sources, ...magic.sources])];
 }
 
 export const amuletProperties: Record<string, ItemProperty[]> = {
   Мандрагора: [
     property("light", "Свет", "minutes", { amount: 12, formulaName: "Свет" }),
     property("unlock", "Отпирание темницы и замка", "instant", {
-      resolution: true,
       contact: false,
       formulaName: "Отпирание темницы и замка",
     }),
   ],
-  Кошка: [
-    property("weather", "Предсказание местной погоды", "instant", {
-      resolution: true,
-    }),
-  ],
+  Кошка: [property("weather", "Предсказание местной погоды", "instant")],
   Ворон: [
-    property("direction", "Направление к искомому предмету", "condition", {
-      resolution: true,
-    }),
+    property("direction", "Направление к искомому предмету", "condition"),
   ],
-  Чеснок: [
-    property("dispel", "Рассеивание враждебных Чар", "instant", {
-      resolution: true,
-    }),
-  ],
+  Чеснок: [property("dispel", "Рассеивание враждебных Чар", "instant")],
   Агат: [
     property("antidote", "Обряд обезвреживания яда · 2 минуты", "instant", {
       casterOnly: true,
-      resolution: true,
       contact: false,
     }),
   ],
   Воздух: [
     property("flight", "Перелёт · раз в семь дней", "condition", {
       casterOnly: true,
-      resolution: true,
     }),
   ],
   Топаз: [
     property("animal", "Повелевать одним животным", "condition", {
       casterOnly: true,
-      resolution: true,
     }),
     property("sanity", "Обряд исцеления Безумия · 2 минуты", "instant", {
-      resolution: true,
       contact: false,
     }),
   ],

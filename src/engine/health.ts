@@ -3,7 +3,9 @@ import { activeItems } from "./equipment/items";
 import { woundLimit } from "./core";
 
 export function lifeSavior(c: Character) {
-  return activeItems(c).some((x) => x.magic.gift === "Спаситель жизни");
+  return activeItems(c).some(
+    (x) => x.magic.enchanted && x.magic.gift === "Спаситель жизни",
+  );
 }
 export function addWounds(c: Character, amount: number) {
   if (!Number.isFinite(amount) || amount < 0)
@@ -37,4 +39,21 @@ export function healthStatus(c: Character) {
     : c.vitals.wounds > 0
       ? "Ранен"
       : "Здоров";
+}
+/**
+ * Приведёт ли нажатие «+amount ранений» к гибели: тот же расчёт, что в addWounds,
+ * но без изменения листа. Учитывает «Спасителя жизни», предел 0 и дробные ранения.
+ * При false лист после нажатия остаётся живым — подтверждение не требуется.
+ */
+export function woundsWouldKill(c: Character, amount: number) {
+  if (!Number.isFinite(amount) || amount < 0)
+    throw new Error("Укажите неотрицательное число ранений.");
+  const triggered = c.vitals.lifeSaviorTriggered;
+  if (amount > 0 && triggered) return true;
+  const limit = woundLimit(c),
+    wounds = c.vitals.wounds + amount;
+  if (wounds < limit) return c.vitals.dead;
+  // Первая ветка addWounds: предел положителен и «Спаситель жизни» ещё не сработал.
+  if (limit > 0 && lifeSavior(c) && !c.vitals.dead) return false;
+  return c.vitals.dead || !triggered;
 }

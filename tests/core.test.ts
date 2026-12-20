@@ -1,36 +1,52 @@
 import { describe, it, expect } from "vitest";
-import { blankTraits } from "../src/model/character";
+import { blankTraits, createCharacter } from "../src/model/character";
 import {
+  ageDetermined,
   ageLossRequired,
   ageRow,
   canRaiseWounds,
   coinCount,
-  deprivationDamage,
   doubleAge,
   educationBudget,
+  educationTerm,
   fatigueState,
   fmtDays,
   healthModifier,
   intellectMultiplier,
   modifiers,
   moneyValue,
+  originDetermined,
   originFromRoll,
   payMoney,
+  permanentScores,
   quality,
   raiseNaturalWounds,
   roll2d6,
+  rollAge,
   rollCapital,
   rollOrigin,
   rollTraits,
   strengthCategory,
+  strengthTrainingCost,
   traitTrainingDays,
   weakened,
   woundFormula,
   woundLimit,
 } from "../src/engine/core";
-import { changeTrait, finishCreation } from "../src/engine/character";
-import { addWounds, healWounds, healthStatus } from "../src/engine/equipment";
-import { person, randomDice } from "./helpers";
+import {
+  changeStrengthTraining,
+  changeTrait,
+  finishCreation,
+  setStrengthTraining,
+} from "../src/engine/character";
+import { educationResult } from "../src/engine/education";
+import {
+  addWounds,
+  healWounds,
+  healthStatus,
+  movement,
+} from "../src/engine/equipment";
+import { person, randomDice, trained } from "./helpers";
 
 describe("Честные независимые 2к6", () => {
   it("имеют треугольное распределение всех 36 равновероятных пар", () => {
@@ -226,9 +242,188 @@ describe("Исторические пределы, Ослабление и ги�
     c.vitals.waterRate = "half";
     c.vitals.waterLackHours = 96;
     expect(fatigueState(c)).toBe(2);
-    expect(deprivationDamage(168, "food", "none")).toBe(1);
-    expect(deprivationDamage(335, "food", "half")).toBe(0);
-    expect(deprivationDamage(336, "food", "half")).toBe(1);
+  });
+});
+describe("Повышение Силы за счёт начального образования", () => {
+  it("пример книги 5→7 за 6 месяцев влияет на предел ранений и Вместимость", () => {
+    const c = person();
+    Object.assign(c.traits.base, { strength: 5, health: 5, dexterity: 5 });
+    c.generation.origin = "common";
+    expect(woundLimit(c)).toBe(2);
+    expect(movement(c).capacity).toBe(9);
+    setStrengthTraining(c, 2);
+    expect(c.generation.strengthTraining).toEqual({ levels: 2, days: 180 });
+    expect(strengthTrainingCost(c)).toBe(180);
+    expect(permanentScores(c).strength).toBe(7);
+    expect(woundLimit(c)).toBe(3);
+    expect(movement(c).capacity).toBe(11);
+    const edu = educationResult(c);
+    expect(edu.strengthTrainingDays).toBe(180);
+    expect(edu.spent).toBe(180);
+    expect(edu.remaining).toBe(educationBudget(c).total - 180);
+    finishCreation(c);
+    expect(c.vitals.initialWoundLimit).toBe(3);
+    expect(() => changeStrengthTraining(c, 1)).toThrow();
+    expect(() => setStrengthTraining(c, 0)).toThrow();
+  });
+  it("соблюдает границы 2–12 и отмену повышений", () => {
+    const c = person();
+    c.traits.base.strength = 2;
+    setStrengthTraining(c, 10);
+    expect(c.generation.strengthTraining).toEqual({
+      levels: 10,
+      days: 2160,
+    });
+    expect(permanentScores(c).strength).toBe(12);
+    expect(() => changeStrengthTraining(c, 1)).toThrow();
+    changeStrengthTraining(c, -10);
+    expect(c.generation.strengthTraining).toBeUndefined();
+    expect(permanentScores(c).strength).toBe(2);
+    const maxed = person();
+    maxed.traits.base.strength = 12;
+    expect(() => changeStrengthTraining(maxed, 1)).toThrow();
+    expect(() => changeStrengthTraining(maxed, -1)).toThrow();
+    expect(() => setStrengthTraining(person(), -1)).toThrow();
+  });
+  it("запрещает повышение Силы при удвоенном возрасте и после завершения", () => {
+    const c = person();
+    setStrengthTraining(c, 1);
+    expect(() => doubleAge(c)).toThrow(/Отмените|отмените/);
+    c.generation.doubled = true;
+    expect(() => changeStrengthTraining(c, 1)).toThrow(/удвоен/);
+    changeStrengthTraining(c, -1);
+    expect(c.generation.strengthTraining).toBeUndefined();
+  });
+});
+
+describe("Шаг 2: происхождение, возраст и срок обучения", () => {
+  const dice = (...faces: number[]) => {
+    let calls = 0;
+    return {
+      get calls() {
+        return calls;
+      },
+      random: () => ((faces[calls++] ?? 4) - 0.5) / 6,
+    };
+  };
+  it("rollOrigin бросает две пары костей и запрещает повтор после удвоения", () => {
+    const c = person();
+    const rng = dice(4, 4, 4, 4);
+    rollOrigin(c, rng.random);
+    expect(rng.calls).toBe(4);
+    expect(c.generation.originRoll).toEqual([4, 4]);
+    expect(c.generation.ageRoll).toEqual([4, 4]);
+    expect(c.generation.origin).toBe("common");
+    expect(c.generation.baseAge).toBe(26);
+    expect(c.age).toBe(26);
+    expect(() => rollOrigin(c, () => 0.5)).toThrow(
+      "Происхождение и возраст уже определены.",
+    );
+    const doubled = person();
+    doubleAge(doubled);
+    expect(() => rollOrigin(doubled, () => 0.5)).toThrow(
+      "Возраст удвоен: повторный бросок недоступен.",
+    );
+  });
+  it("rollAge бросает только возраст одной парой костей и не трогает происхождение", () => {
+    const c = person();
+    c.generation.origin = "noble";
+    c.generation.originChosen = true;
+    const rng = dice(4, 4);
+    rollAge(c, rng.random);
+    expect(rng.calls).toBe(2);
+    expect(c.generation.ageRoll).toEqual([4, 4]);
+    expect(c.generation.baseAge).toBe(26);
+    expect(c.age).toBe(26);
+    expect(c.generation.originRoll).toBeNull();
+    expect(c.generation.originChosen).toBe(true);
+    expect(c.generation.origin).toBe("noble");
+    expect(() => rollAge(c, () => 0.5)).toThrow("Возраст уже определён.");
+    const doubled = person();
+    doubleAge(doubled);
+    expect(() => rollAge(doubled, () => 0.5)).toThrow(
+      "Возраст удвоен: повторный бросок недоступен.",
+    );
+  });
+  it("originDetermined учитывает явный выбор, ageDetermined — только бросок или ручной режим", () => {
+    const c = createCharacter();
+    expect(originDetermined(c)).toBe(false);
+    expect(ageDetermined(c)).toBe(false);
+    c.generation.originChosen = true;
+    expect(originDetermined(c)).toBe(true);
+    expect(ageDetermined(c)).toBe(false);
+    c.generation.originChosen = false;
+    c.generation.originRoll = [4, 4];
+    expect(originDetermined(c)).toBe(true);
+    const manual = createCharacter(true);
+    expect(originDetermined(manual)).toBe(true);
+    expect(ageDetermined(manual)).toBe(true);
+  });
+  it("doubleAge запрещает повтор, повышение Силы и выбранное обучение", () => {
+    const c = person();
+    c.generation.baseAge = 26;
+    c.age = 26;
+    doubleAge(c);
+    expect(c.generation.doubled).toBe(true);
+    expect(c.age).toBe(52);
+    expect(() => doubleAge(c)).toThrow(
+      "Возраст удваивают один раз до завершения создания.",
+    );
+    const withCourse = person();
+    trained(withCourse, "literacy", "Общий");
+    expect(() => doubleAge(withCourse)).toThrow(
+      "Удвоение возраста недоступно после выбора обучения.",
+    );
+    expect(withCourse.generation.doubled).toBe(false);
+    expect(withCourse.age).toBe(23);
+    const strong = person();
+    setStrengthTraining(strong, 1);
+    expect(() => doubleAge(strong)).toThrow(
+      "Сначала отмените повышение Силы за счёт начального образования.",
+    );
+  });
+  it("educationTerm выводит месяцы, остаток дней и вычет unavailableDays, не меняя бюджет", () => {
+    const c = person();
+    c.age = 20;
+    c.generation.origin = "common";
+    expect(educationBudget(c).total).toBe(1800);
+    expect(educationTerm(c)).toEqual({ months: 60, restDays: 0, deduction: 0 });
+    c.generation.unavailableDays = 3360;
+    expect(educationBudget(c).total).toBe(1680);
+    expect(educationTerm(c)).toEqual({ months: 56, restDays: 0, deduction: 120 });
+    c.generation.unavailableDays = 3350;
+    expect(educationTerm(c)).toEqual({ months: 56, restDays: 10, deduction: 110 });
+    expect(c.generation.unavailableDays).toBe(3350);
+    c.generation.unavailableDays = 0;
+    expect(educationTerm(c)).toEqual({ months: 60, restDays: 0, deduction: 0 });
+  });
+  it("educationTerm не считает вычет, когда срок ограничен только возрастом", () => {
+    const c = person();
+    c.age = 10;
+    c.generation.origin = "common";
+    c.generation.unavailableDays = 0;
+    expect(educationBudget(c).total).toBe(1440);
+    expect(educationTerm(c)).toEqual({ months: 48, restDays: 0, deduction: 0 });
+  });
+  it("unavailableDays не обнуляется бросками, удвоением и завершением создания", () => {
+    const c = createCharacter();
+    c.identity.name = "Искатель";
+    rollTraits(c, () => 0.5);
+    c.generation.unavailableDays = 5520;
+    rollOrigin(c, () => 0.5);
+    expect(c.generation.unavailableDays).toBe(5520);
+    expect(educationTerm(c)).toEqual({ months: 56, restDays: 0, deduction: 120 });
+    doubleAge(c);
+    expect(c.generation.unavailableDays).toBe(5520);
+    expect(educationBudget(c).total).toBe(2880);
+    c.traits.ageLoss.strength = 1;
+    c.traits.ageLoss.dexterity = 1;
+    c.generation.inheritance.checked = true;
+    c.generation.inheritance.age = c.age;
+    rollCapital(c, () => 0.5);
+    expect(() => finishCreation(c)).not.toThrow();
+    expect(c.generation.unavailableDays).toBe(5520);
+    expect(educationTerm(c)).toEqual({ months: 96, restDays: 0, deduction: 0 });
   });
 });
 describe("Физические монеты и целочисленная оплата", () => {
