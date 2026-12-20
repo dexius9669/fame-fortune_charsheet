@@ -28,6 +28,13 @@ async function load(page: Page, c = person()) {
   await waitForSaved(page);
   return c;
 }
+async function noOverflow(page: Page) {
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+}
 async function failWrites(page: Page, fail = true) {
   await page.evaluate(
     ({ key, fail }) => {
@@ -166,18 +173,12 @@ test("реальное переполнение localStorage и предупре
     .poll(async () => (await storedDocument(page)).character?.vitals.wounds)
     .toBe(1);
   const savedBeforeOverflow = await storedDocument(page);
-  await page.getByRole("button", { name: "Журнал", exact: true }).click();
-  await page.getByRole("button", { name: /^Журнал приключений/ }).click();
-  await page
-    .getByRole("button", { name: "+ Новая запись", exact: true })
-    .click();
-  await page
-    .getByLabel("Название записи", { exact: true })
-    .fill("Переполнение");
-  await page
-    .getByLabel("Описание записи", { exact: true })
-    .fill("Запись, которая не помещается в заполненное хранилище.");
-  await page.getByRole("button", { name: "Готово", exact: true }).click();
+  // Текст заметок длиннее любой из оставшихся щелей в заполненном хранилище.
+  const notes =
+    "Переполнение. Запись, которая уже не помещается в заполненное хранилище: " +
+    "длинный день пути, два обещания и долг перед проводниками, " +
+    "которые придётся записать в заметки листа целиком.";
+  await page.getByLabel("Заметки", { exact: true }).fill(notes);
   await expect(page.locator('[data-save-state="error"]')).toBeVisible();
   expect(await storedDocument(page)).toEqual(savedBeforeOverflow);
   expect(
@@ -189,7 +190,9 @@ test("реальное переполнение localStorage и предупре
     await downloadJson(page, "Скачать актуальный JSON"),
   ).character;
   expect(pending.vitals.wounds).toBe(1);
-  expect(pending.records.some((r) => r.kind === "journal")).toBe(true);
+  expect(pending.identity.notes).toBe(notes);
+  // Текст заметок остаётся в актуальном JSON, а записи не переписываются.
+  expect(pending.records).toEqual(savedBeforeOverflow.character!.records);
   await page.evaluate(() =>
     Object.keys(localStorage)
       .filter((k) => k.startsWith("fill-"))
@@ -197,6 +200,7 @@ test("реальное переполнение localStorage и предупре
   );
   await page.getByRole("button", { name: "Повторить сохранение" }).click();
   await waitForSaved(page);
+  expect((await savedCharacter(page)).identity.notes).toBe(notes);
   expect(
     await page.evaluate(() =>
       window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
@@ -234,6 +238,10 @@ test("длинная история отображается порциями и
   await load(page, c);
   expect((await savedCharacter(page)).magic.effects).toHaveLength(1000);
   await expect(page.locator("[data-effect]")).toHaveCount(0);
+  // Старые записи не превращаются в тысячу карточек на листе.
+  await expect(page.locator(".record-card")).toHaveCount(0);
+  await expect(page.locator("[data-record]")).toHaveCount(0);
+  await expect(page.locator("[data-ruling]")).toHaveCount(0);
   await page
     .getByText("Завершённые воздействия · 1000", { exact: true })
     .click();
@@ -242,14 +250,31 @@ test("длинная история отображается порциями и
     .getByRole("button", { name: "Показать ещё 50", exact: true })
     .click();
   await expect(page.locator("[data-effect]")).toHaveCount(100);
-  await page.getByRole("button", { name: "Журнал", exact: true }).click();
-  await page.getByRole("button", { name: /^Журнал приключений/ }).click();
+  await page.getByText("Другие записи · 1000", { exact: true }).click();
   await expect(page.locator(".record-card")).toHaveCount(100);
-  await page
-    .getByRole("button", { name: "Показать ещё 100 записей", exact: true })
-    .click();
-  await expect(page.locator(".record-card")).toHaveCount(200);
-  expect((await savedCharacter(page)).records).toHaveLength(1000);
+  await expect(page.locator("[data-record]")).toHaveCount(100);
+  // Каждая следующая порция открывается той же кнопкой до самой последней.
+  for (let shown = 200; shown <= 1000; shown += 100) {
+    await page
+      .getByRole("button", { name: "Показать ещё 100", exact: true })
+      .click();
+    await expect(page.locator(".record-card")).toHaveCount(shown);
+  }
+  await expect(
+    page.getByRole("button", { name: "Показать ещё 100", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.locator('[data-record="record-0"]')).toHaveCount(1);
+  await expect(page.locator('[data-record="record-999"]')).toHaveCount(1);
+  const history = await savedCharacter(page);
+  expect(history.records).toHaveLength(1000);
+  expect(history.records).toEqual(c.records);
+  // Все раскрытые порции не создают горизонтальной прокрутки.
+  const viewport = page.viewportSize();
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await noOverflow(page);
+  }
+  await page.setViewportSize(viewport ?? { width: 1280, height: 900 });
   await page.getByRole("button", { name: "Имущество", exact: true }).click();
   await page.locator('[data-stock="dagger"] > details > summary').click();
   await expect(page.locator("[data-item]")).toHaveCount(100);

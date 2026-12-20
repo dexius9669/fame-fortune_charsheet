@@ -600,7 +600,7 @@ test("IX.1 полный обход вложенных редакторов: им
   buyItem(c, "mule");
   buyItem(c, "cart");
   await load(page, c);
-  for (const tab of ["Персонаж", "Имущество", "Магия", "Журнал"]) {
+  for (const tab of ["Персонаж", "Имущество", "Магия"]) {
     await page
       .locator(".tab-bar")
       .getByRole("button", { name: tab, exact: true })

@@ -90,18 +90,16 @@ test("измерения production: обычные и увеличенные с
         };
       });
       const timings: Record<string, number> = { ready, ...navigation };
-      for (const name of ["Имущество", "Журнал", "Магия", "Персонаж"]) {
+      for (const name of ["Имущество", "Магия", "Персонаж"]) {
         const t = Date.now();
         await page.getByRole("button", { name, exact: true }).click();
         await page.locator("#workspace").textContent();
         timings[name] = Date.now() - t;
-        if (name === "Журнал" && history) {
+        if (name === "Персонаж" && history) {
           const began = Date.now();
-          await page
-            .getByRole("button", { name: /^Журнал приключений/ })
-            .click();
+          await page.getByText("Другие записи · 1000", { exact: true }).click();
           await page.locator(".record-card").first().textContent();
-          timings.journal1000 = Date.now() - began;
+          timings.notesHistory1000 = Date.now() - began;
         }
         if (name === "Имущество") {
           await page

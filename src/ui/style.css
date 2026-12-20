@@ -1585,39 +1585,8 @@ dl.trait-table {
 }
 
 /* ============================================================
-   Журнал
+   Заметки и другие записи
    ============================================================ */
-
-.record-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s1);
-  margin: 0 0 var(--s3);
-  padding-bottom: var(--s1);
-  border-bottom: var(--border-w) solid var(--border);
-}
-
-.record-tabs button {
-  min-height: var(--control-h);
-  padding: 0 var(--s2);
-  border-color: transparent;
-  background: none;
-  color: var(--text-2);
-  font-size: var(--text-sm);
-}
-
-.record-tabs button[aria-pressed="true"] {
-  border-color: var(--border);
-  background: var(--surface-2);
-  color: var(--text);
-  font-weight: 700;
-}
-
-.record-tabs .count-badge {
-  color: var(--text-2);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-}
 
 .record,
 .record-card {
@@ -1659,43 +1628,8 @@ dl.trait-table {
   color: var(--text-2);
 }
 
-.record-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
-  margin-top: var(--s2);
-}
-
-.record-actions button {
-  min-height: 2.25rem;
-  font-size: var(--text-sm);
-}
-
-.record-editor {
-  margin-top: var(--s2);
-  padding-top: var(--s2);
-  border-top: var(--border-w) dashed var(--border);
-}
-
-.empty-state {
-  padding: var(--s4) 0;
-  color: var(--text-2);
-  font-size: var(--text-md);
-}
-
-.empty-state strong {
-  display: block;
-  color: var(--text);
-  font-family: var(--font-heading);
-  font-size: var(--text-lg);
-  margin-bottom: var(--s1);
-}
-
-.notes-text {
-  font-size: var(--text-md);
-  line-height: var(--leading-body);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.notes-history {
+  margin-top: var(--s3);
 }
 
 .status-badge {
@@ -3070,11 +3004,6 @@ dialog::backdrop {
   .record-head {
     flex-wrap: wrap;
     gap: var(--s1);
-  }
-
-  .record-tabs button {
-    font-size: var(--text-xs);
-    padding: 0 var(--s2);
   }
 
   .supply-row {

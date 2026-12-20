@@ -36,7 +36,7 @@ import { Overview } from "./PlaySheet";
 import { TraitStep, OriginStep, FinalIdentity } from "./Generation";
 import { Summary } from "./Sheet";
 import { Magic } from "./Magic";
-import { Companions, Records } from "./Campaign";
+import { Companions } from "./Campaign";
 import { Errors, type ScreenProps } from "./shared";
 import { ageText } from "./text";
 import {
@@ -64,7 +64,6 @@ const tabs = [
   ["sheet", "Персонаж"],
   ["inventory", "Имущество"],
   ["magic", "Магия"],
-  ["records", "Журнал"],
 ];
 function initialTheme() {
   try {
@@ -593,7 +592,6 @@ export function App() {
                       }}
                     />
                   )}
-                  {tab === "records" && <Records {...props} />}
                 </main>
               </>
             )}

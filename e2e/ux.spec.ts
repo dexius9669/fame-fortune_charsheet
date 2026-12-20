@@ -1,19 +1,28 @@
 import {
   confirmCourse,
   savedCharacter as saved,
+  importRaw,
+  uploadJson,
   waitForSaved,
+  waitForSavedCharacter,
   importCharacter,
 } from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
-import { createCharacter, traits } from "../src/model/character";
+import {
+  createCharacter,
+  makeRecord,
+  recordRuling,
+  traits,
+} from "../src/model/character";
 import { catalogs } from "../src/data";
 import { makeItem } from "../src/engine/equipment";
 import { setCreationStage, finishCreation } from "../src/engine/character";
-import { STORAGE_KEY, THEME_KEY } from "../src/storage";
+import { STORAGE_KEY, parseCharacterJson, THEME_KEY } from "../src/storage";
 import { person, trained, magician, randomDice } from "../tests/helpers";
 import { doubleAge, rollOrigin, rollTraits } from "../src/engine/core";
 import { rollInheritance } from "../src/engine/inheritance";
 import { mkdir } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 
 async function noOverflow(page: Page) {
   expect(
@@ -344,53 +353,229 @@ test("магазин: количество в строке, наследство
   await expect(page.getByRole("dialog")).toContainText("Не хватает");
 });
 
-test("журнал: компактная запись, категории и общие заметки", async ({
-  page,
-}) => {
+/** Виды старых записей и их русские названия из условий показа. */
+const recordKinds: [string, string][] = [
+  ["goal", "Героические Цели"],
+  ["reputation", "Репутация и отношения"],
+  ["journal", "Журнал приключений"],
+  ["project", "Долговременные проекты"],
+  ["debt", "Долги и обязательства"],
+  ["valuable", "Камни, украшения и ценности"],
+  ["material", "Природные материалы"],
+];
+const notesField = (page: Page) => page.getByLabel("Заметки", { exact: true });
+/** Файл из события скачивания: разбор отдаёт сам проверяемый JSON. */
+async function downloaded(page: Page) {
+  await openActions(page);
+  const event = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Экспорт JSON", exact: true }).click();
+  return readFileSync((await (await event).path())!, "utf8");
+}
+
+test("заметки: три строки на пустом листе без карточки", async ({ page }) => {
+  const notes = [
+    "День 12. У переправы обещали лодочнику 8 серебряных.",
+    "Цель — вернуть клинок отца.",
+    "День 18. Долг выплачен.",
+  ].join("\n");
+  const background = "Вырос у северной переправы.";
   await page.goto("./");
-  const c = person();
-  finishCreation(c);
-  await importCharacter(page, c, "ux.json");
-  await page.getByRole("button", { name: "Журнал", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "Журнал", exact: true }),
-  ).toBeVisible();
-  const add = page.getByRole("button", {
-    name: "+ Новая запись",
-    exact: true,
-  });
-  await expect(add).toBeVisible();
-  const box = await add.boundingBox();
-  expect(box!.width).toBeLessThan(240);
-  await add.click();
-  await page.getByLabel("Название записи").fill("Вернуть клинок отца");
-  await page.getByRole("button", { name: "Готово", exact: true }).click();
-  await expect(page.locator(".record-card")).toContainText(
-    "Вернуть клинок отца",
-  );
-  await page
-    .getByRole("button", { name: "Общие заметки", exact: true })
-    .click();
-  await expect(page.locator(".empty-state")).toContainText(
-    "Общих заметок пока нет",
-  );
-  await page
-    .getByRole("button", { name: "Редактировать заметки", exact: true })
-    .click();
-  await page
-    .getByLabel("Общие заметки персонажа")
-    .fill("Держать путь на север до заморозков.");
-  await page.getByRole("button", { name: "Готово", exact: true }).click();
+  await page.getByRole("button", { name: "Пустой лист", exact: true }).click();
+  const field = notesField(page);
+  await expect(field).toBeVisible();
+  // Поле доступно с клавиатуры: фокус, ввод строк и переводы строк.
+  await field.focus();
+  await expect(field).toBeFocused();
+  const [first, second, third] = notes.split("\n");
+  await page.keyboard.type(first);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type(second);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type(third);
+  await expect(field).toHaveValue(notes);
+  await expect(page.locator(".record-card")).toHaveCount(0);
+  await expect(page.locator("[data-record]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Имущество", exact: true }).click();
+  await page.getByRole("button", { name: "Персонаж", exact: true }).click();
+  await expect(notesField(page)).toHaveValue(notes);
   await waitForSaved(page);
   await page.reload();
-  await page.getByRole("button", { name: "Журнал", exact: true }).click();
+  await expect(notesField(page)).toHaveValue(notes);
+  const stored = await saved(page);
+  expect(stored.identity.notes).toBe(notes);
+  expect(stored.records).toEqual([]);
+  // Экспорт и повторный импорт сохраняют строки и пустой массив записей.
+  const exported = parseCharacterJson(await downloaded(page)).character;
+  expect(exported.identity.notes).toBe(notes);
+  expect(exported.records).toEqual([]);
+  await importCharacter(page, exported, "notes.json");
+  await waitForSavedCharacter(page, exported.id);
+  await expect(notesField(page)).toHaveValue(notes);
+  await waitForSaved(page);
+  const imported = await saved(page);
+  expect(imported.identity.notes).toBe(notes);
+  expect(imported.records).toEqual([]);
+  // Предыстория правится отдельно и переживает очистку заметок.
   await page
-    .getByRole("button", { name: "Общие заметки", exact: true })
+    .getByRole("button", {
+      name: "Изменить Черты и общие сведения",
+      exact: true,
+    })
     .click();
-  await expect(page.locator(".notes-text")).toContainText(
-    "Держать путь на север",
+  await page.getByLabel("Предыстория").fill(background);
+  await page.getByLabel("Закрыть диалог").click();
+  await waitForSaved(page);
+  expect((await saved(page)).identity.background).toBe(background);
+  await notesField(page).fill("");
+  await expect(notesField(page)).toHaveValue("");
+  await waitForSaved(page);
+  const cleared = await saved(page);
+  expect(cleared.identity.notes).toBe("");
+  expect(cleared.identity.background).toBe(background);
+  expect(cleared.records).toEqual([]);
+  await page.reload();
+  await expect(notesField(page)).toHaveValue("");
+  const settled = await saved(page);
+  expect(settled.identity.notes).toBe("");
+  expect(settled.identity.background).toBe(background);
+  // Лист с заметками не прокручивается по горизонтали на узких и широких экранах.
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(notesField(page)).toBeVisible();
+    await noOverflow(page);
+  }
+});
+
+test("заметки: старые записи семи видов и решения Рефери сохраняются", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const c = person();
+  finishCreation(c);
+  c.identity.notes = [
+    "Держать путь на север до заморозков.",
+    "Оставить долю добычи проводникам.",
+  ].join("\n");
+  c.identity.background = "Вырос у северной переправы.";
+  c.records = recordKinds.map(([kind], i) => ({
+    ...makeRecord(kind, `Старая запись ${i + 1}`),
+    id: `record-${i}`,
+    description: `Подробности старой записи ${i + 1}.`,
+    obligations: `Обязательство ${i + 1}.`,
+    reward: `Награда ${i + 1}.`,
+    result: `Итог ${i + 1}.`,
+    at: new Date(`2026-01-${10 + i}T00:00:00.000Z`).toISOString(),
+    ...(i === 0 ? { source: "Старая запись" } : {}),
+  }));
+  c.records.push({ ...makeRecord("goal"), id: "record-title" });
+  recordRuling(c, "Предел ранений", "Решение Рефери по договорённости.");
+  const ruling = c.rulings[0];
+  const total = c.records.length + c.rulings.length;
+  expect(total).toBe(9);
+  await page.goto("./");
+  await importCharacter(page, c, "notes-legacy.json");
+  await waitForSavedCharacter(page, c.id);
+  await waitForSaved(page);
+  await expect(page.locator(".record-card")).toHaveCount(0);
+  await expect(page.locator("[data-record]")).toHaveCount(0);
+  await expect(page.locator("[data-ruling]")).toHaveCount(0);
+  // Раскрываемый список старых записей открывается с клавиатуры.
+  const historySummary = page.getByText(`Другие записи · ${total}`, {
+    exact: true,
+  });
+  await historySummary.focus();
+  await expect(historySummary).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator('[data-record="record-0"]')).toBeVisible();
+  for (const [i, [kind, label]] of recordKinds.entries()) {
+    const entry = page.locator(`[data-record="record-${i}"]`);
+    await expect(entry).toHaveAttribute("data-kind", kind);
+    await expect(entry).toContainText(label);
+    await expect(entry.locator("h3")).toHaveText(`Старая запись ${i + 1}`);
+    await expect(entry).toContainText(
+      new Date(c.records[i].at).toLocaleDateString("ru"),
+    );
+    await expect(entry).toContainText("Статус: В работе");
+    await expect(entry).toContainText(`Подробности старой записи ${i + 1}.`);
+    await expect(entry).toContainText(`Обязательства: Обязательство ${i + 1}.`);
+    await expect(entry).toContainText(`Награда и связи: Награда ${i + 1}.`);
+    await expect(entry).toContainText(`Результат: Итог ${i + 1}.`);
+  }
+  const titled = page.locator('[data-record="record-title"]');
+  await expect(titled).toHaveAttribute("data-kind", "goal");
+  await expect(titled.locator("h3")).toHaveText("Без названия");
+  await expect(titled).toContainText("Героические Цели");
+  await expect(page.locator('[data-record="record-0"]')).toContainText(
+    "source: Старая запись",
   );
-  await noOverflow(page);
+  const judgement = page.locator(`[data-ruling="${ruling.id}"]`);
+  await expect(judgement.locator("h3")).toHaveText(ruling.field);
+  await expect(judgement).toContainText(ruling.reason);
+  await expect(judgement).toContainText(
+    new Date(ruling.at).toLocaleDateString("ru"),
+  );
+  await expect(judgement).toContainText("Решение Рефери");
+  // Сначала идут записи в порядке массива, затем решения Рефери.
+  expect(
+    await page
+      .locator(".record-card")
+      .evaluateAll((nodes) =>
+        nodes.map(
+          (node) =>
+            node.getAttribute("data-record") ??
+            `ruling:${node.getAttribute("data-ruling")}`,
+        ),
+      ),
+  ).toEqual([...c.records.map((x) => x.id), `ruling:${ruling.id}`]);
+  const stored = await saved(page);
+  expect(stored.records).toEqual(c.records);
+  expect(stored.rulings).toEqual(c.rulings);
+  // Раскрытый список старых записей не создаёт горизонтальной прокрутки.
+  const viewport = page.viewportSize();
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await noOverflow(page);
+  }
+  await page.setViewportSize(viewport ?? { width: 1280, height: 900 });
+  const edited = [
+    "Держать путь на север до заморозков.",
+    "Долг проводникам выплачен.",
+    "Оставить отметку у брода.",
+  ].join("\n");
+  await notesField(page).fill(edited);
+  await waitForSaved(page);
+  const afterEdit = await saved(page);
+  expect(afterEdit.identity.notes).toBe(edited);
+  expect(afterEdit.records).toEqual(c.records);
+  expect(afterEdit.rulings).toEqual(c.rulings);
+  // Тот же JSON в двух чистых контекстах: копий и потерь нет.
+  const json = await downloaded(page);
+  const exported = parseCharacterJson(json).character;
+  expect(exported.identity.notes).toBe(edited);
+  expect(exported.records).toEqual(c.records);
+  expect(exported.rulings).toEqual(c.rulings);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const clean = await browser.newContext();
+    const target = await clean.newPage();
+    await target.goto(page.url());
+    await uploadJson(target, json, "notes-legacy.json");
+    await waitForSavedCharacter(target, exported.id);
+    const copy = await saved(target);
+    expect(copy.identity.notes).toBe(edited);
+    expect(copy.records).toEqual(c.records);
+    expect(copy.rulings).toEqual(c.rulings);
+    expect(copy.records).toHaveLength(c.records.length);
+    expect(new Set(copy.records.map((x) => x.id)).size).toBe(c.records.length);
+    // Тот же файл ещё раз поверх уже открытого листа не добавляет копий.
+    await importRaw(target, json, "notes-legacy.json");
+    await waitForSavedCharacter(target, exported.id);
+    const again = await saved(target);
+    expect(again.records).toEqual(c.records);
+    expect(again.rulings).toEqual(c.rulings);
+    expect(new Set(again.records.map((x) => x.id)).size).toBe(c.records.length);
+    await clean.close();
+  }
 });
 
 test("E: после приключения обучение, добыча, экспорт и повторный импорт", async ({

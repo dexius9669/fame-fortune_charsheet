@@ -301,11 +301,7 @@ test("браузерный сценарий девяти разных персо
     await expect(
       page.getByRole("heading", { name: c.identity.name, exact: true }),
     ).toBeVisible();
-    for (const name of [
-      "Имущество",
-      ...(arts(c).length ? ["Магия"] : []),
-      "Журнал",
-    ]) {
+    for (const name of ["Имущество", ...(arts(c).length ? ["Магия"] : [])]) {
       await page
         .getByRole("navigation", { name: "Разделы листа" })
         .getByRole("button", { name, exact: true })

@@ -227,7 +227,7 @@ export function NaturalMaterialItemCard({
           setResult("");
         }}
       >
-        Записать исход в журнал
+        Записать исход
       </button>
       <Rule
         title="Полное описание природного материала"

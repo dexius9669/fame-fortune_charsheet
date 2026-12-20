@@ -18,6 +18,7 @@ import { Errors, Modal, Section, type ScreenProps } from "./shared";
 import { characterWarnings } from "../engine/character";
 import { SheetSupplies } from "./SheetSupplies";
 import { SheetEducation } from "./SheetEducation";
+import { SheetNotes } from "./SheetNotes";
 import { numberText } from "./text";
 
 export function Overview(
@@ -196,10 +197,10 @@ export function Overview(
         creating={creatingEffect}
         onCreatingChange={setCreatingEffect}
       />
+      <SheetNotes {...props} />
       <details className="section details">
-        <summary>Биография и заметки</summary>
+        <summary>Биография</summary>
         <p>{c.identity.background || "Предыстория пока не записана."}</p>
-        <p>{c.identity.notes}</p>
         <div className="toolbar">
           <button onClick={() => setEditor("identity")}>
             Изменить Черты и биографию

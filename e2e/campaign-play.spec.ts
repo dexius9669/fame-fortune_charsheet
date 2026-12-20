@@ -60,15 +60,19 @@ async function checkpoint(page: Page, browser: Browser) {
   await clean.close();
   return before;
 }
-async function journal(page: Page, name: string, description: string) {
-  await tab(page, "Журнал");
-  await page.getByRole("button", { name: /^Журнал приключений/ }).click();
-  await page
-    .getByRole("button", { name: "+ Новая запись", exact: true })
-    .click();
-  await page.getByLabel("Название записи", { exact: true }).fill(name);
-  await page.getByLabel("Описание записи", { exact: true }).fill(description);
-  await page.getByRole("button", { name: "Готово", exact: true }).click();
+/** Событие кампании одной строкой в поле «Заметки» на листе. */
+const dayNote = (day: number) =>
+  `День ${day}. Согласованные дни пути и стоянки: пища и вода получены по обстоятельствам, обучение отмечается отдельно.`;
+const yearNote =
+  "Год кампании. Длительная безопасная стоянка, продолжение учёбы и сохранение истории. Дни обучения не начисляются автоматически.";
+/** Дописать строку в заметки листа: курсор ставится в уже начатый текст. */
+async function note(page: Page, line: string) {
+  await tab(page, "Персонаж");
+  const field = page.getByLabel("Заметки", { exact: true });
+  const current = await field.inputValue();
+  const next = current ? `${current}\n${line}` : line;
+  await field.fill(next);
+  await expect(field).toHaveValue(next);
 }
 
 test("C/D: Альберт — оружие, щит, боеприпасы, Турмалин вручную и продажа", async ({
@@ -303,7 +307,7 @@ test("A: с нуля — возраст, наследство, образова�
   ).toBe(true);
 });
 
-test("B/C/E: Ержан — запасы, обучение и журнал с контрольными точками", async ({
+test("B/C/E: Ержан — запасы, обучение и заметки с контрольными точками", async ({
   page,
   browser,
 }) => {
@@ -438,11 +442,7 @@ test("B/C/E: Ержан — запасы, обучение и журнал с к
   await expect(page.locator(".checks")).toContainText("Мораль");
   await checkpoint(page, browser);
   for (let day = 5; day <= 30; day += 5) {
-    await journal(
-      page,
-      `День ${day}`,
-      "Согласованные дни пути и стоянки: пища и вода получены по обстоятельствам, обучение отмечается отдельно.",
-    );
+    await note(page, dayNote(day));
     await checkpoint(page, browser);
   }
   await tab(page, "Персонаж");
@@ -476,16 +476,27 @@ test("B/C/E: Ержан — запасы, обучение и журнал с к
     breaks: [],
   });
   await checkpoint(page, browser);
-  await journal(
-    page,
-    "Год кампании",
-    "Длительная безопасная стоянка, продолжение учёбы и сохранение истории. Дни обучения не начисляются автоматически.",
-  );
+  await note(page, yearNote);
   const year = await checkpoint(page, browser);
   const yearSwim = year.education.filter((x) => x.courseId === "swim");
   expect(yearSwim).toHaveLength(1);
   expect(yearSwim[0]).toMatchObject({ completed: true, breaks: [] });
-  expect(year.records.filter((x) => x.kind === "journal")).toHaveLength(7);
+  // Семь событий кампании живут в заметках листа, а не в отдельных карточках.
+  expect(year.identity.notes.split("\n")).toEqual([
+    ...[5, 10, 15, 20, 25, 30].map(dayNote),
+    yearNote,
+  ]);
+  expect(year.records).toEqual(original.records);
+  await expect(page.locator(".record-card")).toHaveCount(0);
+  // Лист с заметками не прокручивается по горизонтали на узких экранах.
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
   expect(year.items.filter((x) => x.status === "owned").length).toBeGreaterThan(
     original.items.length,
   );

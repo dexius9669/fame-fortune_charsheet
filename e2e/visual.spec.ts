@@ -1,6 +1,10 @@
 import { test, type Page } from "@playwright/test";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
-import { createCharacter, type Character } from "../src/model/character";
+import {
+  createCharacter,
+  recordRuling,
+  type Character,
+} from "../src/model/character";
 import { STORAGE_KEY, THEME_KEY } from "../src/storage";
 import { buyItem } from "../src/engine/equipment";
 import { finishCreation, setCreationStage } from "../src/engine/character";
@@ -158,7 +162,8 @@ async function shopCharacter() {
   return c;
 }
 
-async function journalCharacter() {
+/** Лист с заметками и прежними записями: раскрытый список «Другие записи». */
+async function notesCharacter() {
   const c = person();
   finishCreation(c);
   c.records = [
@@ -185,6 +190,11 @@ async function journalCharacter() {
       at: new Date("2026-02-02").toISOString(),
     },
   ];
+  recordRuling(
+    c,
+    "Предел ранений",
+    "Рефери разрешил продолжить путь после тяжёлого перехода.",
+  );
   c.identity.notes =
     "Держать путь на север до первых заморозков.\nОставить долю добычи проводникам.";
   return c;
@@ -193,7 +203,7 @@ async function journalCharacter() {
 const screens = [
   ["sheet", async () => playCharacter(), "", ""],
   ["inventory", async () => playCharacter(), "", "Имущество"],
-  ["journal", async () => journalCharacter(), "", "Журнал"],
+  ["notes", async () => notesCharacter(), "", ""],
   ["magic", async () => magicCharacter(), "", "Магия"],
   ["education", async () => educationCharacter(), "education", ""],
   ["shop", async () => shopCharacter(), "equipment", ""],
@@ -226,6 +236,9 @@ test("visual evidence", async ({ page }, testInfo) => {
             .getByRole("navigation", { name: "Разделы листа" })
             .getByRole("button", { name: tab, exact: true })
             .click();
+        // Список прежних записей закрыт по умолчанию: для снимка раскрываем.
+        if (name === "notes")
+          await page.locator(".notes-history > summary").click();
         await page.waitForTimeout(80);
         if ([390, 1440, 1920].includes(width)) {
           await page.screenshot({
@@ -266,7 +279,7 @@ test("visual evidence", async ({ page }, testInfo) => {
                 path: `${evidence}/section-animal-${width}-${theme}.png`,
               });
           }
-          if (name === "journal") {
+          if (name === "notes") {
             const record = page.locator(".record-card").first();
             if (await record.count())
               await record.screenshot({
