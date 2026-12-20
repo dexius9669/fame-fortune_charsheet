@@ -21,6 +21,36 @@ export async function savedCharacter(page: Page): Promise<Character> {
   return document.character;
 }
 
+/** Read the stored document without waiting for the "saved" marker. */
+export async function storedDocument(page: Page): Promise<LocalSave> {
+  return page.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key)!),
+    STORAGE_KEY,
+  );
+}
+
+/**
+ * Wait for the stored sheet to carry the given id. The "saved" marker alone is
+ * also visible on an empty sheet, so a fresh-context import can otherwise be
+ * read before the write lands.
+ */
+export async function waitForSavedCharacter(page: Page, id: string) {
+  await expect
+    .poll(
+      () =>
+        page.evaluate((key) => {
+          try {
+            const document = JSON.parse(localStorage.getItem(key) ?? "null");
+            return document?.character?.id ?? null;
+          } catch {
+            return null;
+          }
+        }, STORAGE_KEY),
+      { timeout: 5000 },
+    )
+    .toBe(id);
+}
+
 /** Upload only: import decisions and success/error checks belong to the scenario. */
 export async function uploadJson(
   page: Page,
@@ -34,22 +64,35 @@ export async function uploadJson(
   });
 }
 
+/** Upload raw JSON and confirm the replace-sheet dialog when a sheet is open. */
+export async function importRaw(
+  page: Page,
+  content: string,
+  name = "character.json",
+) {
+  const hadSheet = (await page.locator(".character-bar").count()) > 0;
+  await uploadJson(page, content, name);
+  if (!hadSheet) return;
+  const dialog = page.getByRole("dialog", {
+    name: "Заменить текущий лист?",
+    exact: true,
+  });
+  await expect(dialog).toBeVisible();
+  await dialog
+    .getByRole("button", { name: "Заменить лист", exact: true })
+    .click();
+}
+
 export async function importCharacter(
   page: Page,
   character: Character,
   name = "character.json",
   options: { replace?: boolean } = {},
 ) {
-  const hadSheet = (await page.locator(".character-bar").count()) > 0;
-  await uploadJson(page, exportCharacter(character), name);
-  if (hadSheet && options.replace !== false) {
-    const dialog = page.getByRole("dialog", {
-      name: "Заменить текущий лист?",
-      exact: true,
-    });
-    await expect(dialog).toBeVisible();
-    await dialog
-      .getByRole("button", { name: "Заменить лист", exact: true })
-      .click();
+  const content = exportCharacter(character);
+  if (options.replace === false) {
+    await uploadJson(page, content, name);
+    return;
   }
+  await importRaw(page, content, name);
 }

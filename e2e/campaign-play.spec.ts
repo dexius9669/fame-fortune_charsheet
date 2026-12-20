@@ -1,11 +1,13 @@
 import {
   importCharacter,
   savedCharacter as saved,
+  storedDocument,
   uploadJson,
+  waitForSavedCharacter,
 } from "./helpers";
 import { test, expect, type Page, type Browser } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { parseCharacterJson } from "../src/storage";
+import { STORAGE_KEY, parseCharacterJson } from "../src/storage";
 import { movement } from "../src/engine/equipment";
 import { moneyValue } from "../src/engine/core";
 import { gearById } from "../src/data";
@@ -26,18 +28,25 @@ async function tab(page: Page, name: string) {
 }
 /** Actual UI export, reload, and UI import into a separate clean browser storage. */
 async function checkpoint(page: Page, browser: Browser) {
-  const before = await saved(page);
   await page.locator(".character-menu > summary").click();
   const event = page.waitForEvent("download");
   await page.getByRole("button", { name: "Экспорт JSON", exact: true }).click();
   const json = readFileSync((await (await event).path())!, "utf8");
-  expect(parseCharacterJson(json).character).toEqual(before);
+  const exported = parseCharacterJson(json).character;
+  // Opening the menu can blur a focused numeric field, which commits the same
+  // value again (new revision/updatedAt). Wait for that write before reading.
+  await expect
+    .poll(async () => (await storedDocument(page)).character)
+    .toEqual(exported);
+  expect(await saved(page)).toEqual(exported);
+  const before = exported;
   await page.reload();
   expect(await saved(page)).toEqual(before);
   const clean = await browser.newContext(),
     target = await clean.newPage();
   await target.goto(page.url());
   await uploadJson(target, json, "campaign.json");
+  await waitForSavedCharacter(target, before.id);
   expect(await saved(target)).toEqual(before);
   await clean.close();
   return before;
@@ -116,10 +125,34 @@ test("C/D: Альберт — оружие, щит, боеприпасы, Тур
       .filter((x) => x.catalogId === "arrows")
       .reduce((n, x) => n + x.quantity, 0),
   ).toBe(99);
-  const effectCard = page.locator("[data-effect]").first();
+  const effect = active.magic.effects.find(
+    (e) => e.name.startsWith("Турмалин") && e.active,
+  )!;
+  const effectCard = page.locator(`[data-effect="${effect.id}"]`);
+  // Unchecking moves the row out of the active list, so do not wait for the
+  // checkbox itself to remain mounted; assert the resulting record instead.
   await effectCard
     .getByLabel("Воздействие действует", { exact: true })
-    .uncheck();
+    .click();
+  await expect(
+    page.getByText("Завершённые воздействия · 1", { exact: true }),
+  ).toBeVisible();
+  await expect
+    .poll(async () => {
+      const stored = JSON.parse(
+        (await page.evaluate(
+          (key) => localStorage.getItem(key),
+          STORAGE_KEY,
+        ))!,
+      );
+      return stored.character?.magic.effects.find(
+        (e: { id: string }) => e.id === effect.id,
+      )?.active;
+    })
+    .toBe(false);
+  await card
+    .getByText("Свойства и применение · вручную", { exact: true })
+    .click();
   await card
     .getByLabel("Активное свойство предмета (вручную)", { exact: true })
     .selectOption("");
@@ -437,6 +470,10 @@ test("B/D: Магусс — вода, упряжка, ручное Напряж�
     .click();
   await muleCard
     .getByRole("button", { name: "Записать полученный корм", exact: true })
+    .click();
+  const feedDialog = page.getByRole("dialog");
+  await feedDialog
+    .getByText("Записать полученный корм без покупки", { exact: true })
     .click();
   await page.getByLabel("Корм, предметов Нагрузки", { exact: true }).fill("2");
   await page

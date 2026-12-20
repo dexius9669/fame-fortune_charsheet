@@ -1,9 +1,12 @@
 import {
   importCharacter,
+  importRaw,
   savedDocument,
   savedCharacter,
+  storedDocument,
   uploadJson,
   waitForSaved,
+  waitForSavedCharacter,
 } from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
@@ -146,7 +149,6 @@ test("реальное переполнение localStorage и предупре
   page,
 }) => {
   await load(page);
-  const before = await savedDocument(page);
   await page.evaluate(() => {
     let i = 0;
     for (const size of [100_000, 10_000, 1000, 100, 1]) {
@@ -158,22 +160,36 @@ test("реальное переполнение localStorage и предупре
     }
   });
   await page.getByRole("button", { name: "Ранение +1", exact: true }).click();
+  // Replacing a value with one of the same length still fits the quota, so
+  // this first change is saved; the growing change below is the failing one.
+  await expect
+    .poll(async () => (await storedDocument(page)).character?.vitals.wounds)
+    .toBe(1);
+  const savedBeforeOverflow = await storedDocument(page);
+  await page.getByRole("button", { name: "Журнал", exact: true }).click();
+  await page.getByRole("button", { name: /^Журнал приключений/ }).click();
+  await page
+    .getByRole("button", { name: "+ Новая запись", exact: true })
+    .click();
+  await page
+    .getByLabel("Название записи", { exact: true })
+    .fill("Переполнение");
+  await page
+    .getByLabel("Описание записи", { exact: true })
+    .fill("Запись, которая не помещается в заполненное хранилище.");
+  await page.getByRole("button", { name: "Готово", exact: true }).click();
   await expect(page.locator('[data-save-state="error"]')).toBeVisible();
-  expect(
-    await page.evaluate(
-      (key) => JSON.parse(localStorage.getItem(key)!),
-      STORAGE_KEY,
-    ),
-  ).toEqual(before);
+  expect(await storedDocument(page)).toEqual(savedBeforeOverflow);
   expect(
     await page.evaluate(() =>
       window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
     ),
   ).toBe(false);
-  expect(
-    parseCharacterJson(await downloadJson(page, "Скачать актуальный JSON"))
-      .character.vitals.wounds,
-  ).toBe(1);
+  const pending = parseCharacterJson(
+    await downloadJson(page, "Скачать актуальный JSON"),
+  ).character;
+  expect(pending.vitals.wounds).toBe(1);
+  expect(pending.records.some((r) => r.kind === "journal")).toBe(true);
   await page.evaluate(() =>
     Object.keys(localStorage)
       .filter((k) => k.startsWith("fill-"))
@@ -455,7 +471,7 @@ test("ошибка записи при замене оставляет преж�
     .getByRole("button", { name: "Заменить лист", exact: true })
     .click();
   await expect(page.locator('[data-save-state="error"]')).toBeVisible();
-  expect((await savedDocument(page)).character).toEqual(before.character);
+  expect((await storedDocument(page)).character).toEqual(before.character);
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Отмена", exact: true }).click();
   await expect(
@@ -611,8 +627,8 @@ test("контрольные сохранения схем 2/3 пережива�
     const source = readFileSync(`tests/fixtures/${name}`, "utf8"),
       expected = parseCharacterJson(source).character;
     await page.goto("./");
-    await uploadJson(page, source, "campaign.json");
-    await waitForSaved(page);
+    await importRaw(page, source, "campaign.json");
+    await waitForSavedCharacter(page, expected.id);
     const before = await savedCharacter(page);
     expect(before).toEqual(expected);
     await page.reload();
@@ -621,6 +637,7 @@ test("контрольные сохранения схем 2/3 пережива�
     const target = await clean.newPage();
     await target.goto(page.url());
     await importCharacter(target, before, "campaign.json");
+    await waitForSavedCharacter(target, before.id);
     expect(await savedCharacter(target)).toEqual(before);
     await clean.close();
   }

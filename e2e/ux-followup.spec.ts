@@ -264,9 +264,20 @@ test("IX.1 ручной список воздействий доступен и 
       exact: true,
     })
     .fill("Подчинено 5 мертвецов. Следующая оплата 17 марта в 14:00.");
+  // Completing an effect moves it out of the active list; click rather than
+  // wait for the moved checkbox, then assert the resulting state.
   await second
     .getByLabel("Воздействие действует", { exact: true })
-    .uncheck();
+    .click();
+  await expect(
+    effects.getByText("Завершённые воздействия · 1", { exact: true }),
+  ).toBeVisible();
+  await expect(effects.locator("[data-effect]")).toHaveCount(1);
+  expect(
+    (await saved(page)).magic.effects.find(
+      (e) => e.name === "Управление мёртвыми",
+    )?.active,
+  ).toBe(false);
   await page.getByRole("button", { name: "Магия", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Действующие воздействия", exact: true }),

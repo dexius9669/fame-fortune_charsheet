@@ -1,5 +1,6 @@
 import {
   importCharacter,
+  importRaw,
   savedCharacter as saved,
   savedDocument,
   uploadJson,
@@ -107,7 +108,7 @@ test("Ержан: отдельная копия 60 → 53, пополнение,
   data.character.items.find(
     (x: { catalogId: string }) => x.catalogId === "arrows",
   ).quantity = 60;
-  await uploadJson(page, JSON.stringify(data), "inventory.json");
+  await importRaw(page, JSON.stringify(data), "inventory.json");
   await openInventory(page);
   await fromMule(page, 20, true);
   await fromMule(page, 20, false);
