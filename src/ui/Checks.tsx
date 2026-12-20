@@ -20,7 +20,18 @@ function protectionLine(row: ReturnType<typeof activeSaveBonuses>[number]) {
 export function Checks({ c }: { c: Character }) {
   const m = checkModifiers(c);
   const protections = activeSaveBonuses(c);
+  // «Против Чар» — обычная строка спасброска: источник показываем в ней же,
+  // чтобы одна и та же прибавка не печаталась дважды.
+  const charm = protections.find((row) => row.context === "magic");
+  const special = protections.filter((row) => row.context !== "magic");
   const materials = activeNaturalMaterialEffects(c);
+  const charmText = [
+    plus(m.saveMagic),
+    charm?.immune ? "Невосприимчивость" : "",
+    charm?.source ?? "",
+  ]
+    .filter((part) => part)
+    .join(" · ");
   return (
     <details className="section details checks">
       <summary>Проверки: спасброски, Мораль и Рассудок</summary>
@@ -43,20 +54,20 @@ export function Checks({ c }: { c: Character }) {
                 <td>Яды и болезни</td>
                 <td>{m.saveHealth === null ? "Рефери" : plus(m.saveHealth)}</td>
               </tr>
-              <tr>
+              <tr data-save="magic">
                 <td>Против Чар</td>
-                <td>{plus(m.saveMagic)}</td>
+                <td>{charmText}</td>
               </tr>
             </tbody>
           </table>
           <p className="hint">
             Бросок 2к6 плюс поправка; обстоятельства определяет Рефери.
           </p>
-          {protections.length > 0 && (
+          {special.length > 0 && (
             <>
               <h4>Особые защиты</h4>
               <ul>
-                {protections.map((row) => (
+                {special.map((row) => (
                   <li key={row.context} data-save={row.context}>
                     {protectionLine(row)}
                   </li>
@@ -84,7 +95,7 @@ export function Checks({ c }: { c: Character }) {
             Поправка Храбрости: <b className="no-wrap">{plus(m.morale)}</b>.
           </p>
           <p className="hint">
-            {`2к6 плюс поправка: 7 и выше — ${lower(moraleOutcome(7))}; 6 и менее — ${lower(moraleOutcome(5))}.`}
+            {`2к6 плюс поправка; 4 и менее — ${lower(moraleOutcome(4))}.`}
           </p>
         </section>
 

@@ -1,8 +1,7 @@
 import type { Character } from "../model/character";
 import { movement, carrierLoads, inventoryLoad } from "../engine/equipment";
 import { formatMoney, moneyValue } from "../engine/core";
-const burdenName = (rank: number, name: string) =>
-  rank ? name : "Не обременён";
+import { burdenName } from "./inventory/presentation";
 export function LoadSummary({
   c,
   destination = "self",

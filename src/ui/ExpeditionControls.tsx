@@ -32,8 +32,30 @@ export function LoadComparison({
   before: Character;
   after: Character;
 }) {
-  const view = (c: Character, id: string) =>
-    id === "self" ? movement(c) : carrierLoads(c).find((x) => x.id === id);
+  // S06: степень и подпись приходят из движка — у своего груза rank/name,
+  // у носильщика encumbranceName; локальных формулировок здесь нет.
+  const view = (c: Character, id: string) => {
+    if (id === "self") {
+      const personal = movement(c);
+      return {
+        load: personal.load,
+        capacity: personal.capacity,
+        rank: personal.rank,
+        degree: personal.name,
+        unsafe: false,
+      };
+    }
+    const carrier = carrierLoads(c).find((x) => x.id === id);
+    return carrier
+      ? {
+          load: carrier.load,
+          capacity: carrier.capacity,
+          rank: carrier.rank,
+          degree: carrier.encumbranceName,
+          unsafe: carrier.unsafe,
+        }
+      : undefined;
+  };
   return (
     <div className="table-scroll">
       <table className="transfer-comparison">
@@ -61,10 +83,8 @@ export function LoadComparison({
                 <td>
                   {next}
                   {b ? `/${b.capacity}` : ""}
-                  {b && b.rank > 0 && (
-                    <small>{b.rank === 2 ? "Перегрузка" : "Обременение"}</small>
-                  )}
-                  {b && "unsafe" in b && b.unsafe && (
+                  {b && b.rank > 0 && <small>{b.degree}</small>}
+                  {b?.unsafe && (
                     <small>Превышена безопасная вместимость транспорта</small>
                   )}
                 </td>

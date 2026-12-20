@@ -8,14 +8,13 @@ import {
   healWounds,
   healthStatus,
   scores,
+  woundsWouldKill,
 } from "../engine/equipment";
-import { woundsWouldKill } from "../engine/health";
 import { Identity } from "./Identity";
 import { Checks } from "./Checks";
 import { combatConditions, Derived, Health } from "./Sheet";
 import { Armament } from "./Armament";
 import { Errors, Modal, Section, type ScreenProps } from "./shared";
-import { LogisticsSummary } from "./inventory/LogisticsSummary";
 import { characterWarnings } from "../engine/character";
 import { SheetSupplies } from "./SheetSupplies";
 import { numberText } from "./text";
@@ -185,7 +184,6 @@ export function Overview(props: ScreenProps & { openInventory: () => void }) {
         <SheetSupplies c={c} change={change} notice={notice} />
       </Section>
 
-      <LogisticsSummary c={c} />
       <Errors errors={characterWarnings(c)} title="Условия снаряжения" />
 
       <ActiveEffects

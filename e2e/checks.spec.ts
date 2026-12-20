@@ -97,17 +97,16 @@ test("RR06: общая защита от Чар — одна строка со �
   await expect(checks.locator("select")).toHaveCount(0);
   await expect(checks.getByLabel("Ситуативный спасбросок")).toHaveCount(0);
   await expect(checks.getByLabel("Источник воздействия")).toHaveCount(0);
-  const magic = checks.locator('[data-save="magic"]');
-  await expect(magic).toHaveCount(1);
-  await expect(magic).toHaveText("Против Чар +1 · Покровитель: Волк");
+  // Одна проверка — одна строка: прибавка и её источник стоят рядом.
+  const charm = checks.locator('tr[data-save="magic"]');
+  await expect(charm).toHaveCount(1);
+  await expect(charm.locator("td").first()).toHaveText("Против Чар");
+  await expect(charm.locator("td").last()).toHaveText("+1 · Покровитель: Волк");
+  await expect(checks.getByText("Против Чар")).toHaveCount(1);
   // Частные проверки без собственного источника не выводятся.
   await expect(checks.locator('[data-save="lightning"]')).toHaveCount(0);
   await expect(checks.locator('[data-save="madness"]')).toHaveCount(0);
   await expect(checks).not.toContainText("Против очарования и телепатии");
-  const row = checks
-    .locator(".memo-table--numeric tr")
-    .filter({ hasText: "Против Чар" });
-  await expect(row.locator("td").last()).toHaveText("+1");
 });
 
 test("S07: частная прибавка выводится со своим источником", async ({
@@ -123,9 +122,12 @@ test("S07: частная прибавка выводится со своим и
   await expect(checks.locator('[data-save="enchantment"]')).toHaveText(
     "Против очарования и телепатии +2 · Лисья шкура",
   );
-  await expect(checks.locator('[data-save="magic"]')).toHaveText(
-    "Против Чар +1 · Покровитель: Волк",
+  await expect(checks.locator('tr[data-save="magic"] td').last()).toHaveText(
+    "+1 · Покровитель: Волк",
   );
+  // «Против Чар» — единственная строка со своей прибавкой и источником.
+  await expect(checks.locator('[data-save="magic"]')).toHaveCount(1);
+  await expect(checks.getByText("Против Чар")).toHaveCount(1);
   // Сочетания не суммируются повторно: у каждой строки свой источник.
   await expect(checks.getByText("Покровитель: Волк")).toHaveCount(1);
 });

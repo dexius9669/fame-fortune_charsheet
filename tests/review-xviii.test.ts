@@ -367,8 +367,12 @@ describe("повторное ревью 3.3.22 XVIII: RR06 и RR08 источн�
   it("RR06 UI: одна строка на проверку с источником, выбора обстоятельств нет", () => {
     const c = patronCaster();
     const html = renderToStaticMarkup(createElement(Checks, { c }));
+    // Строки таблицы читаем как одну строку: «Проверка Поправка».
+    const plain = (source: string) =>
+      source.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
     // Общая защита от Чар выводится один раз и со своим источником.
-    expect(html).toContain("Против Чар +1 · Покровитель: Волк");
+    expect(plain(html)).toContain("Против Чар +1 · Покровитель: Волк");
+    expect(html.match(/Против Чар/g)).toHaveLength(1);
     expect(html.match(/Покровитель/g)).toHaveLength(1);
     // Частная прибавка против телепатии без своего источника не выводится.
     expect(html).not.toContain("Против очарования и телепатии");
@@ -385,6 +389,7 @@ describe("повторное ревью 3.3.22 XVIII: RR06 и RR08 источн�
     expect(withPelt).toContain(
       "Против очарования и телепатии +2 · Лисья шкура",
     );
-    expect(withPelt).toContain("Против Чар +1 · Покровитель: Волк");
+    expect(plain(withPelt)).toContain("Против Чар +1 · Покровитель: Волк");
+    expect(withPelt.match(/Против Чар/g)).toHaveLength(1);
   });
 });

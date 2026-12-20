@@ -47,6 +47,7 @@ export {
   undoPurchasePack,
   changePurchasePacks,
   sellItem,
+  sellCarrier,
 } from "./equipment/transactions";
 export {
   fillContainer,
@@ -73,7 +74,13 @@ export {
   defenseAgainst,
   equipmentWarnings,
 } from "./equipment/protection";
-export { lifeSavior, addWounds, healWounds, healthStatus } from "./health";
+export {
+  lifeSavior,
+  addWounds,
+  healWounds,
+  healthStatus,
+  woundsWouldKill,
+} from "./health";
 export {
   carrierLoads,
   logistics,

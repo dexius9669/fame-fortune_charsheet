@@ -43,6 +43,7 @@ import {
 } from "../presentation/shop";
 import { gearHelp } from "../presentation/gear";
 import { undoPurchasePack } from "../engine/equipment";
+import { burdenName } from "./inventory/presentation";
 
 export function travelRecommendations(c: ScreenProps["c"]) {
   return recommendations(c).map((x) => x.text);
@@ -62,9 +63,9 @@ export function purchasePreview(
   const next = movement(draft),
     carrier = carrierLoads(draft).find((x) => x.id === destination);
   return (
-    `После покупки: при себе ${next.load}/${next.capacity} · ${next.rank ? next.name : "Не обременён"}` +
+    `После покупки: при себе ${next.load}/${next.capacity} · ${burdenName(next.rank, next.name)}` +
     (carrier
-      ? ` · ${carrier.name} ${carrier.load}/${carrier.capacity} · ${carrier.rank ? carrier.encumbranceName : "Не обременён"}${carrier.unsafe ? " · Превышена безопасная вместимость транспорта" : ""}`
+      ? ` · ${carrier.name} ${carrier.load}/${carrier.capacity} · ${burdenName(carrier.rank, carrier.encumbranceName)}${carrier.unsafe ? " · Превышена безопасная вместимость транспорта" : ""}`
       : "")
   );
 }

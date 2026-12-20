@@ -21,6 +21,12 @@ const weaponRow = (c: Character, item: Item, held = false) =>
   );
 const checksHtml = (c: Character) =>
   renderToStaticMarkup(createElement(Checks, { c }));
+/** Текст памятки без разметки: строки таблицы читаются как одна строка. */
+const plain = (html: string) =>
+  html
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 
 function archer() {
   const c = person();
@@ -125,7 +131,9 @@ describe("аудит листа S07: Проверки без обстоятел�
       "Рассудок",
     ])
       expect(html).toContain(row);
-    expect(html).toContain("Против Чар +1 · Покровитель: Волк");
+    // Одна проверка — одна строка: прибавка и её источник рядом.
+    expect(plain(html)).toContain("Против Чар +1 · Покровитель: Волк");
+    expect(html.match(/Против Чар/g)).toHaveLength(1);
     expect(html.match(/Покровитель/g)).toHaveLength(1);
     expect(html).not.toContain("Против очарования и телепатии");
     expect(html).not.toContain("<select");
@@ -144,7 +152,8 @@ describe("аудит листа S07: Проверки без обстоятел�
     setNaturalMaterialActive(c, pelt.id, true);
     const html = checksHtml(c);
     expect(html).toContain("Против очарования и телепатии +2 · Лисья шкура");
-    expect(html).toContain("Против Чар +1 · Покровитель: Волк");
+    expect(plain(html)).toContain("Против Чар +1 · Покровитель: Волк");
+    expect(html.match(/Против Чар/g)).toHaveLength(1);
     expect(html.match(/Покровитель/g)).toHaveLength(1);
     expect(html.match(/Лисья шкура/g)).toHaveLength(2);
   });
@@ -157,7 +166,25 @@ describe("аудит листа S07: Проверки без обстоятел�
     expect(html).toContain(
       "Против ненависти и злобы · Невосприимчивость · Бирюза",
     );
-    expect(html).toContain("Против Чар +1 · Покровитель: Волк");
+    expect(plain(html)).toContain("Против Чар +1 · Покровитель: Волк");
+    expect(html.match(/Против Чар/g)).toHaveLength(1);
+  });
+  it("S07: без источника строка «Против Чар» остаётся числом", () => {
+    const html = checksHtml(person());
+    expect(html).toContain("<td>Против Чар</td><td>0</td>");
+    expect(html).not.toContain("Особые защиты");
+  });
+  it("Мораль: пороги взяты из движка, а не выдуманы", () => {
+    const html = plain(checksHtml(person()));
+    expect(html).toContain(
+      "2к6 плюс поправка; 4 и менее — паника: индивидуальные реакции по к6.",
+    );
+    expect(html).toContain(
+      "2к6 плюс поправка: 8 и выше — рассудок сохранён; 7 и менее — временно теряет рассудок.",
+    );
+    // Прежняя ошибочная подсказка (7 и выше — активная оборона; 6 и менее — отряд сломлен) убрана.
+    expect(html).not.toContain("активная оборона");
+    expect(html).not.toContain("отряд сломлен");
   });
 });
 describe("аудит листа S04/S06: защита показывает только исключения комплекта", () => {

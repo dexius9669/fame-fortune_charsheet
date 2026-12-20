@@ -166,10 +166,9 @@ test("IX.1 Колокольчики: старый флаг после импор
   await expect(card.getByText("Полное описание", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Персонаж", exact: true }).click();
   await page.locator(".checks > summary").click();
-  const row = page
-    .locator(".memo-table--numeric tr")
-    .filter({ hasText: "Против Чар" });
-  await expect(row.locator("td").last()).toHaveText("+1");
+  const row = page.locator('tr[data-save="magic"]');
+  await expect(row.locator("td").last()).toHaveText("+1 · Колокольчики");
+  await expect(page.locator(".checks").getByText("Против Чар")).toHaveCount(1);
   await clean(page);
 });
 

@@ -1,6 +1,9 @@
 import { useState } from "react";
-import { removeCarrier, returnPurchase } from "../../engine/equipment";
-import { sellCarrier } from "../../engine/equipment/transactions";
+import {
+  removeCarrier,
+  returnPurchase,
+  sellCarrier,
+} from "../../engine/equipment";
 import { Check, Modal, Num, Select, type ScreenProps } from "../shared";
 
 export function CarrierRemovalDialog({

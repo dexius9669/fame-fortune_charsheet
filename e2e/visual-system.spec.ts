@@ -29,7 +29,6 @@ test("дизайн-система: ширина, типографика, дей�
       ba: style(".weapon-ba")?.fontSize,
       defense: style(".defense-value strong")?.fontSize,
       props: style(".defense-sources")?.fontSize,
-      micro: style(".micro")?.fontSize,
       body: getComputedStyle(document.body).fontSize,
       button: style(".context-actions button")?.fontSize,
       controlHeight: style(".context-actions button")?.minHeight,
@@ -42,12 +41,16 @@ test("дизайн-система: ширина, типографика, дей�
   expect(px(sizes.ba!)).toBeGreaterThanOrEqual(21);
   expect(px(sizes.defense!)).toBeGreaterThanOrEqual(20);
   expect(px(sizes.props!)).toBeGreaterThanOrEqual(16);
-  expect(px(sizes.micro!)).toBeGreaterThanOrEqual(14);
   expect(px(sizes.body!)).toBeGreaterThanOrEqual(17);
   expect(px(sizes.button!)).toBeGreaterThanOrEqual(16);
   expect(px(sizes.controlHeight!)).toBeGreaterThanOrEqual(40);
 
   await page.getByRole("button", { name: "Имущество", exact: true }).click();
+  // Текст-подсказка .micro остался на вкладке имущества: размер не ниже 14 px.
+  const micro = await page.evaluate(
+    () => getComputedStyle(document.querySelector(".micro")!).fontSize,
+  );
+  expect(px(micro)).toBeGreaterThanOrEqual(14);
   await expect(
     page.getByRole("button", { name: "Выстрелить стрелой", exact: true }),
   ).toHaveCount(0);

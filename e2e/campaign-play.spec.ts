@@ -362,6 +362,9 @@ test("B/C/E: Ержан — запасы, обучение и журнал с к
   const moved = await saved(page);
   expect(movement(moved).load).toBeGreaterThan(movement(paid).load);
   await tab(page, "Персонаж");
+  // Сводка припасов и пути одна — на вкладке имущества, а не на главном листе.
+  await expect(page.locator(".logistics-summary")).toHaveCount(0);
+  await expect(page.getByText("Припасы и путь")).toHaveCount(0);
   // На листе остаётся только расход; пополнение воды живёт в имуществе.
   await expect(
     page.getByRole("button", { name: "Наполнить бурдюк", exact: true }),
@@ -389,8 +392,9 @@ test("B/C/E: Ержан — запасы, обучение и журнал с к
       .filter((x) => x.catalogId === "ration")
       .reduce((n, x) => n + x.quantity, 0),
   ).toBe(13);
-  // Наполнение — поштучно, в имуществе.
+  // Наполнение — поштучно, в имуществе; здесь же единственная сводка пути.
   await tab(page, "Имущество");
+  await expect(page.locator(".logistics-summary")).toHaveCount(1);
   await page
     .locator('[data-catalog="waterskin"]')
     .getByRole("button", { name: "Вода", exact: true })

@@ -3,8 +3,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Character } from "../src/model/character";
 import { assignFeed, buyItem, makeItem } from "../src/engine/equipment";
+import { Inventory } from "../src/ui/Inventory";
 import { InventoryCarriers } from "../src/ui/inventory/InventoryCarriers";
 import { LogisticsSummary } from "../src/ui/inventory/LogisticsSummary";
+import { Overview } from "../src/ui/PlaySheet";
 import { person } from "./helpers";
 
 const noChange = () => {};
@@ -101,5 +103,59 @@ describe("S01: карточка животного и сводка припас�
     expect(text).toContain(
       "Запас не считается одновременно выделенным каждому потребителю",
     );
+  });
+});
+
+describe("S16: одна сводка экспедиции — на вкладке имущества", () => {
+  const sheet = (c: Character) =>
+    renderToStaticMarkup(
+      createElement(Overview, {
+        c,
+        change: noChange,
+        notice: noChange,
+        openInventory: noChange,
+      }),
+    );
+  const inventory = (c: Character) =>
+    renderToStaticMarkup(
+      createElement(Inventory, { c, change: noChange, notice: noChange }),
+    );
+  it("главный лист не повторяет сводку припасов и пути", () => {
+    const c = camp();
+    c.mode = "campaign";
+    const html = sheet(c);
+    expect(html).not.toContain("logistics-summary");
+    const text = plain(html);
+    expect(text).not.toContain("Припасы и путь");
+    expect(text).not.toContain("Общая потребность воды");
+    expect(text).not.toContain("Вода общая");
+    // Припасы на листе остаются: короткие строки расхода.
+    expect(text).toContain("Вода");
+  });
+  it("вкладка имущества показывает сводку и сохраняет её показатели", () => {
+    const c = camp();
+    c.mode = "campaign";
+    const html = inventory(c);
+    expect(html).toContain("logistics-summary");
+    const text = plain(html);
+    expect(text).toContain("Припасы и путь · пища: 6 дней · вода отряда 2 дня");
+    expect(text).toContain("Доступно: 6 дневных рационов · 12 бурдюков воды");
+    expect(text).toContain("Общая потребность воды: 6 бурдюков в сутки");
+    expect(text).toContain("Вода общая: 2 полных дня для всего отряда");
+  });
+  it("памятка об общих правилах пути снята, фактические показатели остались", () => {
+    const text = plain(logisticsSummary(camp()));
+    for (const memo of [
+      "Припасы в лагере и у отсутствующих носильщиков недоступны",
+      "Корм не заменяется человеческими рационами",
+      "Расход и игровое время отмечает Игрок",
+      "выпас, источники и проходимость определяет Рефери",
+    ])
+      expect(text).not.toContain(memo);
+    expect(text).toContain("пища: 6 дней · вода отряда 2 дня");
+    expect(text).toContain("Общая потребность воды: 6 бурдюков в сутки");
+    expect(text).toContain("Вода общая: 2 полных дня для всего отряда");
+    expect(text).toContain("Скорость отряда:");
+    expect(text).toContain("1 дневной рацион в сутки · запас на 6 полных дней");
   });
 });

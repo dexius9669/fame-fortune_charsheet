@@ -214,13 +214,10 @@ test("VII Альберт: магические предметы без колд�
   ).toHaveCount(0);
   await expect(page.locator(".defense-value")).toContainText("БЗ +2");
   await page.locator(".checks > summary").click();
-  await expect(
-    page
-      .locator(".memo-table--numeric tr")
-      .filter({ hasText: "Против Чар" })
-      .locator("td")
-      .last(),
-  ).toHaveText("+1");
+  // Прибавка к спасброскам против Чар показана один раз и со своим источником.
+  const charm = page.locator('tr[data-save="magic"]');
+  await expect(charm.locator("td").last()).toHaveText("+1 · Колокольчики");
+  await expect(page.locator(".checks").getByText("Против Чар")).toHaveCount(1);
   await expect(page.locator("main [data-magic-item]")).toHaveCount(0);
   // Турмалин stays a full card in inventory; its reference property has no
   // active-mode selector, because it changes no game values.
