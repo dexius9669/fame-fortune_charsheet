@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { removeCarrier, returnPurchase } from "../../engine/equipment";
+import { creditBronze } from "../../engine/core";
 import { Check, Modal, Num, Select, type ScreenProps } from "../shared";
 
 export function CarrierRemovalDialog({
@@ -41,9 +42,7 @@ export function CarrierRemovalDialog({
         onClick={() => {
           change((d) => {
             removeCarrier(d, removing, cargoTarget, lostCargo);
-            if (salePrice) {
-              d.money.bronze += salePrice;
-            }
+            creditBronze(d.money, salePrice);
           });
           close();
         }}

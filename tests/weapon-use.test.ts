@@ -29,16 +29,29 @@ it("булава и освоенное метание дротика однов�
   expect(weaponUse(c, javelin).profile.modifier).toBe(1);
   expect(weaponUse(c, mace).throwable).toBe(false);
 });
-it("смена способа и дистанции дротика не меняет булаву", () => {
+it("смена способа и дистанции дротика не меняет булаву и основной БА", () => {
   const { c, mace, javelin } = armed();
   setWeaponMode(c, javelin.id, "melee");
   expect(weaponUse(c, javelin).profile.training).toBe(-1);
   expect(weaponUse(c, mace).profile.modifier).toBe(1);
   setWeaponMode(c, javelin.id, "throw");
   setWeaponRange(c, javelin.id, "medium");
-  expect(weaponUse(c, javelin).profile.modifier).toBe(0);
+  // Сохранённая дистанция — предпочтение: основной БА и поправка не меняются.
+  expect(weaponUse(c, javelin).profile.modifier).toBe(1);
+  expect(weaponUse(c, javelin).profile.rangePenalty).toBe(0);
+  expect(
+    weaponUse(c, javelin).rangeProfiles.map((x) => [
+      x.zone,
+      x.meters,
+      x.modifier,
+    ]),
+  ).toEqual([
+    ["close", 10, 1],
+    ["medium", 20, 0],
+    ["far", 30, -1],
+  ]);
   setWeaponRange(c, javelin.id, "far");
-  expect(weaponUse(c, javelin).profile.modifier).toBe(-1);
+  expect(weaponUse(c, javelin).profile.modifier).toBe(1);
   expect(weaponUse(c, mace).profile.modifier).toBe(1);
   expect(() => setWeaponMode(c, mace.id, "throw")).toThrow();
 });
@@ -47,18 +60,16 @@ it("режим и дистанция каждого предмета сохра�
   setWeaponMode(c, javelin.id, "melee");
   c.combat.weaponRanges = { [javelin.id]: "far" };
   const d = parseCharacterJson(exportCharacter(c)).character;
-  expect(weaponUse(d, d.items.find((x) => x.id === javelin.id)!).mode).toBe(
-    "melee",
-  );
-  expect(
-    weaponUse(d, d.items.find((x) => x.id === javelin.id)!).profile
-      .rangePenalty,
-  ).toBe(0);
+  const restored = () => d.items.find((x) => x.id === javelin.id)!;
+  expect(weaponUse(d, restored()).mode).toBe("melee");
+  expect(weaponUse(d, restored()).range).toBe("far");
+  expect(weaponUse(d, restored()).profile.rangePenalty).toBe(0);
   setWeaponMode(d, javelin.id, "throw");
-  expect(
-    weaponUse(d, d.items.find((x) => x.id === javelin.id)!).profile
-      .rangePenalty,
-  ).toBe(-2);
+  expect(weaponUse(d, restored()).profile.rangePenalty).toBe(0);
+  expect(weaponUse(d, restored()).profile.modifier).toBe(1);
+  expect(weaponUse(d, restored()).rangeProfiles.map((x) => x.penalty)).toEqual([
+    0, -1, -2,
+  ]);
 });
 it("метание кинжала выбирается при наличии именно этой подготовки, лук сохраняет стрельбу", () => {
   const c = person();

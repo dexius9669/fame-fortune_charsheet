@@ -339,14 +339,23 @@ describe("повторное ревью 3.3.22 XVIII: RR06 и RR08 источн�
     expect(saveContextSources(c, "hatred")).toEqual(
       expect.arrayContaining(["Бирюза", "Покровитель: Волк"]),
     );
-    expect(activeSaveBonuses(c)).toContainEqual(
-      expect.objectContaining({
-        context: "hatred",
-        bonus: 1,
-        immune: true,
-        source: expect.stringContaining("Бирюза"),
-      }),
-    );
+    const rows = activeSaveBonuses(c);
+    // Частная проверка показывает только собственную защиту, общая — один раз.
+    expect(rows).toContainEqual({
+      context: "hatred",
+      label: "Против ненависти и злобы",
+      bonus: 0,
+      immune: true,
+      source: "Бирюза",
+    });
+    expect(rows).toContainEqual({
+      context: "magic",
+      label: "Против Чар",
+      bonus: 1,
+      immune: false,
+      source: "Покровитель: Волк",
+    });
+    expect(rows.filter((x) => x.bonus === 1)).toHaveLength(1);
     setNaturalMaterialActive(c, turquoise.id, false);
     expect(savingBonus(c, "hatred")).toEqual({ bonus: 1, immune: false });
     expect(saveContextSources(c, "hatred")).not.toContain("Бирюза");

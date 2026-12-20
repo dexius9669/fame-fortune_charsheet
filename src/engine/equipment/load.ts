@@ -25,7 +25,9 @@ export function inventoryLoad(
     string,
     {
       name: string;
-      quantity: number;
+      count: number;
+      divisor: number;
+      load: number;
       ids: string[];
       portions: Record<string, number>;
     }
@@ -47,17 +49,29 @@ export function inventoryLoad(
     ids: string[],
     portions = Object.fromEntries(ids.map((id, i) => [id, i === 0 ? load : 0])),
   ) => details.push({ name, load, ids, portions });
-  const group = (key: string, name: string, quantity: number, id: string) => {
-    const value = grouped.get(key) ?? {
+  // Whole compatible units of one carrier are summed first and divided once, so
+  // the result never depends on the order of equal stock rows.
+  const group = (
+    key: string,
+    name: string,
+    count: number,
+    id: string,
+    divisor: number,
+    load: number,
+  ) => {
+    const groupKey = `${key}|${divisor}|${load}`;
+    const value = grouped.get(groupKey) ?? {
       name,
-      quantity: 0,
+      count: 0,
+      divisor,
+      load,
       ids: [],
       portions: {},
     };
-    value.quantity += quantity;
+    value.count += count;
     value.ids.push(id);
-    value.portions[id] = (value.portions[id] ?? 0) + quantity;
-    grouped.set(key, value);
+    value.portions[id] = (value.portions[id] ?? 0) + (count * load) / divisor;
+    grouped.set(groupKey, value);
   };
   for (const item of rows) {
     const d = itemDefinition(item);
@@ -120,7 +134,7 @@ export function inventoryLoad(
         q = Math.max(0, q - 1);
       }
       if (d.id === "sack")
-        group("empty-sacks", "Запасные мешки", q / 6, item.id);
+        group("empty-sacks", "Запасные мешки", q, item.id, 6, 1);
       else add(item.name, q, [item.id]);
       continue;
     }
@@ -152,14 +166,16 @@ export function inventoryLoad(
       group(
         ammo + properties,
         item.name + " (запас)",
-        item.quantity / (ammo === "bolts" ? 30 : ammo === "javelins" ? 10 : 20),
+        item.quantity,
         item.id,
+        ammo === "bolts" ? 30 : ammo === "javelins" ? 10 : 20,
+        1,
       );
       continue;
     }
     if (d.id === "waterskin") {
       if (waterAmount(item) > 0) add(item.name, item.quantity, [item.id]);
-      else group("empty-skins", "Пустые бурдюки", item.quantity / 6, item.id);
+      else group("empty-skins", "Пустые бурдюки", item.quantity, item.id, 6, 1);
       continue;
     }
     if (d.load === null) {
@@ -171,8 +187,10 @@ export function inventoryLoad(
       group(
         "light-swords",
         "Оружие из цветного металла",
-        item.quantity / 2,
+        item.quantity,
         item.id,
+        2,
+        1,
       );
       continue;
     }
@@ -184,13 +202,20 @@ export function inventoryLoad(
           : d.loadGroup === "natural:gemstones"
             ? "Обычные самоцветы"
             : item.name,
-        (item.quantity / (d.loadGroup === "rations" ? 7 : d.packSize)) * d.load,
+        item.quantity,
         item.id,
+        d.loadGroup === "rations" ? 7 : d.packSize,
+        d.load,
       );
     else add(item.name, item.quantity * d.load, [item.id]);
   }
   for (const value of grouped.values())
-    add(value.name, Math.ceil(value.quantity), value.ids, value.portions);
+    add(
+      value.name,
+      Math.ceil((value.count * value.load) / value.divisor),
+      value.ids,
+      value.portions,
+    );
   const coins = location === c.moneyLocation ? coinCount(c.money) : 0;
   const carrier = c.companions.find((x) => x.id === location);
   const coinLoad = Math.ceil(
@@ -218,6 +243,16 @@ export function encumbrance(load: number, capacity: number) {
       ? { name: "Обременение", factor: 0.5, rank: 1 }
       : { name: "Обычное", factor: 1, rank: 0 };
 }
+export interface SpeedLimit {
+  /** Действующий множитель скорости: совпадает с movement().factor. */
+  factor: number;
+  /** Степень для подписи рядом с Нагрузкой: 0 обычное, 1 обременён, 2 перегрузка. */
+  rank: number;
+  /** Подпись степени: «Обычное», «Обременение», «Перегрузка», «Обременение из-за доспеха». */
+  name: string;
+  /** Что ограничивает скорость сильнее всего. */
+  cause: "none" | "burden" | "armor" | "condition";
+}
 export function movement(c: Character) {
   const t = scores(c),
     capacity = t.strength + 4,
@@ -228,11 +263,26 @@ export function movement(c: Character) {
       itemDefinition(x).category === "armor" &&
       (itemDefinition(x).grade ?? 0) > strengthCategory(t.strength),
   );
-  const factor = Math.min(
-    burden.factor,
-    modifiers(c).speed,
-    tooHeavyArmor ? 0.5 : 1,
-  );
+  const condition = modifiers(c).speed,
+    armor = tooHeavyArmor ? 0.5 : 1;
+  const factor = Math.min(burden.factor, condition, armor);
+  // Одна и та же подпись для сводок: перегрузка строже половины, доспех называет причину.
+  const speedLimit: SpeedLimit =
+    burden.factor < 1
+      ? { factor, rank: burden.rank, name: burden.name, cause: "burden" }
+      : tooHeavyArmor
+        ? {
+            factor,
+            rank: 1,
+            name: "Обременение из-за доспеха",
+            cause: "armor",
+          }
+        : {
+            factor,
+            rank: 0,
+            name: burden.name,
+            cause: condition < 1 ? "condition" : "none",
+          };
   return {
     ...inv,
     capacity,
@@ -242,5 +292,6 @@ export function movement(c: Character) {
     run: factor <= 0.25 ? null : 24 * factor,
     day: 2 * factor,
     tooHeavyArmor,
+    speedLimit,
   };
 }

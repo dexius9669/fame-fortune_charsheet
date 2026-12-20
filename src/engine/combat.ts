@@ -1,6 +1,6 @@
 import type { Character, Item } from "../model/character";
 import type { Gear } from "../data";
-import { modifiers, strengthCategory, scores } from "./core";
+import { berserkActive, modifiers, strengthCategory, scores } from "./core";
 import { activeItems, itemDefinition } from "./equipment/items";
 import { educationResult } from "./education";
 import { dedicatedWeaponBonus } from "./magic/inscription";
@@ -129,9 +129,7 @@ export function attackProfile(
     (ranged ? state.ranged : 0) +
     helmet +
     rangePenalty;
-  const berserk = c.vitals.conditions.some(
-    (x) => x.active && x.kind === "berserk",
-  );
+  const berserk = berserkActive(c);
   const rangeText =
     !ranged || range === "close"
       ? "ближняя"
@@ -184,6 +182,33 @@ export function attackProfile(
 }
 
 /** Modes belong to one physical weapon, never to the entire character. */
+export interface WeaponRangeProfile {
+  zone: RangeZone;
+  /** Дальность в метрах из каталога: ближняя, средняя, предельная. */
+  meters: number | null;
+  penalty: number;
+  modifier: number;
+  defenseContext: DefenseContext;
+}
+/** Три значения БА одной дистанции оружия: метры, поправка, итог и защита цели. */
+export function weaponRangeProfiles(
+  c: Character,
+  item: Item,
+  throwing: boolean,
+  options: AttackProfileOptions = {},
+): WeaponRangeProfile[] {
+  const meters = itemDefinition(item).ranges ?? [];
+  return (["close", "medium", "far"] as RangeZone[]).map((zone, index) => {
+    const profile = attackProfile(c, item, throwing, zone, options);
+    return {
+      zone,
+      meters: meters[index] ?? null,
+      penalty: profile.rangePenalty,
+      modifier: profile.modifier,
+      defenseContext: profile.defenseContext,
+    };
+  });
+}
 export function weaponUse(
   c: Character,
   item: Item,
@@ -211,7 +236,9 @@ export function weaponUse(
     range,
     throwable,
     ranged: mode !== "melee",
-    profile: attackProfile(c, item, mode === "throw", range, options),
+    // Сохранённая дистанция — только предпочтение: основной БА от неё не зависит.
+    profile: attackProfile(c, item, mode === "throw", "close", options),
+    rangeProfiles: weaponRangeProfiles(c, item, mode === "throw", options),
   };
 }
 export function setWeaponMode(

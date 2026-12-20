@@ -217,14 +217,23 @@ export const saveContextLabels: readonly {
   { context: "memory", label: "Против потери памяти" },
   { context: "hatred", label: "Против ненависти и злобы" },
 ];
+/**
+ * Одна строка на проверку с её источником. Общая защита от Чар выводится один раз
+ * под своей проверкой, поэтому совместимые частные случаи (очарование, ненависть,
+ * память) показывают только собственную прибавку и не суммируются повторно.
+ */
 export function activeSaveBonuses(c: Character) {
   return saveContextLabels
-    .map(({ context, label }) => ({
-      context,
-      label,
-      ...savingBonus(c, context),
-      source: saveContextSources(c, context).join(" · "),
-    }))
+    .map(({ context, label }) => {
+      const raw = rawSavingBonus(c, context);
+      return {
+        context,
+        label,
+        bonus: raw.bonus,
+        immune: raw.immune,
+        source: raw.sources.join(" · "),
+      };
+    })
     .filter((x) => x.bonus !== 0 || x.immune);
 }
 export function animalPatronActive(c: Character) {

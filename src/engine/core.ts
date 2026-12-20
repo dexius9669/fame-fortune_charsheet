@@ -281,6 +281,17 @@ export function weakened(c: Character) {
   const limit = woundLimit(c);
   return c.vitals.wounds > 0 && limit - c.vitals.wounds <= Math.ceil(limit / 3);
 }
+/** An active condition of kind berserk; the only source of truth for Ярость. */
+export function berserkActive(c: Character) {
+  return c.vitals.conditions.some((x) => x.active && x.kind === "berserk");
+}
+/**
+ * Действующее Ослабление: ранения достигли порога, и Ярость его не снимает.
+ * Сводка и строка состояния показывают ограничение только при true.
+ */
+export function weakenedActive(c: Character) {
+  return weakened(c) && !berserkActive(c);
+}
 export function traitTrainingDays(strength: number) {
   return strength < 5
     ? 60
@@ -350,6 +361,12 @@ export function creditMoney(coins: Coins, value: number) {
   if (value % 10000 === 0) coins.gold += value / 10000;
   else if (value % 100 === 0) coins.silver += value / 100;
   else coins.bronze += value;
+}
+/** Поступление бронзовых монет ровно в том номинале, в каком их получили. */
+export function creditBronze(coins: Coins, value: number) {
+  if (!Number.isSafeInteger(value) || value < 0)
+    throw new Error("Сумма должна быть целым числом бронзовых монет.");
+  coins.bronze += value;
 }
 export function payMoney(coins: Coins, cost: number) {
   if (!Number.isSafeInteger(cost) || cost < 0)
@@ -424,8 +441,7 @@ export function modifiers(c: Character) {
     }
   }
   const active = [...grouped.values()];
-  const berserk = active.some((x) => x.kind === "berserk");
-  const weak = weakened(c) && !berserk ? -2 : 0,
+  const weak = weakenedActive(c) ? -2 : 0,
     fatigue = -fatigueState(c);
   return {
     weak,
@@ -436,7 +452,7 @@ export function modifiers(c: Character) {
     defense: sum(active.map((x) => x.defense)),
     speed: Math.min(
       c.combat.paralyzed ? 0 : 1,
-      weakened(c) && !berserk ? 0.5 : 1,
+      weakenedActive(c) ? 0.5 : 1,
       fatigue === -2 ? 0.25 : fatigue === -1 ? 0.5 : 1,
       ...active.map((x) => x.speed),
     ),

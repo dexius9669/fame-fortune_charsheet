@@ -93,15 +93,7 @@ export function InventoryCarriers({
                   в сутки
                 </span>
                 <span>
-                  Вода{" "}
-                  <b>
-                    {count(
-                      x.water * c.vitals.waterFactor,
-                      "бурдюк",
-                      "бурдюка",
-                      "бурдюков",
-                    )}
-                  </b>{" "}
+                  Вода <b>{count(x.water, "бурдюк", "бурдюка", "бурдюков")}</b>{" "}
                   в сутки
                 </span>
                 {x.rank >= 2 && <span>Бег невозможен</span>}

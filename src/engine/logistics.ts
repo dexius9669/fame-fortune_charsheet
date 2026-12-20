@@ -104,8 +104,10 @@ export function logistics(c: Character) {
   const animals = c.companions.filter(
     (x) => x.kind === "animal" && isAccessible(c, x.id),
   );
-  const personalFood = c.vitals.foodFactor,
-    personalWater = c.vitals.waterFactor;
+  // XVIII: «не менее половины» удваивает сроки ухудшения, но не суточные
+  // потребности. Коэффициенты foodFactor/waterFactor читает только fatigueState.
+  const personalFood = 1,
+    personalWater = 1;
   const consumers = [
     {
       id: "self",
@@ -126,7 +128,7 @@ export function logistics(c: Character) {
       id: animal.id,
       name: animal.name,
       foodRate: animal.feed,
-      waterRate: animal.water * c.vitals.waterFactor,
+      waterRate: animal.water,
       foodDays: animal.feed ? Math.floor(feed / animal.feed) : 0,
     });
   }

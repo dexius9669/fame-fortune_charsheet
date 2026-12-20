@@ -395,16 +395,25 @@ describe("3.3.22: природные магические материалы", (
   });
   it("логистика учитывает двойную вместимость зачарованного бурдюка", () => {
     const c = person();
+    // Половинная норма задаёт коэффициент для сроков лишения, но не удваивает
+    // суточную потребность: Персонаж пьёт 1, конь — свои 5 бурдюков в сутки.
+    c.vitals.waterRate = "half";
     c.vitals.waterFactor = 2;
+    c.money.silver = 60;
+    buyItem(c, "warhorse");
     const skin = makeItem("waterskin");
+    skin.quantity = 3;
     skin.waterLevel = 0.5;
     skin.full = true;
     skin.magic.householdWater = true;
     c.items.push(skin);
+    expect(logistics(c).waterRate).toBe(6);
+    expect(logistics(c).water).toBe(3);
     const partial = logisticsRecommendations(c).find((x) => x.id === "water");
     expect(partial?.text).toContain("Запас воды не покрывает");
     expect(partial?.text).not.toContain("Вместимость бурдюков меньше");
     skin.waterLevel = 1;
+    expect(logistics(c).water).toBe(6);
     expect(logisticsRecommendations(c).some((x) => x.id === "water")).toBe(
       false,
     );

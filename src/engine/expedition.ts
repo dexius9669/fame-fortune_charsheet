@@ -10,6 +10,7 @@ import {
   owned,
   waterAmount,
   waterDailySupplies,
+  waterskinCapacity,
 } from "./equipment/items";
 import { setWater } from "./equipment/supplies";
 import { splitItem, transferItem } from "./equipment/inventory";
@@ -124,7 +125,9 @@ export function waterStock(c: Character, ids: string[]) {
         .filter((x) => waterAmount(x) > 0 && waterAmount(x) < 1)
         .map((x) => x.quantity),
     ),
+    // Фактический остаток в дневных нормах и отдельная ёмкость бурдюков.
     water: sum(rows.map((x) => x.quantity * waterDailySupplies(x))),
+    capacity: sum(rows.map((x) => x.quantity * waterskinCapacity(x))),
   };
 }
 export function setWaterStock(

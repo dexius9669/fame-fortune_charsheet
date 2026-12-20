@@ -14,7 +14,7 @@ import {
 } from "./items";
 import { fillContainer } from "./supplies";
 import { gearById } from "../../data";
-import { payMoney, creditMoney, sum, coinCount } from "../core";
+import { payMoney, creditMoney, creditBronze, sum, coinCount } from "../core";
 import {
   splitItem,
   equip,
@@ -331,7 +331,8 @@ export function sellItem(c: Character, id: string, price: number) {
   }
   if (c.combat.activeWeaponId === id) c.combat.activeWeaponId = "";
   for (const contents of containerContents(c, id)) contents.containerId = "";
-  creditMoney(c.money, price);
+  // «Фактически получено бронзовых монет» — зачисляем ровно эти монеты, без размена.
+  creditBronze(c.money, price);
   item.status = "given";
   item.equipped = false;
   item.primary = false;
