@@ -10,13 +10,10 @@ import {
 import {
   ageLossRequired,
   ageRow,
-  doubleAge,
-  educationBudget,
   fmtDays,
   permanentScores,
   quality,
   rolledTraits,
-  rollOrigin,
   rollTraits,
   strengthTrainingDays,
   sum,
@@ -218,31 +215,10 @@ export function Identity({ c, change }: ScreenProps) {
 }
 export function OriginScreen({ c, change }: ScreenProps) {
   const row = ageRow(c.age),
-    budget = educationBudget(c),
     required = ageLossRequired(c),
     allocated = sum(physicalTraits.map((t) => c.traits.ageLoss[t]));
   return (
     <Section title="Происхождение и возраст">
-      {c.mode === "creation" && (
-        <div className="toolbar">
-          <button
-            className="primary"
-            disabled={!!c.generation.originRoll}
-            onClick={() => change((d) => rollOrigin(d))}
-          >
-            Определить происхождение и возраст
-          </button>
-          <button
-            disabled={
-              c.generation.doubled ||
-              (!c.generation.ageRoll && !c.generation.manual)
-            }
-            onClick={() => change((d) => doubleAge(d))}
-          >
-            Удвоить возраст один раз
-          </button>
-        </div>
-      )}
       <div className="fields two">
         <Select
           label="Социальное происхождение"
@@ -256,14 +232,12 @@ export function OriginScreen({ c, change }: ScreenProps) {
               d.generation.origin = s as Origin;
             })
           }
-          disabled={c.mode === "creation" && !c.generation.manual}
         />
         <Num
           label="Возраст, лет"
           value={c.age}
           min={0}
           step="any"
-          disabled={c.mode === "creation" && !c.generation.manual}
           onChange={(n) =>
             change((d) => {
               d.age = n;
@@ -272,18 +246,6 @@ export function OriginScreen({ c, change }: ScreenProps) {
             })
           }
         />
-        {c.mode === "creation" && (
-          <Num
-            label="Время, когда обучение было невозможно, дней"
-            value={c.generation.unavailableDays}
-            min={0}
-            onChange={(n) =>
-              change((d) => {
-                d.generation.unavailableDays = n;
-              })
-            }
-          />
-        )}
       </div>
       <p>
         {c.generation.originRoll && (
@@ -297,19 +259,6 @@ export function OriginScreen({ c, change }: ScreenProps) {
           </>
         )}
       </p>
-      {c.mode === "creation" && (
-        <div className="ledger">
-          <span>
-            По происхождению <b>{fmtDays(budget.social)}</b>
-          </span>
-          <span>
-            За возраст <b>+{fmtDays(budget.ageBonus)}</b>
-          </span>
-          <span>
-            Доступно <b>{fmtDays(budget.total)}</b>
-          </span>
-        </div>
-      )}
       {!row && (
         <p className="warning">
           Возраст вне таблицы 20–69: дальнейшее старение и его последствия

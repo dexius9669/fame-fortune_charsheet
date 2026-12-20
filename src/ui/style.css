@@ -1893,37 +1893,6 @@ dl.trait-table {
   flex-basis: 100%;
 }
 
-.age-comparison {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--s5);
-  margin: var(--s3) 0;
-}
-
-.age-comparison > div {
-  padding-top: var(--s3);
-  border-top: 2px solid var(--info);
-}
-
-.age-comparison dl {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--s1) var(--s3);
-  margin: var(--s2) 0 var(--s3);
-}
-
-.age-comparison dt {
-  color: var(--text-2);
-  font-size: var(--text-sm);
-}
-
-.age-comparison dd {
-  margin: 0;
-  text-align: right;
-  font-size: var(--text-md);
-  font-variant-numeric: tabular-nums;
-}
-
 .age-loss {
   max-width: 39rem;
   padding-top: var(--s3);
@@ -3011,20 +2980,6 @@ dialog::backdrop {
   .fields.two,
   .fields.three {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .age-comparison {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--s3);
-  }
-
-  .age-comparison dl {
-    display: block;
-  }
-
-  .age-comparison dd {
-    margin-bottom: var(--s1);
-    text-align: left;
   }
 
   .step-nav {

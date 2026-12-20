@@ -121,6 +121,8 @@ const migrations: Record<number, Migration> = {
       "review",
     ].indexOf(String(value.creationStage));
     if (generation) {
+      // Legacy flag, kept only so old records stay unchanged. Iteration 04 removed
+      // the hidden age-confirmation requirement, so nothing reads this value.
       generation.ageChoiceMade = !!(generation.ageRoll || generation.manual);
       generation.educationApproved =
         Array.isArray(value.education) &&

@@ -66,6 +66,8 @@ export function originFromRoll(total: number): Origin {
 export function rollOrigin(c: Character, random: Random = Math.random) {
   if (c.generation.originRoll || c.generation.ageRoll)
     throw new Error("Происхождение и возраст уже определены.");
+  if (c.generation.doubled)
+    throw new Error("Возраст удвоен: повторный бросок недоступен.");
   c.generation.originRoll = roll2d6(random);
   c.generation.origin = originFromRoll(sum(c.generation.originRoll));
   c.generation.ageRoll = roll2d6(random);
@@ -76,9 +78,21 @@ export function rollOrigin(c: Character, random: Random = Math.random) {
 export function ageDetermined(c: Character) {
   return c.generation.ageRoll !== null || c.generation.manual;
 }
-/** Origin is known: rolled, or set by the referee in manual creation mode. */
+/** Origin is known: rolled, picked from the list, or set by the referee in manual creation mode. */
 export function originDetermined(c: Character) {
-  return c.generation.originRoll !== null || c.generation.manual;
+  return (
+    c.generation.originRoll !== null ||
+    c.generation.originChosen ||
+    c.generation.manual
+  );
+}
+export function rollAge(c: Character, random: Random = Math.random) {
+  if (c.generation.ageRoll) throw new Error("Возраст уже определён.");
+  if (c.generation.doubled)
+    throw new Error("Возраст удвоен: повторный бросок недоступен.");
+  c.generation.ageRoll = roll2d6(random);
+  c.generation.baseAge = sum(c.generation.ageRoll) + 18;
+  c.age = c.generation.baseAge;
 }
 export function doubleAge(c: Character) {
   if (c.mode !== "creation" || c.generation.doubled)
@@ -87,6 +101,8 @@ export function doubleAge(c: Character) {
     throw new Error(
       "Сначала отмените повышение Силы за счёт начального образования.",
     );
+  if (c.education.length > 0)
+    throw new Error("Удвоение возраста недоступно после выбора обучения.");
   c.generation.doubled = true;
   c.age = c.generation.baseAge * 2;
 }
@@ -163,6 +179,18 @@ export function educationBudget(c: Character) {
     lifetime,
     total: Math.min(social + ageBonus, lifetime),
   };
+}
+/** Display term: whole months of education and the days removed by unavailableDays. */
+export function educationTerm(c: Character) {
+  const budget = educationBudget(c);
+  const months = Math.floor(budget.total / 30);
+  const restDays = budget.total - months * 30;
+  const deduction =
+    Math.min(
+      budget.social + budget.ageBonus,
+      Math.max(0, (c.age - 6) * 360),
+    ) - budget.total;
+  return { months, restDays, deduction };
 }
 export function permanentScores(c: Character): Record<Trait, number> {
   const result = Object.fromEntries(

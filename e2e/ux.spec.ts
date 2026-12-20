@@ -58,14 +58,11 @@ test("A и D: создание без ручных полей, припасы и
     .getByRole("button", { name: "Далее: Происхождение →", exact: true })
     .click();
   await page
-    .getByRole("button", {
-      name: "Определить происхождение и возраст",
-      exact: true,
-    })
+    .getByRole("button", { name: "Бросить 2к6", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "Сохранить возраст", exact: true })
-    .click();
+  await expect(page.locator(".origin-result")).toHaveText(
+    "Простонародное · 26 лет · 60 месяцев",
+  );
   await page
     .getByRole("button", { name: "Далее: Образование →", exact: true })
     .click();
@@ -143,10 +140,17 @@ test("B: возраст, раннее наследство, связанные �
   c.traits.base.strength = 11;
   setCreationStage(c, "origin");
   await importCharacter(page, c, "ux.json");
-  await expect(page.locator(".age-comparison")).toContainText("52 года");
+  await expect(page.locator(".origin-result")).toHaveText(
+    "Простонародное · 26 лет · 60 месяцев",
+  );
+  await expect(
+    page.getByText(
+      "52 года · 96 месяцев · потеря 2 пунктов · проверка наследства",
+      { exact: true },
+    ),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: "Удвоить возраст", exact: true })
-    .first()
     .click();
   await expect(
     page.getByRole("button", {

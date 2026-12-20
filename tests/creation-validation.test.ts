@@ -11,7 +11,16 @@ import {
   type CreationIssueCode,
 } from "../src/engine/character";
 import {
+  ageDetermined,
+  ageLossRequired,
+  ageRow,
+  doubleAge,
+  educationBudget,
+  educationTerm,
   missingTraits,
+  originDetermined,
+  permanentScores,
+  rollAge,
   rollCapital,
   rollOrigin,
   rollTraits,
@@ -26,7 +35,19 @@ import {
   type Character,
   type CreationStage,
 } from "../src/model/character";
+import { exportCharacter, parseCharacterJson } from "../src/storage";
 import { trained } from "./helpers";
+
+/** Deterministic dice source: yields the given faces in order and counts die() calls. */
+function dice(...faces: number[]) {
+  let calls = 0;
+  return {
+    get calls() {
+      return calls;
+    },
+    random: () => ((faces[calls++] ?? 4) - 0.5) / 6,
+  };
+}
 
 function readyCharacter() {
   const c = createCharacter();
@@ -34,7 +55,6 @@ function readyCharacter() {
   rollTraits(c, () => 0.5);
   rollOrigin(c, () => 0.5);
   rollCapital(c, () => 0.5);
-  c.generation.ageChoiceMade = true;
   return c;
 }
 const codes = (c: Character, stage: CreationStage) =>
@@ -217,16 +237,15 @@ describe("Ошибки создания принадлежат этапам не
     expect(creationErrors(c)).toEqual([]);
   });
 
-  it("выбор возраста остаётся проверкой этапа происхождения", () => {
+  it("возраст принимается сразу: отдельного подтверждения на шаге происхождения нет", () => {
     const c = readyCharacter();
-    c.generation.ageChoiceMade = false;
-    expect(codes(c, "origin")).toEqual(["age_choice_required"]);
-    expect(creationStageErrors(c, "origin")).toEqual([
-      "Выберите: сохранить возраст или удвоить его.",
-    ]);
+    expect(c.generation.ageChoiceMade).toBe(false);
+    expect(codes(c, "origin")).toEqual([]);
+    expect(creationStageErrors(c, "origin")).toEqual([]);
     expect(creationErrors(c)).toEqual([]);
-    c.generation.ageChoiceMade = true;
     expect(creationStepStatus(c)).toEqual([true, true, true, true, true]);
+    expect(() => finishCreation(c)).not.toThrow();
+    expect(c.mode).toBe("campaign");
   });
 
   it("повышение Силы при удвоенном возрасте блокирует происхождение и завершение", () => {
@@ -385,3 +404,225 @@ describe("C01 броски Черт проверяются по объявлен
   });
 });
 
+
+describe("Шаг 2: происхождение, возраст и удвоение", () => {
+  it("все Черты 8 и обе пары 4 + 4: 26 лет, 60 месяцев, «Далее» доступно сразу, наследство не требуется", () => {
+    const c = createCharacter();
+    c.identity.name = "Искатель";
+    const rng = dice();
+    rollTraits(c, rng.random);
+    rollOrigin(c, rng.random);
+    rollCapital(c, rng.random);
+    expect(c.generation.traitRolls.strength).toEqual([4, 4]);
+    expect(c.traits.base.strength).toBe(8);
+    expect(c.generation.originRoll).toEqual([4, 4]);
+    expect(c.generation.ageRoll).toEqual([4, 4]);
+    expect(c.generation.origin).toBe("common");
+    expect(c.age).toBe(26);
+    expect(c.generation.ageChoiceMade).toBe(false);
+    expect(ageLossRequired(c)).toBe(0);
+    expect(educationBudget(c).total).toBe(1800);
+    expect(educationTerm(c)).toEqual({ months: 60, restDays: 0, deduction: 0 });
+    expect(codes(c, "origin")).toEqual([]);
+    expect(creationIssues(c).map((issue) => issue.code)).not.toContain(
+      "inheritance_check_required",
+    );
+    expect(creationStepStatus(c)).toEqual([true, true, true, true, true]);
+    expect(() => finishCreation(c)).not.toThrow();
+  });
+
+  it("выбранное «Знатное» и бросок возраста 4 + 4: 26 лет, 108 месяцев, одна пара костей, капитал всё ещё нужен", () => {
+    const c = createCharacter();
+    c.identity.name = "Искатель";
+    rollTraits(c, () => 0.5);
+    c.generation.origin = "noble";
+    c.generation.originChosen = true;
+    const rng = dice(4, 4);
+    rollAge(c, rng.random);
+    expect(rng.calls).toBe(2);
+    expect(c.generation.originRoll).toBeNull();
+    expect(c.generation.originChosen).toBe(true);
+    expect(c.generation.origin).toBe("noble");
+    expect(c.generation.ageRoll).toEqual([4, 4]);
+    expect(c.generation.baseAge).toBe(26);
+    expect(c.age).toBe(26);
+    expect(originDetermined(c)).toBe(true);
+    expect(ageDetermined(c)).toBe(true);
+    expect(educationBudget(c).total).toBe(3240);
+    expect(educationTerm(c)).toEqual({
+      months: 108,
+      restDays: 0,
+      deduction: 0,
+    });
+    expect(codes(c, "origin")).toEqual([]);
+    expect(codes(c, "equipment")).toEqual(["capital_roll_required"]);
+    expect(creationIssues(c).map((issue) => issue.code)).toContain(
+      "capital_roll_required",
+    );
+    expect(() => rollAge(c, () => 0.5)).toThrow("Возраст уже определён.");
+  });
+
+  it("удвоение 26 → 52: 96 месяцев, 2 потери и наследство; черновик с ageChoiceMade false продолжается после экспорта и импорта", () => {
+    const c = readyCharacter();
+    expect(c.generation.ageChoiceMade).toBe(false);
+    doubleAge(c);
+    expect(c.age).toBe(52);
+    expect(c.generation.baseAge).toBe(26);
+    expect(educationBudget(c).total).toBe(2880);
+    expect(educationTerm(c)).toEqual({ months: 96, restDays: 0, deduction: 0 });
+    expect(ageLossRequired(c)).toBe(2);
+    expect(codes(c, "origin")).toEqual(
+      expect.arrayContaining([
+        "age_loss_unallocated",
+        "inheritance_check_required",
+      ]),
+    );
+    c.traits.ageLoss.strength = 1;
+    c.traits.ageLoss.dexterity = 1;
+    expect(codes(c, "origin")).toEqual(["inheritance_check_required"]);
+    c.generation.inheritance.checked = true;
+    expect(codes(c, "origin")).toEqual([]);
+    expect(c.generation.ageChoiceMade).toBe(false);
+    expect(creationStepStatus(c)).toEqual([true, true, true, true, true]);
+
+    const text = exportCharacter(c);
+    const imported = parseCharacterJson(text).character;
+    expect(imported.generation.ageChoiceMade).toBe(false);
+    expect(imported.age).toBe(52);
+    expect(imported.generation.baseAge).toBe(26);
+    expect(imported.generation.doubled).toBe(true);
+    expect(educationTerm(imported)).toEqual({
+      months: 96,
+      restDays: 0,
+      deduction: 0,
+    });
+    expect(codes(imported, "origin")).toEqual([]);
+    expect(creationStepStatus(imported)).toEqual([true, true, true, true, true]);
+    expect(() => finishCreation(imported)).not.toThrow();
+    expect(imported.mode).toBe("campaign");
+
+    const raw = JSON.parse(text) as {
+      character: { generation: Record<string, unknown> };
+    };
+    delete raw.character.generation.ageChoiceMade;
+    const legacy = parseCharacterJson(JSON.stringify(raw)).character;
+    expect(legacy.generation.ageChoiceMade).toBe(false);
+    expect(codes(legacy, "origin")).toEqual([]);
+    expect(creationStepStatus(legacy)).toEqual([true, true, true, true, true]);
+    expect(() => finishCreation(legacy)).not.toThrow();
+  });
+
+  it("60 лет и исходные физические Черты 2, 2, 3: снижается только Здоровье, остальные потери пропадают", () => {
+    const c = createCharacter();
+    c.identity.name = "Искатель";
+    rollTraits(c, () => 0.5);
+    c.traits.base.strength = 2;
+    c.traits.base.dexterity = 2;
+    c.traits.base.health = 3;
+    c.generation.origin = "common";
+    c.generation.originRoll = [4, 4];
+    c.generation.ageRoll = [6, 6];
+    c.generation.baseAge = 30;
+    c.age = 30;
+    doubleAge(c);
+    expect(c.age).toBe(60);
+    expect(ageRow(c.age)).toEqual({ months: 48, loss: 3 });
+    expect(ageLossRequired(c)).toBe(1);
+
+    c.traits.ageLoss.strength = 1;
+    expect(codes(c, "origin")).toContain("age_loss_invalid");
+    c.traits.ageLoss.strength = 0;
+    c.traits.ageLoss.dexterity = 1;
+    expect(codes(c, "origin")).toContain("age_loss_invalid");
+    c.traits.ageLoss.dexterity = 0;
+
+    c.traits.ageLoss.health = 1;
+    expect(codes(c, "origin")).not.toContain("age_loss_invalid");
+    expect(codes(c, "origin")).not.toContain("age_loss_unallocated");
+    expect(ageLossRequired(c)).toBe(1);
+    expect(permanentScores(c).health).toBe(2);
+    c.generation.inheritance.checked = true;
+    rollCapital(c, () => 0.5);
+    expect(codes(c, "origin")).toEqual([]);
+    expect(creationStepStatus(c)).toEqual([true, true, true, true, true]);
+    expect(() => finishCreation(c)).not.toThrow();
+  });
+
+  it("старый черновик с 3 потерями вместо 2: ошибка остаётся, распределение не исправляется", () => {
+    const c = readyCharacter();
+    doubleAge(c);
+    c.generation.inheritance.checked = true;
+    c.traits.ageLoss.strength = 2;
+    c.traits.ageLoss.health = 1;
+    const before = structuredClone(c);
+    expect(creationIssues(c)).toContainEqual(
+      expect.objectContaining({ code: "age_loss_unallocated", stage: "origin" }),
+    );
+    expect(codes(c, "origin")).toEqual(["age_loss_unallocated"]);
+    for (const stage of creationStages) creationStageIssues(c, stage);
+    expect(() => finishCreation(c)).toThrow(
+      "Распределите возрастные потери физических Черт.",
+    );
+    expect(c.traits.ageLoss).toEqual(before.traits.ageLoss);
+    expect(c).toEqual(before);
+
+    c.traits.ageLoss.health = 0;
+    expect(codes(c, "origin")).toEqual([]);
+    expect(() => finishCreation(c)).not.toThrow();
+  });
+
+  it("повторный бросок возраста и происхождения после удвоения запрещён", () => {
+    const c = createCharacter();
+    c.identity.name = "Искатель";
+    rollTraits(c, () => 0.5);
+    c.generation.baseAge = 26;
+    c.age = 26;
+    doubleAge(c);
+    expect(() => rollOrigin(c, () => 0.5)).toThrow(
+      "Возраст удвоен: повторный бросок недоступен.",
+    );
+    expect(() => rollAge(c, () => 0.5)).toThrow(
+      "Возраст удвоен: повторный бросок недоступен.",
+    );
+    expect(c.generation.originRoll).toBeNull();
+    expect(c.generation.ageRoll).toBeNull();
+    expect(c.generation.doubled).toBe(true);
+  });
+
+  it("удвоение недоступно после выбора обучения и повторно", () => {
+    const withCourse = readyCharacter();
+    doubleAge(withCourse);
+    expect(() => doubleAge(withCourse)).toThrow(
+      "Возраст удваивают один раз до завершения создания.",
+    );
+    const course = readyCharacter();
+    trained(course, "literacy", "Общий");
+    expect(() => doubleAge(course)).toThrow(
+      "Удвоение возраста недоступно после выбора обучения.",
+    );
+    expect(course.generation.doubled).toBe(false);
+    expect(course.age).toBe(26);
+    const strong = readyCharacter();
+    setStrengthTraining(strong, 1);
+    expect(() => doubleAge(strong)).toThrow(
+      "Сначала отмените повышение Силы за счёт начального образования.",
+    );
+  });
+
+  it("вычет unavailableDays уменьшает срок обучения, но сами данные не обнуляются", () => {
+    const c = readyCharacter();
+    expect(educationBudget(c).total).toBe(1800);
+    expect(educationTerm(c)).toEqual({ months: 60, restDays: 0, deduction: 0 });
+    c.generation.unavailableDays = 5520;
+    expect(educationBudget(c).total).toBe(1680);
+    expect(educationTerm(c)).toEqual({ months: 56, restDays: 0, deduction: 120 });
+    c.generation.unavailableDays = 5510;
+    expect(educationTerm(c)).toEqual({ months: 56, restDays: 10, deduction: 110 });
+    c.generation.unavailableDays = 5520;
+    expect(codes(c, "origin")).toEqual([]);
+    expect(creationIssues(c)).toEqual([]);
+    expect(() => finishCreation(c)).not.toThrow();
+    expect(c.generation.unavailableDays).toBe(5520);
+    expect(educationTerm(c)).toEqual({ months: 56, restDays: 0, deduction: 120 });
+  });
+});

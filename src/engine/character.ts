@@ -9,9 +9,11 @@ import {
   type CreationStage,
 } from "../model/character";
 import {
+  ageDetermined,
   ageLossRequired,
   ageRow,
   missingTraits,
+  originDetermined,
   permanentScores,
   strengthTrainingCost,
   strengthTrainingCostFor,
@@ -35,7 +37,6 @@ export type CreationIssueCode =
   | "age_loss_unallocated"
   | "age_loss_invalid"
   | "age_outside_table"
-  | "age_choice_required"
   | "strength_training_forbidden_doubled"
   | "strength_training_invalid"
   | "education_budget_exceeded"
@@ -81,7 +82,7 @@ export function creationIssues(c: Character): CreationIssue[] {
   }
   if (
     !c.generation.manual &&
-    (!c.generation.ageRoll || !c.generation.originRoll)
+    (!ageDetermined(c) || !originDetermined(c))
   )
     add(
       "origin_roll_required",
@@ -294,18 +295,6 @@ export function creationStageIssues(
     (issue) =>
       issue.stage === stage && issue.code !== "education_approval_required",
   );
-  if (stage === "origin") {
-    if (
-      !c.generation.manual &&
-      c.generation.originRoll &&
-      !c.generation.ageChoiceMade
-    )
-      result.push({
-        code: "age_choice_required",
-        stage: "origin",
-        message: "Выберите: сохранить возраст или удвоить его.",
-      });
-  }
   if (stage === "education") {
     const approval = issues.find(
       (issue) => issue.code === "education_approval_required",

@@ -158,12 +158,6 @@ test("полный генератор, восстановление чернов
   await page
     .getByRole("button", { name: "2 Происхождение", exact: true })
     .click();
-  await page
-    .getByText(
-      "Дополнительно: происхождение, возраст и недоступное для обучения время",
-      { exact: true },
-    )
-    .click();
   await page.getByLabel("Возраст, лет").fill("23");
   await page.getByLabel("Возраст, лет").blur();
   await page

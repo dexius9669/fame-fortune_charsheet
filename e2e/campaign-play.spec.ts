@@ -238,12 +238,6 @@ test("A: с нуля — возраст, наследство, образова�
   await page
     .getByRole("button", { name: "2 Происхождение", exact: true })
     .click();
-  await page
-    .getByText(
-      "Дополнительно: происхождение, возраст и недоступное для обучения время",
-      { exact: true },
-    )
-    .click();
   await page.getByLabel("Возраст, лет", { exact: true }).fill("20");
   await page.getByLabel("Возраст, лет", { exact: true }).blur();
   await page

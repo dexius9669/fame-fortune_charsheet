@@ -16,7 +16,7 @@ export function CreationReview({ c }: ScreenProps) {
   const pace = movement(c);
   const manual = c.generation.manual;
   const traitsReady = manual || missingTraits(c).length === 0;
-  // rollOrigin writes both rolls, so one check per value covers the pair.
+  // The referee may pick an origin and roll only the age, so check both values.
   const originReady = originDetermined(c) && ageDetermined(c);
   const remaining = Math.max(0, edu.remaining);
   return (
