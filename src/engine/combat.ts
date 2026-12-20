@@ -109,7 +109,9 @@ export function attackProfile(
     )
       ? -1
       : 0;
-  const magic = Math.max(0, item.magic.attack),
+  const enchanted = item.magic.enchanted;
+  const magic = enchanted ? Math.max(0, item.magic.attack) : 0,
+    baseB = enchanted ? item.magic.B : 0,
     state = modifiers(c);
   const ranged = d.ranged || throwing;
   const rangePenalty = ranged
@@ -137,12 +139,12 @@ export function attackProfile(
         ? "средняя (−1)"
         : "предельная (−2)";
   const dedicated =
-    !!item.magic.dedicationTarget?.trim() && item.magic.B > 0;
+    !!item.magic.dedicationTarget?.trim() && baseB > 0;
   const dedication = options.dedication ?? "base";
   const woundsB =
     dedicated && dedication !== "base"
-      ? dedicatedWeaponBonus(item.magic.B, dedication === "favored")
-      : item.magic.B;
+      ? dedicatedWeaponBonus(baseB, dedication === "favored")
+      : baseB;
   return {
     skill,
     training: trained,
@@ -170,9 +172,9 @@ export function attackProfile(
     dedication: {
       dedicated,
       context: dedication,
-      baseB: item.magic.B,
-      favored: dedicated ? dedicatedWeaponBonus(item.magic.B, true) : 0,
-      other: dedicated ? dedicatedWeaponBonus(item.magic.B, false) : 0,
+      baseB,
+      favored: dedicated ? dedicatedWeaponBonus(baseB, true) : 0,
+      other: dedicated ? dedicatedWeaponBonus(baseB, false) : 0,
     },
     canAttack:
       !c.combat.blind && !c.combat.paralyzed && !item.magic.profilePending,

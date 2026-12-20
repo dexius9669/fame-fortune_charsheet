@@ -160,8 +160,10 @@ it.each([
       expect(itemPool(c, item)).toBe(value);
     }
     const item = makeItem("shortsword");
+    item.magic.enchanted = true;
     item.magic.gift = "Меч заклинаний";
     c.items.push(item);
+    equip(c, item.id, true);
     expect(itemPool(c, item)).toBe(sword);
   },
 );

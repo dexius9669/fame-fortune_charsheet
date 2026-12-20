@@ -1,7 +1,9 @@
 import { catalogs } from "../data";
 import { recordRuling, type Character, type Item } from "../model/character";
+import { hasSorcery } from "./core";
 import { naturalMaterialSavingEffect } from "./natural-materials";
 import { affectingItemMode } from "./magic/item-properties";
+export { hasSorcery };
 export type DurationKind =
   | "rounds"
   | "minutes"
@@ -106,16 +108,10 @@ export const talismanProperties: Record<string, ItemProperty[]> = {
   ],
   Змеевик: [property("rot", "Гниение", "condition", { contact: false })],
 };
-export function hasSorcery(c: Character) {
-  return (
-    c.magic.arts.some((x) => x.id === "sorcery") ||
-    (c.mode === "creation" &&
-      c.education.some((x) => x.courseId === "sorcery" && x.completed))
-  );
-}
 /** Зелёный talisman holds a bearer without sorcery: no voluntary removal. */
 export function refusesVoluntaryRemoval(c: Character, item: Item) {
   return (
+    item.magic.enchanted &&
     item.magic.effectId === "Зелёный" &&
     item.magic.useKind === "talisman" &&
     item.status === "owned" &&
@@ -243,6 +239,7 @@ function itemSaveContribution(
   x: Item,
   context: SaveContext,
 ): { bonus: number; immune: boolean } {
+  if (!x.magic.enchanted) return { bonus: 0, immune: false };
   const id = x.magic.effectId,
     save = x.magic.save,
     activeMode = x.magic.enchanted

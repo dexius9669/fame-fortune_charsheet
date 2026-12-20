@@ -190,6 +190,7 @@ describe("Наследство", () => {
     c.vitals.initialWoundLimit = 2;
     const sword = makeItem("shortsword");
     sword.equipped = true;
+    sword.magic.enchanted = true;
     sword.magic.gift = "Спаситель жизни";
     c.items.push(sword);
     addWounds(c, 2);

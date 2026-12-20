@@ -3,7 +3,9 @@ import { activeItems } from "./equipment/items";
 import { woundLimit } from "./core";
 
 export function lifeSavior(c: Character) {
-  return activeItems(c).some((x) => x.magic.gift === "Спаситель жизни");
+  return activeItems(c).some(
+    (x) => x.magic.enchanted && x.magic.gift === "Спаситель жизни",
+  );
 }
 export function addWounds(c: Character, amount: number) {
   if (!Number.isFinite(amount) || amount < 0)

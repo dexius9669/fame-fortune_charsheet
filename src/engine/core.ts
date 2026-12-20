@@ -175,6 +175,14 @@ export function isActiveEnchantedItem(x: Item): boolean {
     x.magic.enchanted
   );
 }
+/** Caster-only item properties require the sorcery art (including creation education). */
+export function hasSorcery(c: Character): boolean {
+  return (
+    c.magic.arts.some((x) => x.id === "sorcery") ||
+    (c.mode === "creation" &&
+      c.education.some((x) => x.courseId === "sorcery" && x.completed))
+  );
+}
 function effectiveScoresCore(
   c: Character,
   includeNaturalMaterials: boolean,
@@ -198,7 +206,7 @@ function effectiveScoresCore(
     const material = naturalMaterialTraitModifiers(c, permanentScores(c));
     for (const t of traits) result[t] += material[t];
   }
-  if (activated("Жёлтый", "yellow"))
+  if (activated("Жёлтый", "yellow") && hasSorcery(c))
     for (const t of traits) result[t] = Math.max(12, result[t]);
   return result;
 }
@@ -215,11 +223,14 @@ export function scores(c: Character): Record<Trait, number> {
   return effectiveScores(c);
 }
 export function activeYellow(c: Character) {
-  return c.items.some(
-    (x) =>
-      isActiveEnchantedItem(x) &&
-      x.magic.effectId === "Жёлтый" &&
-      x.magic.activeMode === "yellow",
+  return (
+    hasSorcery(c) &&
+    c.items.some(
+      (x) =>
+        isActiveEnchantedItem(x) &&
+        x.magic.effectId === "Жёлтый" &&
+        x.magic.activeMode === "yellow",
+    )
   );
 }
 export function strengthCategory(strength: number) {

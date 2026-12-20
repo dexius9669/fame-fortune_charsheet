@@ -50,6 +50,7 @@ describe("Регрессии комплексной проверки", () => {
   it("неранящий приём не получает ранений от Б", () => {
     const c = person(),
       club = makeItem("club");
+    club.magic.enchanted = true;
     club.magic.B = 3;
     expect(attackProfile(c, club).wounds).toBe(0);
   });
@@ -108,6 +109,7 @@ describe("Регрессии комплексной проверки", () => {
     c.vitals.initialWoundLimit = 2;
     const sword = makeItem("shortsword");
     sword.equipped = true;
+    sword.magic.enchanted = true;
     sword.magic.gift = "Спаситель жизни";
     c.items.push(sword);
     addWounds(c, 2);

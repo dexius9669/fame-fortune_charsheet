@@ -1,5 +1,5 @@
 import { type Character, type Item } from "../../model/character";
-import { isActiveEnchantedItem } from "../core";
+import { hasSorcery, isActiveEnchantedItem } from "../core";
 import { assistanceAvailable, itemPool } from "./resources";
 
 /**
@@ -10,16 +10,23 @@ export interface AffectingItemMode {
   effectId: string;
   mode: string;
   name: string;
+  casterOnly?: boolean;
 }
 export const affectingItemModes: readonly AffectingItemMode[] = [
   { effectId: "Бык", mode: "strength", name: "Удвоение Силы" },
   { effectId: "Изумруд", mode: "mind", name: "Разум" },
-  { effectId: "Жёлтый", mode: "yellow", name: "Усиление Заклинателя" },
+  {
+    effectId: "Жёлтый",
+    mode: "yellow",
+    name: "Усиление Заклинателя",
+    casterOnly: true,
+  },
   { effectId: "Алмаз", mode: "protection", name: "Защитное воздействие" },
   {
     effectId: "Жемчужина",
     mode: "reserve",
     name: "Запас для одной известной формулы",
+    casterOnly: true,
   },
   {
     effectId: "Луна",
@@ -65,14 +72,19 @@ export interface AppliedItemProperty {
  */
 export function appliedItemProperties(c: Character): AppliedItemProperty[] {
   const result: AppliedItemProperty[] = [];
+  const caster = hasSorcery(c);
   for (const item of c.items) {
     if (!isActiveEnchantedItem(item)) continue;
     const p = item.magic;
-    const mode = affectingItemMode(p.effectId, p.activeMode);
+    const requestedMode = affectingItemMode(p.effectId, p.activeMode);
+    const blocked =
+      requestedMode?.casterOnly === true && !caster;
+    const mode = blocked ? undefined : requestedMode;
     const hasPool =
-      p.poolKind !== "none" ||
-      p.gift === "Меч заклинаний" ||
-      (p.effectId === "Жёлтый" && p.activeMode === "yellow");
+      !blocked &&
+      (p.poolKind !== "none" ||
+        p.gift === "Меч заклинаний" ||
+        (p.effectId === "Жёлтый" && p.activeMode === "yellow"));
     const maxPool = hasPool ? itemPool(c, item) : 0;
     const available = hasPool
       ? p.effectId === "Жёлтый" && p.activeMode === "yellow"

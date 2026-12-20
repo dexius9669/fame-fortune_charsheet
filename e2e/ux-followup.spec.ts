@@ -436,7 +436,7 @@ test("IX.1 воздействия: пять компактных строк, р�
   });
   await expect(created).toHaveCount(1);
   await waitForSaved(page);
-  let stored = await saved(page);
+  const stored = await saved(page);
   const record = stored.magic.effects.find(
     (e) => e.name === "Длинная заметка",
   )!;

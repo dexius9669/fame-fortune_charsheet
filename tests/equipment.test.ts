@@ -287,6 +287,7 @@ describe("Применимость защиты и различие Б / М / Б
     const c = person();
     c.traits.base.strength = 12;
     c.items.push(makeItem("armor-heavy"));
+    c.items[0].magic.enchanted = true;
     c.items[0].magic.M = 3;
     equip(c, c.items[0].id, true);
     c.combat.closedHelmet = false;
@@ -297,6 +298,7 @@ describe("Применимость защиты и различие Б / М / Б
     const c = person();
     trained(c, "weapon:sword");
     const sword = makeItem("shortsword");
+    sword.magic.enchanted = true;
     sword.magic.B = 2;
     c.items.push(sword);
     expect(attackProfile(c, sword).modifier).toBe(1);

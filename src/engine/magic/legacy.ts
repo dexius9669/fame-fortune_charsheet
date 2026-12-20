@@ -33,6 +33,31 @@ function appendLine(notes: string, line: string): string {
   if (!value || notes.includes(value)) return notes;
   return notes ? `${notes}\n${value}` : value;
 }
+function applicationLabel(value: string) {
+  if (value === "combat") return "бой (combat)";
+  if (value === "sails") return "паруса (sails)";
+  return value;
+}
+interface LegacyContext {
+  effectsById: Map<string, Record<string, unknown>>;
+  itemNames: Map<string, string>;
+  carrierNames: Map<string, string>;
+}
+function linkedEffectLabel(
+  effectsById: Map<string, Record<string, unknown>>,
+  id: string,
+) {
+  const linked = effectsById.get(id);
+  if (!linked) return "";
+  return text(linked.target).trim() || text(linked.name).trim();
+}
+
+/** Only an unfinished (or unknown) preparation is rewritten into a record. */
+function unfinishedPreparation(prep: Record<string, unknown>) {
+  if (Object.keys(prep).length === 0) return false;
+  const state = preparationState(prep);
+  return state === "preparing" || state === "requires-review";
+}
 
 /**
  * Detects a character whose magic record still carries mechanical fields
@@ -43,7 +68,14 @@ export function hasLegacyMagicData(raw: unknown): boolean {
   if (!isObject(raw)) return false;
   const magic = raw.magic;
   if (isObject(magic)) {
-    if (isObject(magic.preparation)) return true;
+    const preparation = magic.preparation;
+    if (isObject(preparation) && unfinishedPreparation(preparation))
+      return true;
+    // Old game-time clocks are dropped by normalization; offer the source
+    // file before rewriting a sheet that still carries them.
+    const timeHours = number(magic.timeHours);
+    if (timeHours !== undefined && timeHours > 0) return true;
+    if (number(magic.lastRestHour) !== undefined) return true;
     if (Array.isArray(magic.effects))
       for (const effect of magic.effects) {
         if (!isObject(effect)) continue;
@@ -89,9 +121,11 @@ function preparationState(prep: Record<string, unknown>): string {
 /** Converts an unfinished preparation into one plain editable record; strain is untouched. */
 function convertPreparation(
   prep: Record<string, unknown>,
+  context: LegacyContext,
 ): Record<string, unknown> | null {
   const state = preparationState(prep);
   if (state !== "preparing" && state !== "requires-review") return null;
+  if (Object.keys(prep).length === 0) return null;
   const formulaId = text(prep.formulaId);
   const spell =
     formulaId && Object.hasOwn(spellById, formulaId)
@@ -135,6 +169,33 @@ function convertPreparation(
   if (property) lines.push(`Свойство: ${property}.`);
   if (applicationTarget && applicationTarget !== target)
     lines.push(`Цель применения: ${applicationTarget}.`);
+  const targetCount = number(prep.targetCount);
+  if (targetCount !== undefined && targetCount > 0)
+    lines.push(`Число целей: ${targetCount}.`);
+  const animationIds = Array.isArray(prep.animationIds)
+    ? prep.animationIds
+        .map((id) => text(id).trim())
+        .filter((id): id is string => id !== "")
+    : [];
+  if (animationIds.length) {
+    const labels = [...new Set(animationIds)].map(
+      (id) => linkedEffectLabel(context.effectsById, id) || id,
+    );
+    lines.push(`Связанные мертвецы: ${labels.join(", ")}.`);
+  }
+  const itemId = text(prep.itemId).trim();
+  if (itemId)
+    lines.push(`Предмет: ${context.itemNames.get(itemId) ?? itemId}.`);
+  const carrierId = text(prep.carrierId).trim();
+  if (carrierId)
+    lines.push(`Носитель: ${context.carrierNames.get(carrierId) ?? carrierId}.`);
+  const application = text(prep.application).trim();
+  if (application) lines.push(`Применение: ${applicationLabel(application)}.`);
+  const reasonText = text(prep.reasonText).trim();
+  if (reasonText) lines.push(`Причина: ${reasonText}.`);
+  const saveModifier = number(prep.saveModifier);
+  if (saveModifier !== undefined && saveModifier !== 0)
+    lines.push(`Поправка к спасброску: ${saveModifier}.`);
   if (state === "requires-review")
     lines.push("Статус подготовки требует уточнения.");
   return {
@@ -148,9 +209,10 @@ function convertPreparation(
 
 function convertEffect(
   raw: unknown,
-  effectsById: Map<string, Record<string, unknown>>,
+  context: LegacyContext,
 ): Record<string, unknown> {
   const e = isObject(raw) ? raw : {};
+  const { effectsById } = context;
   const spell =
     typeof e.formulaId === "string" && Object.hasOwn(spellById, e.formulaId)
       ? spellById[e.formulaId]
@@ -169,6 +231,17 @@ function convertEffect(
   const undeadTargets = Array.isArray(e.undeadTargets)
     ? e.undeadTargets.filter(isObject)
     : [];
+  const singleAnimationId = undeadControl
+    ? text(e.animationEffectId).trim()
+    : "";
+  const animationLinks = [
+    ...new Set([
+      ...undeadTargets
+        .map((entry) => text(entry.animationEffectId).trim())
+        .filter((id) => id !== ""),
+      ...(singleAnimationId ? [singleAnimationId] : []),
+    ]),
+  ];
   const maintenance = isObject(e.maintenance) ? e.maintenance : undefined;
   let count: number | undefined;
   if (undeadTargets.length) count = undeadTargets.length;
@@ -176,14 +249,11 @@ function convertEffect(
   else if (undeadControl && maintenance) {
     const cost = number(maintenance.cost);
     if (cost && cost > 0) count = cost;
-  }
+  } else if (singleAnimationId) count = animationLinks.length;
   if (undeadControl) {
     const names: string[] = [];
-    for (const entry of undeadTargets) {
-      const linkedId = text(entry.animationEffectId);
-      const linked = linkedId ? effectsById.get(linkedId) : undefined;
-      if (!linked) continue;
-      const label = text(linked.target).trim() || text(linked.name).trim();
+    for (const linkedId of animationLinks) {
+      const label = linkedEffectLabel(effectsById, linkedId);
       if (label && !names.includes(label)) names.push(label);
     }
     if (names.length)
@@ -193,6 +263,29 @@ function convertEffect(
     else if (count)
       facts.push(`Мертвецов под контролем: ${count}.`);
   }
+
+  const property = text(e.property).trim();
+  if (property) facts.push(`Свойство: ${property}.`);
+  const sourceItemId = text(e.sourceItemId).trim();
+  if (sourceItemId)
+    facts.push(
+      `Источник: ${context.itemNames.get(sourceItemId) ?? sourceItemId}.`,
+    );
+  const application = text(e.application).trim();
+  if (application) facts.push(`Применение: ${applicationLabel(application)}.`);
+  const carrierId = text(e.carrierId).trim();
+  if (carrierId)
+    facts.push(
+      `Носитель: ${context.carrierNames.get(carrierId) ?? carrierId}.`,
+    );
+  const onsetHour = number(e.onsetHour);
+  if (onsetHour !== undefined)
+    facts.push(`Начало: на ${hours(onsetHour)}-м часу.`);
+  const maintenancePerRound = number(e.maintenancePerRound);
+  if (maintenancePerRound !== undefined && maintenancePerRound > 0 && !maintenance)
+    facts.push(
+      `Поддержание: ${maintenancePerRound} ед. Напряжения за каждый раунд.`,
+    );
 
   const dueHours = undeadTargets
     .map((entry) => number(entry.nextDueHour))
@@ -278,6 +371,14 @@ function convertEffect(
     facts.push("Длительность: до конца схватки.");
   else if (durationKind === "concentration")
     facts.push("Требуется концентрация.");
+
+  if (Array.isArray(e.reviewRequired)) {
+    const reminders = e.reviewRequired
+      .map((value) => text(value).trim())
+      .filter((value) => value !== "");
+    if (reminders.length)
+      facts.push(`Требует уточнения: ${reminders.join("; ")}.`);
+  }
 
   for (const fact of facts) notes = appendLine(notes, fact);
   const result = text(e.result);
@@ -409,9 +510,34 @@ export function normalizeMagicEffects(c: Character) {
     for (const raw of effects)
       if (isObject(raw) && typeof raw.id === "string")
         effectsById.set(raw.id, raw);
-    const converted = effects.map((raw) => convertEffect(raw, effectsById));
+    const holder = c as unknown as {
+      items?: unknown;
+      companions?: unknown;
+    };
+    const itemNames = new Map<string, string>();
+    if (Array.isArray(holder.items))
+      for (const raw of holder.items)
+        if (
+          isObject(raw) &&
+          typeof raw.id === "string" &&
+          typeof raw.name === "string" &&
+          raw.name.trim()
+        )
+          itemNames.set(raw.id, raw.name);
+    const carrierNames = new Map<string, string>();
+    if (Array.isArray(holder.companions))
+      for (const raw of holder.companions)
+        if (
+          isObject(raw) &&
+          typeof raw.id === "string" &&
+          typeof raw.name === "string" &&
+          raw.name.trim()
+        )
+          carrierNames.set(raw.id, raw.name);
+    const context: LegacyContext = { effectsById, itemNames, carrierNames };
+    const converted = effects.map((raw) => convertEffect(raw, context));
     if (isObject(magic.preparation)) {
-      const preparation = convertPreparation(magic.preparation);
+      const preparation = convertPreparation(magic.preparation, context);
       if (preparation) converted.push(preparation);
     }
     magic.effects = converted;
