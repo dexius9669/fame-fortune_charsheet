@@ -2,7 +2,7 @@ import type { Character, Item } from "../model/character";
 import type { Gear } from "../data";
 import { berserkActive, modifiers, strengthCategory, scores } from "./core";
 import { activeItems, itemDefinition } from "./equipment/items";
-import { educationResult } from "./education";
+import { campaignEducation } from "./education";
 import { dedicatedWeaponBonus } from "./magic/inscription";
 
 export type RangeZone = "close" | "medium" | "far";
@@ -76,7 +76,7 @@ export function attackProfile(
   options: AttackProfileOptions = {},
 ) {
   const d = itemDefinition(item),
-    training = educationResult(c).weaponModifiers;
+    training = campaignEducation(c).weaponModifiers;
   // Javelins are the only weapon whose training id already includes the
   // throwing prefix. Normalize so a thrown javelin uses the throwing course
   // and an untrained melee javelin stays at -1.
@@ -216,7 +216,7 @@ export function weaponUse(
 ) {
   const d = itemDefinition(item),
     throwable = !d.ranged && !!d.ranges?.length;
-  const training = educationResult(c).weaponModifiers;
+  const training = campaignEducation(c).weaponModifiers;
   const raw = d.training ?? "",
     thrown = raw.startsWith("throw-") ? raw : "throw-" + raw,
     melee = raw.startsWith("throw-") ? raw.slice(6) : raw;

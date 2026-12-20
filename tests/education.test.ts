@@ -1,12 +1,12 @@
 import { describe, it, expect } from "vitest";
 import {
+  campaignEducation,
+  completeStudy,
   educationResult,
   makeStudy,
   planCourse,
-  addStudyBreak,
-  completeStudy,
-  recalculateRemainingCourse,
 } from "../src/engine/education";
+import { changeTrait } from "../src/engine/character";
 import { person, trained, magician } from "./helpers";
 import { arts } from "../src/engine/magic";
 import {
@@ -16,7 +16,7 @@ import {
   includedTraining,
   studyTopic,
 } from "../src/presentation/education";
-import { courseById } from "../src/data";
+import { catalogs, courseById } from "../src/data";
 import { exportCharacter, parseCharacterJson } from "../src/storage";
 
 describe("Три примера начального образования из книги", () => {
@@ -157,15 +157,18 @@ describe("Программы, зачёт, родственное обучени�
     trained(c, "literacy", "Драконий");
     expect(educationResult(c).errors.join(" ")).toContain("устный язык");
   });
-  it("пересчитывает оставшийся интеллектуальный курс, сохраняя долю", () => {
+  it("изменение Ума в кампании не пересчитывает пройденные и назначенные дни", () => {
     const c = person();
     c.mode = "campaign";
+    c.traits.base.mind = 10;
     const e = makeStudy(c, "language", "Эльфийский");
+    e.completed = false;
     e.studiedDays = 90;
     c.education.push(e);
-    recalculateRemainingCourse(c, e.id, 10, 7);
-    expect(e.assignedDays).toBe(135);
-    expect(e.studiedDays).toBe(67.5);
+    const assigned = e.assignedDays;
+    changeTrait(c, "mind", 2);
+    expect(e.studiedDays).toBe(90);
+    expect(e.assignedDays).toBe(assigned);
   });
 });
 describe("Программы и специализации 3.3.22", () => {
@@ -271,55 +274,49 @@ describe("Программы и специализации 3.3.22", () => {
   });
 });
 
-describe("Перерывы и завершение", () => {
-  it("14 дней допустимы, 15 теряют половину только один раз", () => {
+describe("Отметка освоения и правила магических курсов", () => {
+  it("осваивает запись по решению стола без счётчика, анкеты и смены сроков", () => {
     const c = person();
     c.mode = "campaign";
     const e = makeStudy(c, "literacy", "Общий");
-    e.studiedDays = 100;
+    e.completed = false;
+    e.studiedDays = 10;
+    e.initialDays = 10;
     c.education.push(e);
-    addStudyBreak(c, e.id, 0, 14);
-    expect(e.studiedDays).toBe(100);
-    addStudyBreak(c, e.id, 30, 15);
-    expect(e.studiedDays).toBe(50);
-    expect(e.breaks.at(-1)?.loss).toBe(50);
-  });
-  it("превышение 60 дней за 365 суток вызывает потерю", () => {
-    const c = person();
-    c.mode = "campaign";
-    const e = makeStudy(c, "literacy");
-    e.studiedDays = 100;
-    c.education.push(e);
-    for (let i = 0; i < 5; i++) addStudyBreak(c, e.id, i * 20, 12);
-    expect(e.studiedDays).toBe(100);
-    addStudyBreak(c, e.id, 120, 1);
-    expect(e.studiedDays).toBe(50);
-  });
-  it("не теряет законченную подготовку", () => {
-    const c = person();
-    const e = trained(c, "literacy");
-    expect(() => addStudyBreak(c, e.id, 0, 15)).toThrow();
-  });
-  it("перерыв последнего года колдовства повторяет только этот год", () => {
-    const c = person();
-    c.mode = "campaign";
-    const e = makeStudy(c, "sorcery");
-    e.studiedDays = 900;
-    c.education.push(e);
-    addStudyBreak(c, e.id, 0, 1);
-    expect(e.studiedDays).toBe(720);
-  });
-  it("не завершает курс до времени или без условий", () => {
-    const c = person();
-    c.mode = "campaign";
-    const e = makeStudy(c, "literacy");
-    c.education.push(e);
-    expect(() => completeStudy(c, e.id)).toThrow();
-    e.studiedDays = e.assignedDays;
-    expect(() => completeStudy(c, e.id)).toThrow();
-    e.requirementsConfirmed = true;
+    const assigned = e.assignedDays;
     completeStudy(c, e.id);
     expect(e.completed).toBe(true);
+    expect(e.studiedDays).toBe(10);
+    expect(e.assignedDays).toBe(assigned);
+    expect(e.initialDays).toBe(10);
+    expect(e.requirementsConfirmed).toBe(false);
+  });
+  it("сохраняет отдельное правило Ума для колдовства и формул", () => {
+    const c = person();
+    c.mode = "campaign";
+    c.traits.base.mind = 9;
+    const sorcery = makeStudy(c, "sorcery");
+    const formulaEntry = makeStudy(c, "formula:" + catalogs.spells[0].id);
+    c.education.push(sorcery, formulaEntry);
+    expect(() => completeStudy(c, sorcery.id)).toThrow(
+      "Магическое обучение при Уме ниже 10 прерывается.",
+    );
+    expect(() => completeStudy(c, formulaEntry.id)).toThrow(
+      "Магическое обучение при Уме ниже 10 прерывается.",
+    );
+    changeTrait(c, "mind", 1);
+    completeStudy(c, sorcery.id);
+    expect(sorcery.completed).toBe(true);
+  });
+  it("лёгкий расчёт листа не пересчитывает сроки и выдаёт освоенные умения", () => {
+    const c = person();
+    c.mode = "campaign";
+    trained(c, "ranger");
+    const result = campaignEducation(c);
+    expect(result.known.has("ranger")).toBe(true);
+    expect(result.known.has("forest")).toBe(true);
+    expect(result.weaponModifiers.handaxe).toBe(1);
+    expect(result.entries[0]?.complete).toBe(true);
   });
 });
 

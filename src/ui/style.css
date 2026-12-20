@@ -3460,3 +3460,162 @@ table.trait-table thead th {
     grid-row: auto;
   }
 }
+
+/* XVIII-07: компактный блок «Образование» на листе персонажа */
+.sheet-education-group {
+  min-width: 0;
+  margin: 0 0 var(--s3);
+}
+
+.sheet-education-group h3 {
+  margin: 0 0 var(--s1);
+  font-size: var(--text-md);
+}
+
+.sheet-education-rows {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.sheet-education-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s1) var(--s2);
+  min-width: 0;
+  padding: var(--s1) 0;
+  border-bottom: var(--border-w) solid var(--border);
+}
+
+.sheet-education-line {
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+
+.sheet-education-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sheet-education-actions button,
+.sheet-education-magic-toggle button {
+  min-height: 2.25rem;
+  padding: 0.25rem var(--s2);
+  font-size: var(--text-sm);
+}
+
+.sheet-education-derived {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  min-width: 0;
+  margin: var(--s1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sheet-education-derived li {
+  max-width: 100%;
+  padding: 0.1rem var(--s2);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--control-radius);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.sheet-education-tags > span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.sheet-education-magic-toggle {
+  margin: var(--s2) 0;
+}
+
+.sheet-education-magic {
+  min-width: 0;
+}
+
+.sheet-education-config,
+.sheet-education-search-results,
+.sheet-education-custom {
+  min-width: 0;
+}
+
+.sheet-education-config h3,
+.sheet-education-edit-title {
+  margin: 0 0 var(--s2);
+  font-size: var(--text-lg);
+  overflow-wrap: anywhere;
+}
+
+.sheet-education-search-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s1) var(--s2);
+  min-width: 0;
+  padding: var(--s2) 0;
+  border-bottom: var(--border-w) solid var(--border);
+}
+
+.sheet-education-search-name {
+  flex: 1 1 10rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sheet-education-search-name small {
+  display: block;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.sheet-education-search-row button {
+  flex: 0 1 auto;
+  max-width: 100%;
+  font-size: var(--text-sm);
+}
+
+.sheet-education-custom {
+  margin-top: var(--s3);
+}
+
+.sheet-education-custom .field {
+  margin: var(--s2) 0;
+}
+
+.sheet-education-weapon-practice h4 {
+  margin: var(--s2) 0 var(--s1);
+  font-size: var(--text-md);
+}
+
+@media (max-width: 560px) {
+  .sheet-education-row {
+    align-items: flex-start;
+  }
+
+  .sheet-education-line {
+    flex-basis: 100%;
+  }
+
+  .sheet-education-actions {
+    flex: 1 1 100%;
+  }
+
+  .sheet-education-actions button {
+    flex: 1 1 auto;
+  }
+
+  .sheet-education-search-row button {
+    flex: 1 1 100%;
+  }
+}

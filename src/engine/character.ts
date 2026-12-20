@@ -24,11 +24,7 @@ import {
   strengthTrainingStart,
   woundFormula,
 } from "./core";
-import {
-  educationResult,
-  recalculateRemainingCourse,
-  type EducationIssueCode,
-} from "./education";
+import { educationResult, type EducationIssueCode } from "./education";
 import { equipmentWarnings } from "./equipment/protection";
 import { itemDefinition } from "./equipment/items";
 import {
@@ -265,13 +261,7 @@ export function finishCreation(c: Character) {
   c.mode = "campaign";
 }
 export function changeTrait(c: Character, trait: Trait, newPermanent: number) {
-  const previous = permanentScores(c).mind;
   c.traits.permanent[trait] = newPermanent;
-  if (trait === "mind" && c.mode === "campaign") {
-    const next = permanentScores(c).mind;
-    for (const course of c.education)
-      recalculateRemainingCourse(c, course.id, next, previous);
-  }
 }
 export const characterWarnings = (c: Character) => equipmentWarnings(c);
 export function setCreationStage(c: Character, stage: CreationStage) {

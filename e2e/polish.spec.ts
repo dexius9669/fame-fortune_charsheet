@@ -351,51 +351,82 @@ test("POL: специализации, частичный курс и защит
   partial.weaponProgress.handaxe = 180;
   c.mode = "campaign";
   await load(page, c);
-  await page.getByRole("button", { name: "Образование", exact: true }).click();
-  if (!(await page.locator(".selected-course").first().isVisible()))
-    await page.locator(".mobile-selection-disclosure > summary").click();
-  const selection = page.locator(".education-selection");
-  await expect(selection).toContainText("Освоенное образование · 3");
-  await expect(selection).toContainText("Лук, длинный");
-  await expect(selection).not.toContainText("longbow");
+  const education = page.locator("section.section").filter({
+    has: page.getByRole("heading", { name: "Образование", exact: true }),
+  });
+  await expect(education).toBeVisible();
   await expect(
-    selection.getByRole("button", { name: /Удалить курс/ }),
+    page.locator(".education-selection, .education-list"),
   ).toHaveCount(0);
-  for (const title of ["Инженер", "Лучник", "Владение Щитом", "Егерь"]) {
-    const row = selection
-      .locator(".selected-course")
-      .filter({ has: page.getByText(title, { exact: true }) });
-    await expect(row.locator(".course-facts")).toBeVisible();
-    await expect(row.getByRole("button", { name: /Правила/ })).toHaveCount(0);
+  await expect(
+    page
+      .locator(".tab-bar")
+      .getByRole("button", { name: "Образование", exact: true }),
+  ).toHaveCount(0);
+  for (const line of [
+    "Инженер · Военная",
+    "Лучник · Лук, длинный",
+    "Егерь · изучается · пройдено 500 дней",
+    "Владение Щитом",
+  ]) {
+    await expect(
+      education.locator(".sheet-education-line").filter({ hasText: line }),
+    ).toHaveCount(1);
   }
-  await expect(selection.locator(`[data-study="${partial.id}"]`)).toContainText(
-    "Не завершено",
+  await expect(education).not.toContainText("longbow");
+  const rangerRow = education.locator(
+    `.sheet-education-row[data-study="${partial.id}"]`,
   );
-  await expect(selection.locator(`[data-study="${partial.id}"]`)).toContainText(
-    "Осталось",
+  await expect(rangerRow.locator(".sheet-education-line")).toHaveText(
+    "Егерь · изучается · пройдено 500 дней",
   );
-  await expect(selection.locator(`[data-study="${partial.id}"]`)).toContainText(
-    "Подготовка 0",
+  await rangerRow
+    .getByRole("button", { name: "Изменить", exact: true })
+    .click();
+  let editDialog = page.getByRole("dialog", {
+    name: "Изменить запись",
+    exact: true,
+  });
+  await expect(editDialog).toBeVisible();
+  await expect(
+    editDialog.getByLabel("Владение: Топор, ручной, дней", { exact: true }),
+  ).toHaveValue("180");
+  await editDialog.getByLabel("Закрыть диалог").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  const shieldRow = education.locator(
+    '.sheet-education-row[data-course="shield-training"]',
   );
-  await expect(selection).toContainText("Прикрытие щитом и работа в строю");
-  await selection.locator(`[data-study="${partial.id}"]`).screenshot({
+  await expect(shieldRow).toHaveCount(1);
+  await shieldRow.getByRole("button", { name: "Изменить", exact: true }).click();
+  editDialog = page.getByRole("dialog", {
+    name: "Изменить запись",
+    exact: true,
+  });
+  await expect(editDialog).toBeVisible();
+  let nativeDialog = false;
+  page.on("dialog", async (d) => {
+    nativeDialog = true;
+    await d.dismiss();
+  });
+  await editDialog
+    .getByRole("button", { name: "Удалить запись", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect
+    .poll(async () =>
+      (await saved(page)).education.some(
+        (x) => x.courseId === "shield-training",
+      ),
+    )
+    .toBe(false);
+  expect(nativeDialog).toBe(false);
+  await expect(
+    education.locator('.sheet-education-row[data-course="shield-training"]'),
+  ).toHaveCount(0);
+  await education.screenshot({
     path: test.info().outputPath("education-details.png"),
   });
-  await page
-    .locator("details.section")
-    .filter({
-      has: page.locator("summary", { hasText: "Дополнительно: свои курсы" }),
-    })
-    .locator(":scope > summary")
-    .click();
-  page.once("dialog", (d) => d.dismiss());
-  await page
-    .locator(".education-list")
-    .getByRole("button", { name: "Удалить курс Владение Щитом", exact: true })
-    .click();
-  expect(
-    (await saved(page)).education.some((x) => x.courseId === "shield-training"),
-  ).toBe(true);
 });
 
 test("POL: особый шаблон боеприпасов записывают в имуществе", async ({

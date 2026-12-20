@@ -71,58 +71,47 @@ for (const mode of ["creation", "campaign"] as const)
     );
   });
 
-test("POL-R02: четыре инженерные области и реальные сроки", async ({
+test("POL-R02: четыре инженерные области и запись результата", async ({
   page,
 }) => {
   const c = rich();
   trained(c, "engineer", "Гражданская");
   c.mode = "campaign";
   await load(page, c);
-  await page.getByRole("button", { name: "Образование", exact: true }).click();
-  const row = page.locator('.course-catalog-row[data-course="engineer"]');
-  await expect(row).toBeVisible();
-  await expect(row).toContainText("3 года 9 месяцев");
-  await row
+  const education = page.locator("section.section").filter({
+    has: page.getByRole("heading", { name: "Образование", exact: true }),
+  });
+  await education
+    .getByRole("button", { name: "Добавить", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Добавить запись",
+    exact: true,
+  });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Поиск обучения", { exact: true }).fill("Инженер");
+  await dialog
     .getByRole("button", { name: "Добавить: Инженер", exact: true })
     .click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Гражданская — освоено");
-  await expect(dialog).toContainText("Военная — доступно, 3 года 9 месяцев");
-  await expect(dialog).toContainText(
-    "Морская гражданская — доступно, 3 года 9 месяцев",
-  );
-  await expect(dialog).toContainText(
-    "Морская военная — доступно, 3 года 9 месяцев",
-  );
-  await expect(page.getByLabel("Инженерная область")).toHaveValue("Военная");
-  await page.getByLabel("Инженерная область").selectOption("Гражданская");
-  await expect(
-    dialog.getByRole("button", { name: "Добавить обучение", exact: true }),
-  ).toBeDisabled();
-  await page.getByLabel("Инженерная область").selectOption("Военная");
-  await dialog
-    .getByRole("button", { name: "Добавить обучение", exact: true })
-    .click();
-  const state = await saved(page);
-  expect(state.education.at(-1)?.assignedDays).toBe(1350);
-  expect(state.education.at(-1)?.topic).toBe("Военная");
-  expect(state.education.at(-1)?.completed).toBe(false);
-  // Two more specializations remain available after one completed and one started.
-  await expect(
-    page.locator('.course-catalog-row[data-course="engineer"]'),
-  ).toHaveCount(1);
-  const advanced = page.locator("details.section").filter({
-    has: page.locator("summary", { hasText: "Дополнительно: свои курсы" }),
+  const topic = dialog.getByLabel("Инженерная область", { exact: true });
+  await expect(topic).toHaveValue("Гражданская");
+  await expect(dialog).toContainText("Уже записано");
+  const add = dialog.getByRole("button", {
+    name: "Добавить запись",
+    exact: true,
   });
-  await advanced.locator(":scope > summary").click();
-  await expect(
-    advanced.getByLabel("Курс или профессия", { exact: true }),
-  ).toHaveCount(0);
-  await expect(advanced.locator(".education-row")).toHaveCount(2);
-  await page.getByLabel("Только доступное обучение", { exact: true }).uncheck();
-  await expect(
-    row.getByRole("button", { name: "Добавить: Инженер", exact: true }),
-  ).toBeEnabled();
+  await expect(add).toBeDisabled();
+  await topic.selectOption("Военная");
+  await expect(dialog).not.toContainText("Уже записано");
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect
+    .poll(async () => (await saved(page)).education.at(-1)?.topic)
+    .toBe("Военная");
+  const state = await saved(page);
+  expect(state.education.at(-1)?.completed).toBe(true);
+  expect(state.education.at(-1)?.assignedDays).toBe(0);
 });
 
 test("POL-R02: Лучник осваивает другой лук отдельным курсом", async ({
@@ -132,25 +121,40 @@ test("POL-R02: Лучник осваивает другой лук отдель�
   trained(c, "soldier-bow", "shortbow");
   c.mode = "campaign";
   await load(page, c);
-  await page.getByRole("button", { name: "Образование", exact: true }).click();
-  await page
-    .locator('[data-course="soldier-bow"]')
+  const education = page.locator("section.section").filter({
+    has: page.getByRole("heading", { name: "Образование", exact: true }),
+  });
+  await education
+    .getByRole("button", { name: "Добавить", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Добавить запись",
+    exact: true,
+  });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Поиск обучения", { exact: true }).fill("Лучник");
+  await dialog
     .getByRole("button", { name: "Добавить: Лучник", exact: true })
     .click();
-  await page.getByLabel("Вид лука").selectOption("compositebow");
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Срок: 6 месяцев");
-  await expect(dialog).toContainText(
-    "Военная программа повторно не проходится",
-  );
+  await dialog.getByLabel("Вид лука", { exact: true }).selectOption("compositebow");
   await dialog
-    .getByRole("button", { name: "Добавить обучение", exact: true })
+    .getByRole("button", { name: "Добавить запись", exact: true })
     .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect
+    .poll(async () => (await saved(page)).education.at(-1)?.topic)
+    .toBe("compositebow");
   const state = await saved(page);
-  expect(state.education.at(-1)?.courseId).toBe("weapon:compositebow");
-  expect(state.education.at(-1)?.assignedDays).toBe(180);
+  expect(state.education.at(-1)?.courseId).toBe("soldier-bow");
+  expect(state.education.at(-1)?.completed).toBe(true);
+  expect(state.education.at(-1)?.assignedDays).toBe(0);
   expect(
     state.education.filter((e) => e.courseId === "soldier-bow"),
+  ).toHaveLength(2);
+  expect(
+    state.education.filter(
+      (e) => e.courseId === "soldier-bow" && e.topic === "shortbow",
+    ),
   ).toHaveLength(1);
 });
 
@@ -163,30 +167,56 @@ test("POL-R02: открытая область, дубликат и грамот
   trained(c, "literacy", "Общий");
   trained(c, "language", "Эльфийский");
   await load(page, c);
-  await page.getByRole("button", { name: "Образование", exact: true }).click();
-  await page
-    .locator('[data-course="lore"]')
+  const education = page.locator("section.section").filter({
+    has: page.getByRole("heading", { name: "Образование", exact: true }),
+  });
+  const openAdd = async () => {
+    await education
+      .getByRole("button", { name: "Добавить", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", {
+      name: "Добавить запись",
+      exact: true,
+    });
+    await expect(dialog).toBeVisible();
+    return dialog;
+  };
+  let dialog = await openAdd();
+  await dialog.getByLabel("Поиск обучения", { exact: true }).fill("Область знаний");
+  await dialog
     .getByRole("button", { name: "Добавить: Область знаний", exact: true })
     .click();
-  const field = page.getByLabel("Область знаний", { exact: true });
+  const field = dialog.getByLabel("Область знаний", { exact: true });
   await field.fill("Геральдика");
-  await expect(
-    page.getByRole("button", { name: "Добавить обучение", exact: true }),
-  ).toBeDisabled();
+  const add = () => dialog.getByRole("button", { name: "Добавить запись", exact: true });
+  await expect(dialog).toContainText("Уже записано");
+  await expect(add()).toBeDisabled();
   await field.fill("Право");
-  await page
-    .getByRole("button", { name: "Добавить обучение", exact: true })
-    .click();
-  expect((await saved(page)).education.at(-1)?.topic).toBe("Право");
-  await page
-    .locator('[data-course="literacy"]')
+  await expect(dialog).not.toContainText("Уже записано");
+  await expect(add()).toBeEnabled();
+  await add().click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect
+    .poll(async () => (await saved(page)).education.at(-1)?.topic)
+    .toBe("Право");
+
+  dialog = await openAdd();
+  await dialog.getByLabel("Поиск обучения", { exact: true }).fill("Грамотность");
+  await dialog
     .getByRole("button", { name: "Добавить: Грамотность", exact: true })
     .click();
-  await expect(page.getByLabel("Язык грамотности")).toHaveValue("эльфийский");
-  await page
-    .getByRole("button", { name: "Добавить обучение", exact: true })
-    .click();
-  expect((await saved(page)).education.at(-1)?.topic).toBe("эльфийский");
+  const language = dialog.getByLabel("Язык грамотности", { exact: true });
+  await expect(language).toHaveValue("Общий");
+  await expect(dialog).toContainText("Уже записано");
+  await expect(add()).toBeDisabled();
+  await language.selectOption("Эльфийский");
+  await expect(dialog).not.toContainText("Уже записано");
+  await expect(add()).toBeEnabled();
+  await add().click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect
+    .poll(async () => (await saved(page)).education.at(-1)?.topic)
+    .toBe("Эльфийский");
 });
 
 test("POL-R03: однородные покупки расходуются одним нажатием из колчана", async ({

@@ -65,15 +65,20 @@ test("UX-аудит: основные экраны на пяти ширинах"
       }
     }
     await page.setViewportSize({ width: 1280, height: 900 });
-    const tabs = page.locator(".tab-bar");
-    await tabs
-      .getByRole("button", { name: "Образование", exact: true })
-      .click();
-    const learned = page.locator(".learned-education").first();
-    if (await learned.count()) {
-      await shot(learned, `education-${testInfo.project.name}-${theme}`, 1280);
+    const education = page.locator("section.section").filter({
+      has: page.getByRole("heading", { name: "Образование", exact: true }),
+    });
+    if (await education.count()) {
+      await shot(
+        education.first(),
+        `education-${testInfo.project.name}-${theme}`,
+        1280,
+      );
     }
-    await tabs.getByRole("button", { name: "Имущество", exact: true }).click();
+    await page
+      .locator(".tab-bar")
+      .getByRole("button", { name: "Имущество", exact: true })
+      .click();
     await page.locator("main").screenshot({
       path: `docs/ux-decluttering/${phase}/inventory-${testInfo.project.name}-${theme}.png`,
     });

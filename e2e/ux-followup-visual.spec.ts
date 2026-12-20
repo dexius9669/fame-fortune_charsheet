@@ -59,16 +59,10 @@ for (const theme of ["dark", "light"]) {
           page.getByLabel("Атакующее существо владеет магией"),
         ).toHaveCount(0);
       }
-      await page
-        .locator(".tab-bar")
-        .getByRole("button", { name: "Образование", exact: true })
-        .click();
-      const education = page.locator("details.section").filter({
-        has: page.locator("summary", {
-          hasText: "Дополнительно: свои курсы",
-        }),
+      const education = page.locator("section.section").filter({
+        has: page.getByRole("heading", { name: "Образование", exact: true }),
       });
-      await education.locator(":scope > summary").click();
+      await expect(education).toBeVisible();
       await education.screenshot({ path: `${path}-education-editor.png` });
       await importCharacter(page, followupMage(true), "mage.json");
       await page.locator("main").screenshot({ path: `${path}-effects.png` });

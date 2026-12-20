@@ -467,14 +467,19 @@ test("IX.1 персонаж без искусств: Магия скрыта, п
   await expect(
     nav.getByRole("button", { name: "Магия", exact: true }),
   ).toHaveCount(0);
-  await nav.getByRole("button", { name: "Образование", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Сверхъестественное обучение", exact: true })
-    .click();
+  await expect(
+    nav.getByRole("button", { name: "Образование", exact: true }),
+  ).toHaveCount(0);
   const tabBar = page.locator(".tab-bar");
   await expect(
-    tabBar.getByRole("button", { name: "Образование", exact: true }),
+    tabBar.getByRole("button", { name: "Персонаж", exact: true }),
   ).toHaveAttribute("aria-current", "page");
+  await section(page, "Образование")
+    .getByRole("button", { name: "Сверхъестественное обучение", exact: true })
+    .click();
+  await expect(
+    tabBar.getByRole("button", { name: "Образование", exact: true }),
+  ).toHaveCount(0);
   await expect(
     tabBar.getByRole("button", { name: "Магия", exact: true }),
   ).toHaveCount(0);
@@ -525,14 +530,16 @@ test("IX.1 каталог формул в Образовании: «Начать
   const study = common[0];
   const manualTarget = common[1];
   await load(page, c);
-  await page.getByRole("button", { name: "Образование", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Сверхъестественное обучение", exact: true })
-    .click();
   const tabBar = page.locator(".tab-bar");
   await expect(
-    tabBar.getByRole("button", { name: "Образование", exact: true }),
+    tabBar.getByRole("button", { name: "Персонаж", exact: true }),
   ).toHaveAttribute("aria-current", "page");
+  await expect(
+    tabBar.getByRole("button", { name: "Образование", exact: true }),
+  ).toHaveCount(0);
+  await section(page, "Образование")
+    .getByRole("button", { name: "Сверхъестественное обучение", exact: true })
+    .click();
   await page.getByLabel("Поиск магической формулы").fill(study.name);
   const studyCard = page
     .locator(".spell-list > details.spell")
@@ -593,13 +600,7 @@ test("IX.1 полный обход вложенных редакторов: им
   buyItem(c, "mule");
   buyItem(c, "cart");
   await load(page, c);
-  for (const tab of [
-    "Персонаж",
-    "Имущество",
-    "Образование",
-    "Магия",
-    "Журнал",
-  ]) {
+  for (const tab of ["Персонаж", "Имущество", "Магия", "Журнал"]) {
     await page
       .locator(".tab-bar")
       .getByRole("button", { name: tab, exact: true })
@@ -660,16 +661,29 @@ test("IX.1 полный обход вложенных редакторов: им
     .getByRole("button", { name: "Подробнее: Кинжал", exact: true })
     .click();
   await clean(page);
-  await page.getByRole("button", { name: "Образование", exact: true }).click();
-  await expand(page.locator("main"));
+  await page
+    .locator(".tab-bar")
+    .getByRole("button", { name: "Персонаж", exact: true })
+    .click();
+  await section(page, "Образование")
+    .getByRole("button", { name: "Добавить", exact: true })
+    .click();
+  const addDialog = page.getByRole("dialog", {
+    name: "Добавить запись",
+    exact: true,
+  });
+  await expect(addDialog).toBeVisible();
   await expect(
-    page.getByLabel("Курс или профессия", { exact: true }),
+    addDialog.getByLabel("Курс или профессия", { exact: true }),
   ).toHaveCount(0);
-  await dialog(
-    page,
-    page.getByRole("button", { name: "Свой курс", exact: true }),
-  );
+  await addDialog.getByText("Своя запись", { exact: true }).click();
+  await expect(
+    addDialog.getByLabel("Название записи", { exact: true }),
+  ).toBeVisible();
+  await expand(addDialog);
   await clean(page);
+  await page.getByLabel("Закрыть диалог").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("IX.1 Заклинатель с нуля: пять этапов, покупка и вложенные игровые представления", async ({
@@ -733,22 +747,21 @@ test("IX.1 Заклинатель с нуля: пять этапов, покуп
   await expand(page.locator("main"));
   await clean(page);
   expect((await saved(page)).magic.known).toHaveLength(3);
-  await page
-    .locator(".tab-bar")
-    .getByRole("button", { name: "Образование", exact: true })
+  const tabBar = page.locator(".tab-bar");
+  await tabBar
+    .getByRole("button", { name: "Персонаж", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "Сверхъестественное обучение", exact: true })
-    .click();
+  const magicToggle = page.getByRole("button", {
+    name: "Сверхъестественное обучение",
+    exact: true,
+  });
+  if ((await magicToggle.getAttribute("aria-expanded")) !== "true")
+    await magicToggle.click();
   await expect(
-    page
-      .locator(".tab-bar")
-      .getByRole("button", { name: "Образование", exact: true }),
+    tabBar.getByRole("button", { name: "Персонаж", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await expect(
-    page
-      .locator(".tab-bar")
-      .getByRole("button", { name: "Магия", exact: true }),
+    tabBar.getByRole("button", { name: "Магия", exact: true }),
   ).not.toHaveAttribute("aria-current", "page");
   await expect(
     page.getByRole("heading", {

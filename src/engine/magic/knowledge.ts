@@ -1,6 +1,6 @@
 import type { Character } from "../../model/character";
 import { spellById, type SpellGroup, catalogs, type Spell } from "../../data";
-import { educationResult, languageList, makeStudy } from "../education";
+import { campaignEducation, languageList, makeStudy } from "../education";
 import { initialStrainLimit, permanentScores, sum } from "../core";
 
 export function knownSpells(c: Character) {
@@ -16,7 +16,7 @@ export function knownSpells(c: Character) {
 export function arts(c: Character) {
   const result = [...c.magic.arts];
   if (c.mode === "creation") {
-    const known = educationResult(c).known;
+    const known = campaignEducation(c).known;
     for (const id of ["sorcery", "fae"] as const) {
       const available =
         id === "sorcery"
@@ -36,7 +36,7 @@ export function arts(c: Character) {
   return result;
 }
 export function syncArts(c: Character) {
-  const known = educationResult(c).known;
+  const known = campaignEducation(c).known;
   for (const id of ["sorcery", "fae"] as const) {
     const available =
       id === "sorcery"
@@ -170,7 +170,7 @@ export function formulaLearningErrors(c: Character, formula: Spell) {
     if (Math.min(...formula.modes.map((x) => x.cost)) > limit)
       errors.push("Базовая стоимость превышает личный Предел Напряжения.");
   } else {
-    if (!hasArt && !educationResult(c).known.has("sorcery"))
+    if (!hasArt && !campaignEducation(c).known.has("sorcery"))
       errors.push("Сначала необходимо завершить колдовское ученичество.");
     const multiplier = traditionMultiplier(c, formula.group);
     if (multiplier === null)

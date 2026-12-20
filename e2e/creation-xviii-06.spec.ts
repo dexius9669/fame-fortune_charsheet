@@ -532,34 +532,30 @@ test("XVIII-06 d: завершение с частичным курсом, пе�
   expect(partialEntry.initialDays).toBe(90);
   expect(partialEntry.requirementsConfirmed).toBe(false);
 
-  const nav = page.getByRole("navigation", { name: "Разделы листа" });
-  await nav.getByRole("button", { name: "Образование", exact: true }).click();
-  const learned = page.locator(".learned-education");
+  const sheetEducation = page.locator("section.section").filter({
+    has: page.getByRole("heading", { name: "Образование", exact: true }),
+  });
+  await expect(sheetEducation).toBeVisible();
   for (const text of [
     "Егерь",
     "Лесная подготовка",
-    "Топор, ручной: Владение +1 к БА.",
-    "В процессе обучения",
-    "Владение: Копьё",
-    "Пройдено 3 месяца из 4 месяца",
-    "Осталось 1 месяц",
+    "Топор, ручной · Владение +1",
+    "Владение: Копьё · изучается · пройдено 90 дней",
   ])
-    await expect(learned).toContainText(text);
+    await expect(sheetEducation).toContainText(text);
 
   await page.reload();
   await expect(
     page.getByRole("navigation", { name: "Разделы листа" }),
   ).toBeVisible();
-  await page
-    .getByRole("navigation", { name: "Разделы листа" })
-    .getByRole("button", { name: "Образование", exact: true })
-    .click();
-  await expect(page.locator(".learned-education")).toContainText(
-    "Пройдено 3 месяца из 4 месяца",
-  );
-  await expect(page.locator(".learned-education")).toContainText(
+  await expect(sheetEducation).toBeVisible();
+  for (const text of [
+    "Егерь",
     "Лесная подготовка",
-  );
+    "Топор, ручной · Владение +1",
+    "Владение: Копьё · изучается · пройдено 90 дней",
+  ])
+    await expect(sheetEducation).toContainText(text);
   expect(await saved(page)).toEqual(finished);
 
   await page.locator(".character-menu > summary").click();
@@ -584,19 +580,14 @@ test("XVIII-06 d: завершение с частичным курсом, пе�
   await expect
     .poll(async () => (await saved(page)).education)
     .toEqual(exported.education);
-  await page
-    .getByRole("navigation", { name: "Разделы листа" })
-    .getByRole("button", { name: "Образование", exact: true })
-    .click();
+  await expect(sheetEducation).toBeVisible();
   for (const text of [
     "Егерь",
     "Лесная подготовка",
-    "Топор, ручной: Владение +1 к БА.",
-    "Владение: Копьё",
-    "Пройдено 3 месяца из 4 месяца",
-    "Осталось 1 месяц",
+    "Топор, ручной · Владение +1",
+    "Владение: Копьё · изучается · пройдено 90 дней",
   ])
-    await expect(page.locator(".learned-education")).toContainText(text);
+    await expect(sheetEducation).toContainText(text);
 });
 
 test("XVIII-06 e: поиск «копье»/«копьё», «ручной топор» и скрытый каталог", async ({

@@ -400,13 +400,29 @@ test("E: после приключения обучение, добыча, эк�
   const c = person();
   finishCreation(c);
   await importCharacter(page, c, "ux.json");
-  await page.getByRole("button", { name: "Образование", exact: true }).click();
-  await page.getByLabel("Поиск обучения").fill("Плавание");
-  await page
+  const education = page.locator("section.section").filter({
+    has: page.getByRole("heading", { name: "Образование", exact: true }),
+  });
+  await education
+    .getByRole("button", { name: "Добавить", exact: true })
+    .click();
+  const addDialog = page.getByRole("dialog", {
+    name: "Добавить запись",
+    exact: true,
+  });
+  await expect(addDialog).toBeVisible();
+  await addDialog.getByLabel("Поиск обучения", { exact: true }).fill("Плавание");
+  await addDialog
     .getByRole("button", { name: "Добавить: Плавание", exact: true })
     .click();
-  expect((await saved(page)).education[0].initial).toBe(false);
-  expect((await saved(page)).education[0].completed).toBe(false);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect
+    .poll(async () => (await saved(page)).education.length)
+    .toBe(1);
+  const learned = (await saved(page)).education[0];
+  expect(learned.initial).toBe(false);
+  expect(learned.completed).toBe(true);
+  expect(learned.assignedDays).toBe(0);
   await page.getByRole("button", { name: "Имущество", exact: true }).click();
   await page.getByRole("button", { name: "Свой предмет", exact: true }).click();
   await page

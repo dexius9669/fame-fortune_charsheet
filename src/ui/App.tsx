@@ -21,7 +21,6 @@ import {
   setCreationStage,
   finishCreation,
 } from "../engine/character";
-import { educationResult } from "../engine/education";
 import { healthStatus } from "../engine/equipment";
 import {
   STORAGE_KEY,
@@ -31,7 +30,6 @@ import {
   filename,
 } from "../storage";
 import { LocalSession } from "../storage/session";
-import { Education } from "./EducationBuilder";
 import { CreationEducation } from "./CreationEducation";
 import { Inventory } from "./Inventory";
 import { Overview } from "./PlaySheet";
@@ -65,7 +63,6 @@ const steps = [
 const tabs = [
   ["sheet", "Персонаж"],
   ["inventory", "Имущество"],
-  ["education", "Образование"],
   ["magic", "Магия"],
   ["records", "Журнал"],
 ];
@@ -95,6 +92,7 @@ export function App() {
     [status, setStatus] = useState(""),
     [theme, setTheme] = useState(initialTheme),
     [tab, setTab] = useState("sheet"),
+    [educationMagic, setEducationMagic] = useState(false),
     [dice, setDice] = useState(""),
     [pendingAction, setPendingAction] =
       useState<PendingSheetAction | null>(null);
@@ -115,6 +113,7 @@ export function App() {
   }, [tab, c?.id, c?.creationStage, c?.mode, savedState.sheetEpoch]);
   useEffect(() => {
     setTab("sheet");
+    setEducationMagic(false);
     setDice("");
     setPendingAction(null);
   }, [savedState.sheetEpoch]);
@@ -174,16 +173,7 @@ export function App() {
         : "creation"
       : tab === "inventory"
         ? "inventory"
-        : tab === "education"
-          ? "catalog"
-          : "sheet";
-  const professions = c
-    ? educationResult(c)
-        .entries.filter(
-          (x) => x.complete && x.course.category === "Профессии",
-        )
-        .map((x) => x.course.name)
-    : [];
+        : "sheet";
   const requireNoMigration = () => {
     if (savedState.pendingMigration) {
       session.showMigration();
@@ -287,6 +277,7 @@ export function App() {
             onClick={(e) => {
               e.preventDefault();
               setTab("sheet");
+              setEducationMagic(false);
             }}
           >
             <span className="brand-mark" aria-hidden="true">
@@ -414,7 +405,6 @@ export function App() {
                           : []),
                       ].join(" · ")
                     : [
-                        professions.join(" · ") || "Искатель приключений",
                         ageText(c.age),
                         `${origins[c.generation.origin].name.toLowerCase()} происхождение`,
                         c.identity.community,
@@ -563,7 +553,10 @@ export function App() {
                         key={id}
                         className={tab === id ? "active" : ""}
                         aria-current={tab === id ? "page" : undefined}
-                        onClick={() => setTab(id)}
+                        onClick={() => {
+                          setTab(id);
+                          setEducationMagic(false);
+                        }}
                       >
                         {label}
                       </button>
@@ -577,12 +570,7 @@ export function App() {
                     <Overview
                       {...props}
                       openInventory={() => setTab("inventory")}
-                    />
-                  )}
-                  {tab === "education" && (
-                    <Education
-                      {...props}
-                      openMagic={() => setTab("magic")}
+                      openMagic={educationMagic}
                     />
                   )}
                   {tab === "inventory" && (
@@ -599,7 +587,10 @@ export function App() {
                   {tab === "magic" && (
                     <Magic
                       {...props}
-                      openEducation={() => setTab("education")}
+                      openEducation={() => {
+                        setTab("sheet");
+                        setEducationMagic(true);
+                      }}
                     />
                   )}
                   {tab === "records" && <Records {...props} />}

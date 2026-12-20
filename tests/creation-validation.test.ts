@@ -250,13 +250,9 @@ describe("Ошибки создания принадлежат этапам не
     expect(educationResult(c).issues.map((x) => x.code)).toContain(
       "requirements_unconfirmed",
     );
-    entry.studiedDays = entry.assignedDays;
-    expect(() => completeStudy(c, entry.id)).toThrow(
-      "Подтвердите выполнение требований",
-    );
-    entry.requirementsConfirmed = true;
     completeStudy(c, entry.id);
     expect(entry.completed).toBe(true);
+    expect(entry.requirementsConfirmed).toBe(false);
 
     const other = person();
     other.mode = "campaign";
@@ -537,11 +533,10 @@ describe("F3 · initial-записи после finishCreation", () => {
     const result = educationResult(c);
     expect(result.issues).toEqual([]);
     expect(result.entries[0]?.issues).toEqual([]);
-    // completeStudy в кампании по-прежнему требует подтверждение требований.
-    partial.entry.studiedDays = partial.entry.assignedDays;
-    expect(() => completeStudy(c, partial.entry.id)).toThrow(
-      "Подтвердите выполнение требований",
-    );
+    // Отметка освоения не требует анкеты, счётчика и подтверждения требований.
+    completeStudy(c, partial.entry.id);
+    expect(partial.entry.completed).toBe(true);
+    expect(partial.entry.requirementsConfirmed).toBe(false);
   });
   it("initial-курс с agreedDays и creditDays без причины не блокируется в кампании", () => {
     const c = readyCharacter();
@@ -602,10 +597,8 @@ describe("F3 · initial-записи после finishCreation", () => {
       "Для зачёта пройденной части запишите основание.",
       "Для согласованного срока нужна причина решения Рефери.",
     ]);
-    entry.studiedDays = entry.assignedDays;
-    expect(() => completeStudy(c, entry.id)).toThrow(
-      "Подтвердите выполнение требований",
-    );
+    completeStudy(c, entry.id);
+    expect(entry.completed).toBe(true);
   });
 });
 

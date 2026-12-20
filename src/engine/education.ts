@@ -108,6 +108,57 @@ function grantsFor(entry: Study, nativeLanguage: string) {
   if (entry.custom?.weapon) grants.push("weapon:" + entry.custom.weapon);
   return grants.filter((x) => !x.endsWith(":"));
 }
+const clampStage = (stage: number) =>
+  Math.max(-1, Math.min(1, Math.round(stage)));
+
+/**
+ * Explicit stage recorded for a weapon course wins. Otherwise the stage is
+ * derived from the recorded days and credits: half of the full course gives 0,
+ * less gives −1. Campaign records imported from the generator store the net
+ * assigned term; older campaign records store the full term.
+ */
+function derivedStage(entry: Study, mode: Character["mode"] = "campaign") {
+  if (entry.stage !== undefined) return clampStage(entry.stage);
+  const credit = entry.creditDays;
+  const assigned = entry.assignedDays;
+  const full =
+    mode === "campaign" && entry.initial
+      ? assigned + credit
+      : assigned > 0
+        ? assigned
+        : credit;
+  if (full <= 0) return -1;
+  const progress = Math.min(entry.studiedDays, assigned || entry.studiedDays);
+  return progress + Math.min(credit, full) >= full / 2 ? 0 : -1;
+}
+
+/** A record is mastered by its completed flag; an explicit partial stage keeps it unfinished. */
+function recordComplete(entry: Study, assignedDays = entry.assignedDays) {
+  if (entry.stage !== undefined) return entry.stage >= 1;
+  return entry.completed || assignedDays === 0;
+}
+
+export function educationTopicError(courseId: string, topic: string) {
+  if (courseNeedsTopic(courseId) && !topic.trim())
+    return "Укажите тему, язык, область или специальность курса.";
+  if (
+    courseId === "engineer" &&
+    !validEngineerTopics.includes(normalized(topic))
+  )
+    return "Выберите инженерную область: гражданская, военная, морская гражданская или морская военная.";
+  if (
+    courseId === "soldier-bow" &&
+    !["shortbow", "longbow", "compositebow"].includes(topic || "shortbow")
+  )
+    return "Выберите вид лука из программы Лучника.";
+  return "";
+}
+
+/** Sheet derivation treats a completed record as authoritative and never checks order. */
+function campaignTopicBlocked(entry: Study) {
+  return !!educationTopicError(entry.courseId, entry.topic);
+}
+
 export type EducationIssueCode =
   | "credit_reason_required"
   | "agreed_duration_reason_required"
@@ -327,7 +378,7 @@ export interface EducationEntry {
   grants: string[];
   weaponModifiers: Record<string, number>;
 }
-export function educationResult(c: Character) {
+function initialKnown(c: Character) {
   const known = new Set<string>([
     topicKey("language", "Общий"),
     topicKey("language", c.identity.nativeLanguage),
@@ -337,6 +388,11 @@ export function educationResult(c: Character) {
       known.add(topicKey("language", language.name));
     if (language.literate) known.add(topicKey("literacy", language.name));
   }
+  return known;
+}
+
+export function educationResult(c: Character) {
+  const known = initialKnown(c);
   const weaponModifiers: Record<string, number> = {};
   const entries: EducationEntry[] = [];
   for (const entry of c.education) {
@@ -346,7 +402,7 @@ export function educationResult(c: Character) {
       plan = planCourse(c, entry, known);
     const assigned =
       c.mode === "creation" && entry.initial ? plan.days : entry.assignedDays;
-    const complete = entry.completed || assigned === 0;
+    const complete = recordComplete(entry, assigned);
     const progress = complete
       ? assigned
       : Math.min(entry.studiedDays, assigned);
@@ -444,7 +500,13 @@ export function educationResult(c: Character) {
     if (course.weapon) {
       const progressSame = progress + Math.min(entry.creditDays, plan.fullDays);
       const denom = plan.days + Math.min(entry.creditDays, plan.fullDays);
-      const mod = complete ? 1 : progressSame >= denom / 2 ? 0 : -1;
+      const mod = complete
+        ? 1
+        : entry.stage !== undefined
+          ? clampStage(entry.stage)
+          : progressSame >= denom / 2
+            ? 0
+            : -1;
       training[course.weapon] = mod;
       weaponModifiers[course.weapon] = Math.max(
         weaponModifiers[course.weapon] ?? -1,
@@ -454,9 +516,11 @@ export function educationResult(c: Character) {
     if (entry.courseId === "unarmed")
       training.unarmed = weaponModifiers.unarmed = complete
         ? 1
-        : progress >= assigned / 2
-          ? 0
-          : -1;
+        : entry.stage !== undefined
+          ? clampStage(entry.stage)
+          : progress >= assigned / 2
+            ? 0
+            : -1;
     if (!complete)
       for (const [weapon, days] of Object.entries(entry.weaponProgress)) {
         const target = courseById["weapon:" + weapon];
@@ -511,6 +575,185 @@ export function educationResult(c: Character) {
     issues,
   };
 }
+export interface CampaignEducationEntry {
+  entry: Study;
+  course: Course;
+  complete: boolean;
+  grants: string[];
+  ownKey: string;
+  stage: number | null;
+  weaponModifiers: Record<string, number>;
+}
+export interface CampaignEducation {
+  known: Set<string>;
+  weaponModifiers: Record<string, number>;
+  entries: CampaignEducationEntry[];
+}
+/**
+ * Lightweight sheet view of education. It never selects course terms or checks
+ * the order of initial courses; it derives what the character actually knows
+ * and the recorded weapon stage from stored records only.
+ */
+export function campaignEducation(c: Character): CampaignEducation {
+  const known = initialKnown(c);
+  const weaponModifiers: Record<string, number> = {};
+  const entries: CampaignEducationEntry[] = [];
+  for (const entry of c.education) {
+    const course = resolveCourse(entry);
+    const complete = recordComplete(entry, entry.assignedDays);
+    const grants: string[] = [];
+    const training: Record<string, number> = {};
+    if (complete && !campaignTopicBlocked(entry))
+      for (const grant of grantsFor(entry, c.identity.nativeLanguage)) {
+        known.add(grant);
+        grants.push(grant);
+        if (grant.startsWith("weapon:")) training[grant.slice(7)] = 1;
+      }
+    let stage: number | null = null;
+    if (course.weapon) {
+      stage = complete ? 1 : derivedStage(entry, c.mode);
+      training[course.weapon] = stage;
+      weaponModifiers[course.weapon] = Math.max(
+        weaponModifiers[course.weapon] ?? -1,
+        stage,
+      );
+      if (stage === 1) known.add("weapon:" + course.weapon);
+    }
+    if (entry.courseId === "unarmed") {
+      stage = complete ? 1 : derivedStage(entry, c.mode);
+      training.unarmed = stage;
+      weaponModifiers.unarmed = Math.max(
+        weaponModifiers.unarmed ?? -1,
+        stage,
+      );
+      if (stage === 1) known.add("unarmed");
+    }
+    if (!complete)
+      for (const [weapon, days] of Object.entries(entry.weaponProgress)) {
+        const target = courseById["weapon:" + weapon];
+        if (!target) continue;
+        const mod = days >= target.days ? 1 : days >= target.days / 2 ? 0 : -1;
+        training[weapon] = mod;
+        weaponModifiers[weapon] = Math.max(weaponModifiers[weapon] ?? -1, mod);
+        if (mod === 1) known.add("weapon:" + weapon);
+      }
+    entries.push({
+      entry,
+      course,
+      complete,
+      grants,
+      ownKey: studyKey(entry.courseId, entry.topic),
+      stage,
+      weaponModifiers: training,
+    });
+  }
+  for (const key of known)
+    if (key.startsWith("weapon:")) weaponModifiers[key.slice(7)] = 1;
+  return { known, weaponModifiers, entries };
+}
+export function recordKey(courseId: string, topic: string) {
+  return courseNeedsTopic(courseId)
+    ? topicKey(courseId, topic)
+    : courseId;
+}
+export function hasEducationRecord(
+  c: Character,
+  courseId: string,
+  topic = "",
+  exceptId = "",
+) {
+  const key = recordKey(courseId, topic);
+  return c.education.some(
+    (x) =>
+      x.id !== exceptId &&
+      !x.courseId.startsWith("custom:") &&
+      recordKey(x.courseId, x.topic) === key,
+  );
+}
+function baseRecord(
+  courseId: string,
+  topic: string,
+  custom?: Course,
+): Study {
+  return {
+    id: newId(),
+    courseId,
+    custom,
+    topic,
+    initial: false,
+    initialDays: null,
+    completed: true,
+    assignedDays: 0,
+    studiedDays: 0,
+    creditDays: 0,
+    agreedDays: null,
+    reason: "",
+    requirementsConfirmed: false,
+    familiar: false,
+    mentor: "",
+    method: custom?.method ?? courseById[courseId]?.method ?? "Запись результата",
+    notes: "",
+    tuitionBronze: 0,
+    weaponProgress: {},
+    breaks: [],
+    extraLanguage: "",
+  };
+}
+/** Record a mastered known course, or a chosen partial weapon stage. */
+export function addEducationRecord(
+  c: Character,
+  courseId: string,
+  topic = "",
+  stage?: number,
+) {
+  const course = courseById[courseId];
+  if (!course) throw new Error("Неизвестный курс: " + courseId);
+  const topicError = educationTopicError(courseId, topic);
+  if (topicError) throw new Error(topicError);
+  if (courseId === "sorcery" && permanentScores(c).mind < 10)
+    throw new Error("Для первого освоения искусства требуется Ум 10 или выше.");
+  if (hasEducationRecord(c, courseId, topic))
+    throw new Error("Такая запись уже есть: " + course.name + ".");
+  const entry = baseRecord(courseId, topic);
+  if (
+    stage !== undefined &&
+    (course.weapon || courseId === "unarmed")
+  ) {
+    const value = clampStage(stage);
+    entry.stage = value;
+    entry.completed = value >= 1;
+  }
+  c.education.push(entry);
+  return entry;
+}
+/** Record a custom skill by its name only. */
+export function addCustomEducationRecord(c: Character, name: string) {
+  const clean = name.trim();
+  if (!clean) throw new Error("Укажите название записи.");
+  const key = normalized(clean);
+  if (
+    c.education.some((x) => {
+      if (x.custom) return normalized(x.custom.name) === key;
+      const course = courseById[x.courseId];
+      return !!course && normalized(course.name) === key;
+    })
+  )
+    throw new Error("Такая запись уже есть: " + clean + ".");
+  const definition: Course = {
+    id: "custom:" + newId(),
+    name: clean,
+    days: 0,
+    intellectual: false,
+    method: "Запись результата",
+    requirements: "",
+    body: "",
+    line: 0,
+    category: "Своя запись",
+  };
+  const entry = baseRecord(definition.id, "", definition);
+  c.education.push(entry);
+  return entry;
+}
 export function makeStudy(
   c: Character,
   courseId: string,
@@ -544,78 +787,35 @@ export function makeStudy(
   if (entry.completed) entry.studiedDays = entry.assignedDays;
   return entry;
 }
-export function recalculateRemainingCourse(
-  c: Character,
-  id: string,
-  newMind: number,
-  oldMind: number,
-) {
-  const entry = c.education.find((x) => x.id === id);
-  if (!entry || entry.completed || !resolveCourse(entry).intellectual) return;
-  const fraction = entry.assignedDays
-    ? Math.min(1, entry.studiedDays / entry.assignedDays)
-    : 1;
-  const newTotal = Math.ceil(
-    (entry.assignedDays / intellectMultiplier(oldMind)) *
-      intellectMultiplier(newMind),
-  );
-  entry.assignedDays = newTotal;
-  entry.studiedDays = fraction * newTotal;
+/** Starts the sorcery apprenticeship as an unfinished magical study. */
+export function startSorceryStudy(c: Character) {
+  if (
+    c.education.some((x) => x.courseId === "sorcery") ||
+    c.magic.arts.some((x) => x.id === "sorcery")
+  )
+    return null;
+  if (permanentScores(c).mind < 10)
+    throw new Error("Для первого освоения искусства требуется Ум 10 или выше.");
+  const entry = makeStudy(c, "sorcery", c.identity.nativeLanguage);
+  c.education.push(entry);
+  return entry;
 }
+/**
+ * Mark a recorded study as mastered by a table decision. Ordinary records need
+ * no day counter or confirmation; magical courses keep their Mind rule.
+ */
 export function completeStudy(c: Character, id: string) {
   const entry = c.education.find((x) => x.id === id);
   if (!entry) return;
-  if (entry.studiedDays < entry.assignedDays)
-    throw new Error("Сначала отметьте весь назначенный срок обучения.");
-  if (!entry.requirementsConfirmed)
-    throw new Error("Подтвердите выполнение требований и условий курса.");
   if (
     (entry.courseId === "sorcery" || entry.courseId.startsWith("formula:")) &&
     permanentScores(c).mind < 10
   )
     throw new Error("Магическое обучение при Уме ниже 10 прерывается.");
+  if (entry.initial && entry.initialDays === null)
+    entry.initialDays = entry.studiedDays;
   entry.completed = true;
-}
-export function addStudyBreak(
-  c: Character,
-  id: string,
-  start: number,
-  days: number,
-) {
-  const entry = c.education.find((x) => x.id === id);
-  if (!entry || entry.completed)
-    throw new Error("Перерыв относится только к незавершённому обучению.");
-  if (days <= 0 || !Number.isFinite(days) || start < 0)
-    throw new Error("Укажите начало и положительную длительность перерыва.");
-  const last = entry.breaks.at(-1);
-  if (last && start < last.start + last.days)
-    throw new Error("Перерывы записывают последовательно, без пересечения.");
-  let loss = 0;
-  if (entry.courseId.startsWith("formula:")) loss = entry.studiedDays;
-  else if (entry.courseId === "sorcery" && entry.studiedDays >= 720)
-    loss = entry.studiedDays - 720;
-  else if (!entry.method.toLowerCase().includes("неформальное")) {
-    const overlap = (day: number) =>
-      sum(
-        entry.breaks.map((x) =>
-          Math.max(
-            0,
-            Math.min(x.start + x.days, day + 1) - Math.max(x.start, day - 364),
-          ),
-        ),
-      );
-    let crossed = false,
-      wasOver = overlap(start - 1) > 60;
-    for (let d = 0; d < Math.min(Math.ceil(days), 366); d++) {
-      const day = start + d;
-      const over = overlap(day) + Math.min(d + 1, 365) > 60;
-      if (over && !wasOver) crossed = true;
-      wasOver = over;
-    }
-    if (days > 14 || crossed) loss = entry.studiedDays / 2;
-  }
-  entry.studiedDays = Math.max(0, entry.studiedDays - loss);
-  entry.breaks.push({ start, days, loss });
+  if (entry.stage !== undefined) entry.stage = 1;
 }
 export function allCourses() {
   return catalogs.courses;
@@ -639,7 +839,13 @@ export function languageList(c: Character) {
   set(c.identity.nativeLanguage, true, false);
   for (const language of c.languages)
     set(language.name, language.spoken, language.literate);
-  for (const key of educationResult(c).known) {
+  // Keep the player's spelling of a recorded language instead of the normalized key.
+  for (const entry of c.education) {
+    if (!recordComplete(entry) || !entry.topic.trim()) continue;
+    if (entry.courseId === "language") set(entry.topic, true, false);
+    if (entry.courseId === "literacy") set(entry.topic, true, true);
+  }
+  for (const key of campaignEducation(c).known) {
     if (key.startsWith("language:")) set(key.slice(9), true, false);
     if (key.startsWith("literacy:")) set(key.slice(9), true, true);
   }

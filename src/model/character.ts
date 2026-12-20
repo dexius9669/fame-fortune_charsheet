@@ -216,6 +216,8 @@ export const studySchema = z
     method: string,
     notes: string,
     tuitionBronze: integer,
+    /** Explicit training stage recorded by a table decision: −1, 0 or +1. */
+    stage: z.number().int().min(-1).max(1).optional(),
     weaponProgress: z.record(nonnegative),
     breaks: z.array(
       z.object({ start: nonnegative, days: nonnegative, loss: nonnegative }),

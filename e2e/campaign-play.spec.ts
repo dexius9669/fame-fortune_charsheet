@@ -445,31 +445,36 @@ test("B/C/E: Ержан — запасы, обучение и журнал с к
     );
     await checkpoint(page, browser);
   }
-  await tab(page, "Образование");
-  await page.getByLabel("Поиск обучения").fill("Плавание");
-  await page
+  await tab(page, "Персонаж");
+  const education = page.locator("section.section").filter({
+    has: page.getByRole("heading", { name: "Образование", exact: true }),
+  });
+  await education
+    .getByRole("button", { name: "Добавить", exact: true })
+    .click();
+  const addDialog = page.getByRole("dialog", {
+    name: "Добавить запись",
+    exact: true,
+  });
+  await expect(addDialog).toBeVisible();
+  await addDialog.getByLabel("Поиск обучения", { exact: true }).fill("Плавание");
+  await addDialog
     .getByRole("button", { name: "Добавить: Плавание", exact: true })
     .click();
-  await page
-    .getByText("Дополнительно: свои курсы, зачёт, прогресс и решения Рефери", {
-      exact: true,
-    })
-    .click();
-  const course = page.locator(".education-row").filter({ hasText: "Плавание" });
-  await course.getByRole("button", { name: "Плавание", exact: true }).click();
-  await page.getByLabel("Наставник", { exact: true }).fill("Наставник у реки");
-  await page.getByLabel("Требования курса выполнены", { exact: true }).check();
-  await page
-    .getByLabel("Пройденное учебное время, дней", { exact: true })
-    .fill("10");
-  await page.getByText("Учесть перерыв", { exact: true }).click();
-  await page.getByLabel("Длительность перерыва, дней").fill("15");
-  await page
-    .getByRole("button", {
-      name: "Записать перерыв и применить последствия",
-      exact: true,
-    })
-    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect
+    .poll(async () => (await saved(page)).education.filter((x) => x.courseId === "swim").length)
+    .toBe(1);
+  const learned = await saved(page);
+  const swim = learned.education.filter((x) => x.courseId === "swim");
+  expect(swim).toHaveLength(1);
+  expect(swim[0]).toMatchObject({
+    completed: true,
+    assignedDays: 0,
+    studiedDays: 0,
+    requirementsConfirmed: false,
+    breaks: [],
+  });
   await checkpoint(page, browser);
   await journal(
     page,
@@ -477,9 +482,9 @@ test("B/C/E: Ержан — запасы, обучение и журнал с к
     "Длительная безопасная стоянка, продолжение учёбы и сохранение истории. Дни обучения не начисляются автоматически.",
   );
   const year = await checkpoint(page, browser);
-  expect(year.education.find((x) => x.courseId === "swim")?.breaks.length).toBe(
-    1,
-  );
+  const yearSwim = year.education.filter((x) => x.courseId === "swim");
+  expect(yearSwim).toHaveLength(1);
+  expect(yearSwim[0]).toMatchObject({ completed: true, breaks: [] });
   expect(year.records.filter((x) => x.kind === "journal")).toHaveLength(7);
   expect(year.items.filter((x) => x.status === "owned").length).toBeGreaterThan(
     original.items.length,

@@ -1,6 +1,6 @@
 import { catalogs, type Availability, type Gear } from "../data";
 import type { Character } from "../model/character";
-import { educationResult } from "../engine/education";
+import { campaignEducation } from "../engine/education";
 import { moneyValue, sum } from "../engine/core";
 import {
   purchaseKey,
@@ -55,7 +55,7 @@ export function shopGoods(
   masteredOnly = false,
   affordableOnly = false,
 ) {
-  const { weaponModifiers } = educationResult(c);
+  const { weaponModifiers } = campaignEducation(c);
   const rows = catalogs.gear.filter(
     (g) =>
       (c.mode !== "creation" || g.category !== "service") &&

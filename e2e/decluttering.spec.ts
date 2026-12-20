@@ -207,14 +207,20 @@ test("UX-04 приобретённое образование: только фа
   page,
 }) => {
   await load(page, uxCharacter());
-  await page.getByRole("button", { name: "Образование", exact: true }).click();
-  const learned = page.locator(".learned-education");
-  await expect(learned).toContainText("Купец");
-  await expect(learned).toContainText("Владение: Кинжал");
-  await expect(learned).toContainText("6 месяцев");
-  await expect(learned).toContainText("Владение +1");
-  await expect(learned).not.toContainText("Булава");
-  await expect(learned).not.toContainText("Средний срок: по виду оружия");
+  const education = page.locator("section.section").filter({
+    has: page.getByRole("heading", { name: "Образование", exact: true }),
+  });
+  await expect(education).toBeVisible();
+  await expect(
+    page
+      .locator(".tab-bar")
+      .getByRole("button", { name: "Образование", exact: true }),
+  ).toHaveCount(0);
+  await expect(education).toContainText("Купец");
+  await expect(education).toContainText("Владение: Кинжал");
+  await expect(education).toContainText("Владение +1");
+  await expect(education).not.toContainText("Булава");
+  await expect(education).not.toContainText("Средний срок: по виду оружия");
 });
 
 test("UX-04 каталог образования: строка результата без полной таблицы подготовки", async ({
@@ -278,15 +284,22 @@ test("UX-06 магия: изученные формулы первыми, воз
     .locator("details")
     .filter({ has: page.getByText("Магические исследования · учёт прогресса") });
   await expect(research).not.toHaveAttribute("open", "");
-  // "Обучение" switches to Education, where the formula catalog now lives.
+  // "Обучение" switches to the character sheet and opens the magic block.
   await main.getByRole("button", { name: "Обучение", exact: true }).click();
   const tabBar = page.locator(".tab-bar");
   await expect(
-    tabBar.getByRole("button", { name: "Образование", exact: true }),
+    tabBar.getByRole("button", { name: "Персонаж", exact: true }),
   ).toHaveAttribute("aria-current", "page");
-  await page
-    .getByRole("button", { name: "Сверхъестественное обучение", exact: true })
-    .click();
+  await expect(
+    tabBar.getByRole("button", { name: "Образование", exact: true }),
+  ).toHaveCount(0);
+  await expect(main).toContainText("Образование");
+  await expect(
+    page.getByRole("button", {
+      name: "Сверхъестественное обучение",
+      exact: true,
+    }),
+  ).toHaveAttribute("aria-expanded", "true");
   await expect(
     page.getByRole("heading", {
       name: "Каталог Чар, Песен и Рун · обучение",

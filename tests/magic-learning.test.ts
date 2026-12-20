@@ -15,7 +15,7 @@ import { Magic } from "../src/ui/Magic";
 import { MagicLearning } from "../src/ui/MagicLearning";
 import { InitialMagic } from "../src/ui/InitialMagic";
 import type { ScreenProps } from "../src/ui/shared";
-import { Education } from "../src/ui/EducationBuilder";
+import { SheetEducation } from "../src/ui/SheetEducation";
 import { CreationEducation } from "../src/ui/CreationEducation";
 
 const base = { change: () => {}, notice: () => {} };
@@ -46,7 +46,7 @@ function renderInitial(c: Character, showFae: boolean) {
 
 function renderEducation(
   c: Character,
-  component: ComponentType<ScreenProps> = Education,
+  component: ComponentType<ScreenProps> = SheetEducation,
 ) {
   const target = globalThis as unknown as {
     matchMedia?: typeof matchMedia;
@@ -259,11 +259,12 @@ describe("раунд 2B: единый расчёт и каталог обуче�
     expect(html).not.toContain("0 / 0");
     expect(html).not.toContain("Текущее Напряжение");
   });
-  it("Education открывает обучение магии кнопкой, а не переключением вкладки", () => {
+  it("Блок образования открывает обучение магии кнопкой, а не отдельной вкладкой", () => {
     const campaign = person();
     campaign.mode = "campaign";
     campaign.magic.arts = [];
     const html = renderEducation(campaign);
+    expect(html).toContain("Образование");
     expect(html).toContain("Сверхъестественное обучение");
     expect(html).not.toContain("Текущее Напряжение (изменяется вручную)");
     expect(html).not.toContain("Изученные формулы");

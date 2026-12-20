@@ -17,10 +17,13 @@ import { Armament } from "./Armament";
 import { Errors, Modal, Section, type ScreenProps } from "./shared";
 import { characterWarnings } from "../engine/character";
 import { SheetSupplies } from "./SheetSupplies";
+import { SheetEducation } from "./SheetEducation";
 import { numberText } from "./text";
 
-export function Overview(props: ScreenProps & { openInventory: () => void }) {
-  const { c, change, notice, openInventory } = props;
+export function Overview(
+  props: ScreenProps & { openInventory: () => void; openMagic?: boolean },
+) {
+  const { c, change, notice, openInventory, openMagic } = props;
   const [editor, setEditor] = useState("");
   const [conditionId, setConditionId] = useState("");
   const [creatingEffect, setCreatingEffect] = useState(false);
@@ -56,6 +59,8 @@ export function Overview(props: ScreenProps & { openInventory: () => void }) {
       </section>
 
       <AppliedItemProperties {...props} />
+
+      <SheetEducation {...props} openMagic={openMagic} />
 
       <Section
         title="Состояние"

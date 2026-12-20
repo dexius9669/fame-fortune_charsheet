@@ -10,7 +10,7 @@ import {
   strengthCategory,
   sum,
 } from "../engine/core";
-import { educationResult } from "../engine/education";
+import { campaignEducation } from "../engine/education";
 import {
   buyItem,
   carrierLoads,
@@ -88,7 +88,7 @@ function ShopContent({
     [bulk, setBulk] = useState(""),
     [bulkCount, setBulkCount] = useState(1);
   const money = moneyValue(c.money),
-    education = educationResult(c),
+    education = campaignEducation(c),
     creation = c.mode === "creation",
     capitalReady =
       !creation || !!c.generation.capitalRoll || c.generation.manual;
