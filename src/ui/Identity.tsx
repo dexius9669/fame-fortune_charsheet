@@ -15,6 +15,7 @@ import {
   fmtDays,
   permanentScores,
   quality,
+  rolledTraits,
   rollOrigin,
   rollTraits,
   strengthTrainingDays,
@@ -71,13 +72,13 @@ export function Identity({ c, change }: ScreenProps) {
           <div className="toolbar">
             <button
               className="primary"
-              disabled={!!Object.keys(c.generation.traitRolls).length}
+              disabled={rolledTraits(c).length > 0}
               onClick={() => change((d) => rollTraits(d))}
             >
               Бросить все Черты · 7 × 2к6
             </button>
             <Check
-              label="Ручной ввод по решению Рефери"
+              label="Ручной режим всего создания по решению Рефери"
               value={c.generation.manual}
               onChange={(v) =>
                 change((d) => {

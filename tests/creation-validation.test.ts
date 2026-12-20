@@ -10,12 +10,19 @@ import {
   setStrengthTraining,
   type CreationIssueCode,
 } from "../src/engine/character";
-import { rollCapital, rollOrigin, rollTraits } from "../src/engine/core";
+import {
+  missingTraits,
+  rollCapital,
+  rollOrigin,
+  rollTraits,
+  rolledTraits,
+} from "../src/engine/core";
 import { educationResult, makeStudy } from "../src/engine/education";
 import { makeItem } from "../src/engine/equipment";
 import {
   createCharacter,
   creationStages,
+  traits,
   type Character,
   type CreationStage,
 } from "../src/model/character";
@@ -271,3 +278,110 @@ describe("Ошибки создания принадлежат этапам не
     expect(c).toEqual(before);
   });
 });
+
+describe("C01 броски Черт проверяются по объявленному списку", () => {
+  const dropRolls = (c: Character, ...names: string[]) => {
+    const rolls: Record<string, [number, number]> = {
+      ...c.generation.traitRolls,
+    };
+    for (const name of names) delete rolls[name];
+    c.generation.traitRolls = rolls as Character["generation"]["traitRolls"];
+  };
+
+  it("отсутствие бросков, неполный набор и полный набор различаются", () => {
+    const empty = createCharacter();
+    expect(rolledTraits(empty)).toEqual([]);
+    expect(missingTraits(empty)).toEqual([...traits]);
+    expect(creationStageErrors(empty, "traits")).toEqual([
+      "Определите все семь Черт.",
+    ]);
+
+    const partial = readyCharacter();
+    dropRolls(partial, "appearance");
+    expect(creationStageErrors(partial, "traits")).toEqual([
+      "Нет броска для Черты „Внешность“.",
+    ]);
+
+    const full = readyCharacter();
+    expect(creationStageErrors(full, "traits")).toEqual([]);
+  });
+
+  it("удалённая Внешность блокирует шаг, переход и завершение", () => {
+    const c = readyCharacter();
+    dropRolls(c, "appearance");
+    expect(codes(c, "traits")).toContain("traits_roll_required");
+    expect(creationStepStatus(c)).toEqual([false, true, true, true, false]);
+    expect(creationErrors(c)).toContain("Нет броска для Черты „Внешность“.");
+    expect(() => finishCreation(c)).toThrow(
+      "Нет броска для Черты „Внешность“.",
+    );
+  });
+
+  it("посторонний ключ не засчитывается за Черту", () => {
+    const c = readyCharacter();
+    dropRolls(c, "appearance");
+    c.generation.traitRolls.extra = [2, 2];
+    expect(missingTraits(c)).toEqual(["appearance"]);
+    expect(rolledTraits(c)).toHaveLength(6);
+    expect(creationStageErrors(c, "traits")).toEqual([
+      "Нет броска для Черты „Внешность“.",
+    ]);
+  });
+
+  it("посторонний ключ не блокирует первый бросок и не удаляется", () => {
+    const c = createCharacter();
+    c.generation.traitRolls.extra = [2, 2];
+    rollTraits(c, () => 0.5);
+    expect(rolledTraits(c)).toEqual([...traits]);
+    expect(c.generation.traitRolls.extra).toEqual([2, 2]);
+    expect(() => rollTraits(c, () => 0.5)).toThrow(/уже определены/);
+  });
+
+  it("семь Черт и посторонний ключ считаются полным набором", () => {
+    const c = readyCharacter();
+    c.generation.traitRolls.extra = [2, 2];
+    expect(missingTraits(c)).toEqual([]);
+    expect(creationStageErrors(c, "traits")).toEqual([]);
+    expect(creationStepStatus(c)).toEqual([true, true, true, true, true]);
+    expect(() => finishCreation(c)).not.toThrow();
+  });
+
+  it("несколько отсутствующих Черт перечислены в порядке XVIII", () => {
+    const c = readyCharacter();
+    dropRolls(c, "courage", "appearance");
+    expect(creationStageErrors(c, "traits")).toEqual([
+      "Нет броска для Черт „Храбрость“, „Внешность“.",
+    ]);
+  });
+
+  it("ручной режим по-прежнему исключает проверку бросков", () => {
+    const c = createCharacter();
+    c.generation.manual = true;
+    expect(creationStageErrors(c, "traits")).toEqual([]);
+    expect(rolledTraits(c)).toEqual([]);
+  });
+
+  it("обычное создание бросает семь Черт один раз: 14 вызовов источника", () => {
+    const c = createCharacter();
+    let calls = 0;
+    rollTraits(c, () => {
+      calls++;
+      return 0.5;
+    });
+    expect(calls).toBe(14);
+    expect(rolledTraits(c)).toEqual([...traits]);
+    expect(c.generation.traitRolls.strength).toEqual([4, 4]);
+    expect(c.traits.base.strength).toBe(8);
+    expect(() => rollTraits(c)).toThrow(/уже определены/);
+  });
+
+  it("проверка бросков не меняет принятые значения и историю", () => {
+    const c = readyCharacter();
+    dropRolls(c, "appearance");
+    c.traits.base.strength = 11;
+    const before = structuredClone(c);
+    creationIssues(c);
+    expect(c).toEqual(before);
+  });
+});
+

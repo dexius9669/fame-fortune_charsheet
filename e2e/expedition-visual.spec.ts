@@ -137,7 +137,7 @@ test("VII: фактические снимки, обе темы и все зад
       await page.getByRole("button", { name: "1 Черты", exact: true }).click();
       await page
         .locator("summary")
-        .filter({ hasText: "Дополнительно: ручной ввод, броски и формулы" })
+        .filter({ hasText: "Дополнительно: ручной ввод и броски" })
         .click();
       await shot("traits", w, h, theme);
       const maguss = fixture("maguss-v3.json");

@@ -318,7 +318,7 @@ test("VII ручной ввод без причины сохраняет ист�
   await load(page, c);
   await page
     .locator("summary")
-    .filter({ hasText: "Дополнительно: ручной ввод, броски и формулы" })
+    .filter({ hasText: "Дополнительно: ручной ввод и броски" })
     .click();
   await page.getByLabel("Ум", { exact: true }).fill("10");
   await page

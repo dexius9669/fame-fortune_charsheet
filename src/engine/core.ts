@@ -24,8 +24,16 @@ export function die(random: Random = Math.random): number {
 export function roll2d6(random: Random = Math.random): Dice {
   return [die(random), die(random)];
 }
+/** Declared traits with a stored 2d6 result, in the XVIII order; foreign keys are ignored. */
+export function rolledTraits(c: Character): Trait[] {
+  return traits.filter((t) => !!c.generation.traitRolls[t]);
+}
+/** Declared traits without a stored 2d6 result, in the XVIII order. */
+export function missingTraits(c: Character): Trait[] {
+  return traits.filter((t) => !c.generation.traitRolls[t]);
+}
 export function rollTraits(c: Character, random: Random = Math.random) {
-  if (Object.keys(c.generation.traitRolls).length)
+  if (rolledTraits(c).length)
     throw new Error(
       "Черты уже определены. Для исключения используйте ручной ввод с решением Рефери.",
     );
@@ -63,6 +71,14 @@ export function rollOrigin(c: Character, random: Random = Math.random) {
   c.generation.ageRoll = roll2d6(random);
   c.generation.baseAge = sum(c.generation.ageRoll) + 18;
   c.age = c.generation.baseAge;
+}
+/** Age is known: rolled, or set by the referee in manual creation mode. */
+export function ageDetermined(c: Character) {
+  return c.generation.ageRoll !== null || c.generation.manual;
+}
+/** Origin is known: rolled, or set by the referee in manual creation mode. */
+export function originDetermined(c: Character) {
+  return c.generation.originRoll !== null || c.generation.manual;
 }
 export function doubleAge(c: Character) {
   if (c.mode !== "creation" || c.generation.doubled)

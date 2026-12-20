@@ -1,6 +1,7 @@
 import { spellById } from "../data";
 import {
   physicalTraits,
+  traitNames,
   traits,
   type Character,
   type Trait,
@@ -10,6 +11,7 @@ import {
 import {
   ageLossRequired,
   ageRow,
+  missingTraits,
   permanentScores,
   strengthTrainingCost,
   strengthTrainingCostFor,
@@ -64,8 +66,19 @@ export function creationIssues(c: Character): CreationIssue[] {
   ) => issues.push({ code, stage, message });
   if (!c.identity.name.trim())
     add("identity_name_required", "review", "Укажите имя персонажа.");
-  if (!c.generation.manual && Object.keys(c.generation.traitRolls).length !== 7)
-    add("traits_roll_required", "traits", "Определите все семь Черт.");
+  if (!c.generation.manual) {
+    const missing = missingTraits(c);
+    if (missing.length)
+      add(
+        "traits_roll_required",
+        "traits",
+        missing.length === traits.length
+          ? "Определите все семь Черт."
+          : `Нет броска для ${missing.length === 1 ? "Черты" : "Черт"} ${missing
+              .map((t) => `„${traitNames[t]}“`)
+              .join(", ")}.`,
+      );
+  }
   if (
     !c.generation.manual &&
     (!c.generation.ageRoll || !c.generation.originRoll)

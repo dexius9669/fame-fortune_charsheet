@@ -679,10 +679,10 @@ test("IX.1 Заклинатель с нуля: пять этапов, покуп
     .getByRole("button", { name: "Создать персонажа", exact: true })
     .click();
   await page
-    .getByText("Дополнительно: ручной ввод, броски и формулы", { exact: true })
+    .getByText("Дополнительно: ручной ввод и броски", { exact: true })
     .click();
   await page
-    .getByLabel("Ручной ввод по решению Рефери", { exact: true })
+    .getByLabel("Ручной режим всего создания по решению Рефери", { exact: true })
     .check();
   await page.getByLabel("Ум", { exact: true }).fill("10");
   await page.getByLabel("Ум", { exact: true }).blur();

@@ -6,7 +6,13 @@ import {
   origins,
   type Character,
 } from "../model/character";
-import { roll2d6, sum } from "../engine/core";
+import {
+  ageDetermined,
+  originDetermined,
+  rolledTraits,
+  roll2d6,
+  sum,
+} from "../engine/core";
 import {
   characterWarnings,
   creationErrors,
@@ -396,8 +402,15 @@ export function App() {
                   {c.mode === "creation"
                     ? [
                         `Создание персонажа · шаг ${step + 1} из ${steps.length}`,
-                        ageText(c.age),
-                        `${origins[c.generation.origin].name.toLowerCase()} происхождение`,
+                        ...(ageDetermined(c) ? [ageText(c.age)] : []),
+                        ...(originDetermined(c)
+                          ? [
+                              `${origins[c.generation.origin].name.toLowerCase()} происхождение`,
+                            ]
+                          : []),
+                        ...(c.generation.manual
+                          ? ["ручной режим по решению Рефери"]
+                          : []),
                       ].join(" · ")
                     : [
                         professions.join(" · ") || "Искатель приключений",
@@ -410,17 +423,19 @@ export function App() {
                 </p>
               </div>
               <div className="character-tools">
-                <div className="dice-tool" aria-label="Быстрый бросок 2к6">
-                  <button
-                    onClick={() => {
-                      const result = roll2d6();
-                      setDice(result.join(" + ") + " = " + sum(result));
-                    }}
-                  >
-                    Бросить 2к6
-                  </button>
-                  <output aria-live="polite">2к6: {dice || "—"}</output>
-                </div>
+                {c.mode !== "creation" && (
+                  <div className="dice-tool" aria-label="Быстрый бросок 2к6">
+                    <button
+                      onClick={() => {
+                        const result = roll2d6();
+                        setDice(result.join(" + ") + " = " + sum(result));
+                      }}
+                    >
+                      Бросить 2к6
+                    </button>
+                    <output aria-live="polite">2к6: {dice || "—"}</output>
+                  </div>
+                )}
                 <SheetMenu
                   onExport={exportCurrent}
                   onOpenFile={openImport}
@@ -478,7 +493,7 @@ export function App() {
                   {step === 4 && (
                     <>
                       <FinalIdentity {...props} />
-                      <CreationReview {...props} steps={steps} />
+                      <CreationReview {...props} />
                       <Errors
                         errors={characterWarnings(c)}
                         title="Рекомендации по снаряжению"
@@ -487,7 +502,7 @@ export function App() {
                   )}
                   {(step !== 0 ||
                     c.generation.manual ||
-                    Object.keys(c.generation.traitRolls).length > 0) && (
+                    rolledTraits(c).length > 0) && (
                     <Errors
                       errors={creationStageErrors(c, c.creationStage)}
                       title={

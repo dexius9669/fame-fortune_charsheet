@@ -15,9 +15,12 @@ import {
   educationBudget,
   fmtDays,
   initialStrainLimit,
+  missingTraits,
+  originDetermined,
   quality,
   rollOrigin,
   rollTraits,
+  rolledTraits,
   strengthCategory,
   strengthNames,
   sum,
@@ -34,78 +37,102 @@ import { ageText } from "./text";
 export function TraitStep(props: ScreenProps) {
   const { c, change } = props,
     current = scores(c);
-  const rolled =
-    Object.keys(c.generation.traitRolls).length === 7 || c.generation.manual;
+  const rolled = rolledTraits(c),
+    missing = missingTraits(c),
+    manual = c.generation.manual,
+    // C01: an incomplete set keeps the manual adjudication path visible.
+    openManual = rolled.length > 0 && missing.length > 0 && !manual;
+  const describe = (t: Trait, value: number) =>
+    quality(value)
+      .replace(/ое$/, t === "mind" ? "ый" : t === "health" ? "ое" : "ая")
+      .replace(
+        "Выдающееся",
+        t === "mind"
+          ? "Выдающийся"
+          : t === "health"
+            ? "Выдающееся"
+            : "Выдающаяся",
+      );
   return (
     <>
       <Section title="С чего начинается искатель приключений">
-        <p className="hint">
-          Семь Черт определят физические возможности, обучение и выносливость.
-          Имя и предысторию добавим в конце.
-        </p>
-        {!Object.keys(c.generation.traitRolls).length &&
-          !c.generation.manual && (
-            <button
-              className="primary roll-traits"
-              onClick={() => change((d) => rollTraits(d))}
-            >
-              Бросить Черты
-            </button>
-          )}
-        {rolled && (
+        {rolled.length === 0 && !manual && (
+          <button
+            className="primary roll-traits"
+            onClick={() => change((d) => rollTraits(d))}
+          >
+            Бросить Черты
+          </button>
+        )}
+        {(rolled.length > 0 || manual) && (
           <>
-            <table className="traits-results">
-              <thead>
-                <tr>
-                  <th>Черта</th>
-                  <th>Значение</th>
-                  <th>Описание</th>
-                </tr>
-              </thead>
-              <tbody>
-                {traits.map((t) => (
-                  <tr key={t}>
-                    <th scope="row">{traitNames[t]}</th>
-                    <td className="numeric">
-                      <b>{current[t]}</b>
-                    </td>
-                    <td>
-                      {quality(current[t])
-                        .replace(
-                          /ое$/,
-                          t === "mind" ? "ый" : t === "health" ? "ое" : "ая",
-                        )
-                        .replace(
-                          "Выдающееся",
-                          t === "mind"
-                            ? "Выдающийся"
-                            : t === "health"
-                              ? "Выдающееся"
-                              : "Выдающаяся",
-                        )}
-                    </td>
+            <div className="table-scroll">
+              <table className="traits-results">
+                <thead>
+                  <tr>
+                    <th>Черта</th>
+                    <th>Значение</th>
+                    <th>Оценка</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="practical-summary">
-              {current.strength >= 10
-                ? "Сила позволяет пользоваться тяжёлым оружием без штрафа за категорию и тяжёлыми доспехами без ограничения от Силы."
-                : current.strength < 5
-                  ? "Оружие выше лёгкой категории получает штраф за Силу; более тяжёлый доспех ограничивает скорость."
-                  : "Средняя категория Силы: оружие тяжёлой категории получает штраф; тяжёлый доспех ограничивает скорость."}{" "}
-              {current.mind >= 10
-                ? "Ум позволяет начать сверхъестественное обучение при наличии наставника и необходимых условий."
-                : `Для первого освоения сверхъестественного искусства нужен Ум 10; сейчас ${current.mind}.`}
-            </p>
+                </thead>
+                <tbody>
+                  {traits.map((t) => {
+                    const roll = missing.includes(t)
+                      ? undefined
+                      : c.generation.traitRolls[t];
+                    return (
+                      <tr key={t}>
+                        <th scope="row">{traitNames[t]}</th>
+                        <td className="numeric">
+                          {manual ? (
+                            <>
+                              <div className="trait-table">
+                                <Num
+                                  label={traitNames[t]}
+                                  value={c.traits.base[t]}
+                                  min={0}
+                                  max={999}
+                                  onChange={(n) =>
+                                    change((d) => {
+                                      d.traits.base[t] = n;
+                                    })
+                                  }
+                                />
+                              </div>
+                              {current[t] !== c.traits.base[t] && (
+                                <small>
+                                  {c.traits.base[t]} → {current[t]}
+                                </small>
+                              )}
+                            </>
+                          ) : roll ? (
+                            <>
+                              {`${roll.join(" + ")} = ${sum(roll)}`}
+                              {current[t] !== sum(roll) && (
+                                <small>Принято {current[t]}</small>
+                              )}
+                            </>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td>
+                          {manual || roll ? describe(t, current[t]) : "—"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
             <Preview c={c} />
           </>
         )}
       </Section>
-      <details className="section details">
-        <summary>Дополнительно: ручной ввод, броски и формулы</summary>
+      <details className="section details" open={openManual}>
+        <summary>Дополнительно: ручной ввод и броски</summary>
         <Check
-          label="Ручной ввод по решению Рефери"
+          label="Ручной режим всего создания по решению Рефери"
           value={c.generation.manual}
           onChange={(v) =>
             change((d) => {
@@ -124,30 +151,9 @@ export function TraitStep(props: ScreenProps) {
                 })
               }
             />
-            <h3>Исходные значения Черт</h3>
-            <div className="fields three">
-              {traits.map((t) => (
-                <Num
-                  key={t}
-                  label={traitNames[t]}
-                  value={c.traits.base[t]}
-                  min={0}
-                  max={999}
-                  onChange={(n) =>
-                    change((d) => {
-                      d.traits.base[t] = n;
-                    })
-                  }
-                />
-              ))}
-            </div>
           </>
         )}
         <TraitRollHistory c={c} />
-        <p>
-          Предел ранений: ⌈(6 × Сила + 4 × Здоровье + 3 × Ловкость) / 36⌉,
-          минимум 2. Вместимость = Сила + 4.
-        </p>
       </details>
     </>
   );
@@ -182,7 +188,7 @@ function Preview({ c }: Pick<ScreenProps, "c">) {
 }
 export function OriginStep(props: ScreenProps) {
   const { c, change } = props;
-  const ready = !!c.generation.originRoll || c.generation.manual;
+  const ready = originDetermined(c);
   const old = { ...c, age: c.generation.baseAge },
     older = { ...c, age: c.generation.baseAge * 2 };
   const required = ageLossRequired(c),
