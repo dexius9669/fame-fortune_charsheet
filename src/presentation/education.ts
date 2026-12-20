@@ -98,12 +98,17 @@ export function courseTopics(c: Character, id: string) {
       .map((x) => x.name);
   return null; // An open specialization is entered by the player, never invented.
 }
+export interface EducationOptions {
+  familiar?: boolean;
+  agreedDays?: number | null;
+  studiedDays?: number;
+}
 export function educationOffer(
   c: Character,
   course: Course,
   topic = defaultTopic(c, course.id),
   partial = false,
-  options: { familiar?: boolean; agreedDays?: number | null } = {},
+  options: EducationOptions = {},
 ) {
   const education = educationResult(c);
   const ready = creationEducationReady(c);
@@ -118,7 +123,6 @@ export function educationOffer(
   if (options.agreedDays !== undefined) entry.agreedDays = options.agreedDays;
   const plan = planCourse(c, entry, education.known);
   entry.assignedDays = plan.days;
-  if (entry.completed) entry.studiedDays = plan.days;
   const same = c.education.some(
     (x) =>
       x.courseId === target.id &&
@@ -133,26 +137,25 @@ export function educationOffer(
     (plan.days + Math.min(entry.creditDays, plan.fullDays)) / 2 -
       Math.min(entry.creditDays, plan.fullDays),
   );
-  if (partial) {
-    entry.completed = false;
-    entry.studiedDays = half;
+  const time = partial ? half : (options.studiedDays ?? plan.days);
+  if (c.mode === "creation" || partial) {
+    entry.studiedDays = time;
+    entry.completed = time === plan.days;
   }
   const simulation = { ...c, education: [...c.education, entry] };
   // Requirements confirmation is a campaign completion gate, not a blocker for
   // offering/adding a course; the stored entry keeps its real flag value.
-  const errors =
-    educationResult(simulation)
-      .entries.at(-1)
-      ?.issues.filter((issue) => issue.code !== "requirements_unconfirmed")
-      .map((issue) => issue.message) ?? [];
-  const acquired = educationResult({
-    ...c,
-    education: [
-      ...c.education,
-      { ...entry, completed: !partial || entry.completed },
-    ],
-  }).entries.at(-1)!;
-  const time = partial ? half : plan.days;
+  const result = educationResult(simulation).entries.at(-1)!;
+  const errors = result.issues
+    .filter((issue) => issue.code !== "requirements_unconfirmed")
+    .map((issue) => issue.message);
+  const acquired =
+    c.mode === "campaign" && !partial
+      ? educationResult({
+          ...c,
+          education: [...c.education, { ...entry, completed: true }],
+        }).entries.at(-1)!
+      : result;
   const budgetError = c.mode === "creation" && time > education.remaining;
   const topicRequired = needsTopic(target.id) && !topic.trim();
   const topicErrors = errors.filter(
@@ -209,7 +212,7 @@ export function educationAvailability(
   c: Character,
   course: Course,
   partial = false,
-  options: { familiar?: boolean; agreedDays?: number | null } = {},
+  options: EducationOptions = {},
 ) {
   const topics = courseTopics(c, course.id);
   const offers = (topics ?? [defaultTopic(c, course.id)]).map((topic) => ({

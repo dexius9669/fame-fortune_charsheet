@@ -413,3 +413,63 @@ describe("XVIII-07 блок «Образование» на листе", () => {
   });
 });
 
+it("EDU-04: посторонняя практика сохраняется в JSON, но не даёт владения", () => {
+  const c = person();
+  const entry = makeStudy(c, "soldier-spear");
+  entry.completed = false;
+  entry.studiedDays = 360;
+  entry.weaponProgress = {
+    spear: 240,
+    dagger: 90,
+    crossbow: 360,
+    "throw-dagger": 180,
+  };
+  c.education.push(entry);
+  finishCreation(c);
+  const restored = parseCharacterJson(exportCharacter(c)).character;
+  expect(restored.education[0].weaponProgress).toEqual(entry.weaponProgress);
+  expect(campaignEducation(restored).weaponModifiers).toEqual({
+    spear: 1,
+    dagger: 0,
+  });
+  expect(educationResult(c).weaponModifiers).toEqual({ spear: 1, dagger: 0 });
+  addEducationRecord(restored, "weapon:crossbow");
+  completeStudy(restored, entry.id);
+  expect(campaignEducation(restored).weaponModifiers.crossbow).toBe(1);
+  restored.education = restored.education.filter((x) => x.id !== entry.id);
+  expect(campaignEducation(restored).weaponModifiers).toEqual({ crossbow: 1 });
+});
+
+it.each([
+  ["sailor", "Южный", { dagger: 1 }],
+  ["soldier-crossbow", "", { dagger: 1, crossbow: 1 }],
+  ["soldier-bow", "longbow", { dagger: 1, longbow: 0 }],
+] as const)("EDU-04: оружие программы %s", (id, topic, expected) => {
+  const c = person();
+  const entry = makeStudy(c, id, topic);
+  entry.completed = false;
+  entry.studiedDays = 540;
+  entry.weaponProgress = {
+    dagger: 180,
+    spear: 240,
+    crossbow: 360,
+    longbow: 540,
+    shortbow: 540,
+  };
+  c.education.push(entry);
+  expect(educationResult(c).weaponModifiers).toEqual(expected);
+  finishCreation(c);
+  expect(campaignEducation(c).weaponModifiers).toEqual(expected);
+});
+
+it("EDU-02: полный срок старого черновика и ручная ступень на листе", () => {
+  const c = person();
+  const entry = makeStudy(c, "weapon:dagger");
+  entry.completed = false;
+  c.education.push(entry);
+  finishCreation(c);
+  expect(campaignEducation(c).weaponModifiers.dagger).toBe(1);
+  entry.stage = 0;
+  entry.completed = false;
+  expect(campaignEducation(c).weaponModifiers.dagger).toBe(0);
+});

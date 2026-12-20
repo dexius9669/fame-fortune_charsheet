@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import {
   confirmCourse,
   importCharacter,
+  importRaw,
   savedCharacter as saved,
   waitForSaved,
   waitForSavedCharacter,
@@ -11,7 +12,11 @@ import type { Character, Origin } from "../src/model/character";
 import { createCharacter } from "../src/model/character";
 import { setCreationStage } from "../src/engine/character";
 import { rollCapital, rollOrigin, rollTraits } from "../src/engine/core";
-import { educationResult, makeStudy } from "../src/engine/education";
+import {
+  campaignEducation,
+  educationResult,
+  makeStudy,
+} from "../src/engine/education";
 import { parseCharacterJson } from "../src/storage";
 import { magician, person, trained } from "../tests/helpers";
 
@@ -48,6 +53,185 @@ async function load(page: Page, c: Character) {
   await page.goto("./");
   await importCharacter(page, c, "xviii06.json");
 }
+
+async function finishFromShop(page: Page) {
+  await page
+    .getByRole("button", { name: "Далее: Завершение →", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", {
+      name: "Проверьте готового персонажа",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", {
+      name: "Завершить создание персонажа",
+      exact: true,
+    })
+    .click();
+  await expect(
+    page.getByRole("navigation", { name: "Разделы листа" }),
+  ).toBeVisible();
+  return saved(page);
+}
+
+for (const [id, name, term] of [
+  ["soldier-spear", "Пеший копейщик", 720],
+  ["weapon:dagger", "Кинжал", 180],
+  ["swim", "Плавание", 60],
+] as const) {
+  test(`EDU-01: ${name} — последние 10 дней образования`, async ({ page }) => {
+    const c = educationDraft();
+    rollTraits(c, () => 3.5 / 6);
+    c.generation.unavailableDays = (c.age - 6) * 360 - 10;
+    await load(page, c);
+    await search(page, name);
+    await courseRow(page, id)
+      .getByRole("button", { name: /^Добавить:/ })
+      .click();
+    const dialog = page.getByRole("dialog");
+    const days = dialog.getByLabel("Пройдено, дней");
+    await expect(days).toHaveValue(String(term));
+    await days.fill("10");
+    await confirmCourse(page);
+    await openSelection(page);
+    await expect(page.locator(".budget-values")).toContainText(
+      "Осталось 0 дней",
+    );
+    await page.getByRole("button", { name: "Далее: Снаряжение →" }).click();
+    const sheet = await finishFromShop(page);
+    expect(sheet.education[0]).toMatchObject({
+      courseId: id,
+      assignedDays: term,
+      studiedDays: 10,
+      initialDays: 10,
+      completed: false,
+    });
+    await page.reload();
+    await waitForSavedCharacter(page, sheet.id);
+    await page.locator(".character-menu > summary").click();
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Экспорт JSON" }).click();
+    await importRaw(
+      page,
+      readFileSync((await (await download).path())!, "utf8"),
+    );
+    const restored = await saved(page);
+    expect(restored.education).toEqual(sheet.education);
+    expect(campaignEducation(restored).known.has(id)).toBe(false);
+    if (id === "weapon:dagger")
+      expect(campaignEducation(restored).weaponModifiers.dagger).toBe(-1);
+    await page.getByRole("button", { name: "Отметить освоенным" }).click();
+    expect((await saved(page)).education[0]).toMatchObject({
+      completed: true,
+      initialDays: 10,
+    });
+  });
+}
+
+test("EDU-02: границы подготовки кинжала и доступ к Кавалерийскому бою", async ({
+  page,
+}) => {
+  await load(page, educationDraft());
+  await search(page, "Кинжал");
+  await courseRow(page, "weapon:dagger")
+    .getByRole("button", { name: /^Частичная/ })
+    .click();
+  await openSelection(page);
+  await search(page, "Кавалерийский бой");
+  const cavalry = courseRow(page, "cavalry").getByRole("button", {
+    name: /^Добавить:/,
+  });
+  const progress = page.getByLabel("Пройдено, дней");
+  await progress.fill("181");
+  await expect(
+    page.getByRole("button", { name: "Далее: Снаряжение →" }),
+  ).toBeDisabled();
+  for (const [days, modifier] of [
+    [89, -1],
+    [90, 0],
+    [179, 0],
+    [180, 1],
+  ]) {
+    await progress.fill(String(days));
+    expect(educationResult(await saved(page)).weaponModifiers.dagger).toBe(
+      modifier,
+    );
+    await expect(cavalry).toBeEnabled({ enabled: modifier === 1 });
+  }
+  await page.getByRole("button", { name: "Далее: Снаряжение →" }).click();
+  expect(
+    campaignEducation(await finishFromShop(page)).weaponModifiers.dagger,
+  ).toBe(1);
+});
+
+for (const keepRanger of [true, false]) {
+  const scenario = keepRanger ? "с Егерем" : "после удаления Егеря";
+  test(`EDU-03: 60 дней копья ${scenario} в магазине и на листе`, async ({ page }) => {
+    await load(page, educationDraft());
+    await search(page, "Егерь");
+    await courseRow(page, "ranger")
+      .getByRole("button", { name: /^Добавить:/ })
+      .click();
+    await confirmCourse(page);
+    await search(page, "Копьё");
+    await courseRow(page, "weapon:spear")
+      .getByRole("button", { name: /^Частичная/ })
+      .click();
+    const shop = page.getByRole("button", { name: "Далее: Снаряжение →" });
+    const spear = page.locator('[data-good="spear"]');
+    await shop.click();
+    await expect(spear).toContainText("Подготовка 0");
+    if (keepRanger) {
+      const sheet = await finishFromShop(page);
+      expect(campaignEducation(sheet).weaponModifiers.spear).toBe(0);
+      return;
+    }
+    await page.getByRole("button", { name: "3 Образование" }).click();
+    await openSelection(page);
+    await page.getByRole("button", { name: "Удалить курс Егерь" }).click();
+    await shop.click();
+    await expect(spear).toContainText("Без подготовки");
+    await waitForSaved(page);
+    await page.reload();
+    await expect(spear).toContainText("Без подготовки");
+    expect(
+      campaignEducation(await finishFromShop(page)).weaponModifiers.spear,
+    ).toBe(-1);
+  });
+}
+
+test("EDU-04: оба редактора предлагают только кинжал и выбранный лук", async ({
+  page,
+}) => {
+  await load(page, educationDraft());
+  await search(page, "Лучник");
+  await courseRow(page, "soldier-bow")
+    .getByRole("button", { name: /^Добавить:/ })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Вид лука").selectOption("longbow");
+  await dialog.getByLabel("Пройдено, дней").fill("360");
+  await confirmCourse(page);
+  await openSelection(page);
+  await page.getByText("Фактическая оружейная часть").click();
+  const practice = page.getByRole("spinbutton", { name: /^Владение:/ });
+  await expect(practice).toHaveCount(2);
+  await page.getByLabel("Владение: Кинжал, дней").fill("90");
+  await page.getByLabel("Владение: Лук, длинный, дней").fill("300");
+  await page.getByRole("button", { name: "Далее: Снаряжение →" }).click();
+  await finishFromShop(page);
+  await page
+    .locator('[data-course="soldier-bow"]')
+    .getByText("Изменить")
+    .click();
+  await expect(practice).toHaveCount(2);
+  await expect(dialog.getByLabel("Владение: Кинжал, дней")).toHaveValue("90");
+  await expect(dialog.getByLabel("Владение: Лук, длинный, дней")).toHaveValue(
+    "300",
+  );
+});
 
 test("XVIII-06 a: 26 лет и Черты 8, Егерь, удаление, остаток и удвоение возраста", async ({
   page,
@@ -499,26 +683,7 @@ test("XVIII-06 d: завершение с частичным курсом, пе�
   await page
     .getByRole("button", { name: "Далее: Снаряжение →", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "Далее: Завершение →", exact: true })
-    .click();
-  await expect(
-    page.getByRole("heading", {
-      name: "Проверьте готового персонажа",
-      exact: true,
-    }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", {
-      name: "Завершить создание персонажа",
-      exact: true,
-    })
-    .click();
-  await expect(
-    page.getByRole("navigation", { name: "Разделы листа" }),
-  ).toBeVisible();
-  await waitForSaved(page);
-  const finished = await saved(page);
+  const finished = await finishFromShop(page);
   expect(finished.mode).toBe("campaign");
   const rangerEntry = finished.education.find((x) => x.courseId === "ranger")!;
   const partialEntry = finished.education.find(

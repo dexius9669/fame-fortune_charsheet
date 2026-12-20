@@ -10,7 +10,6 @@ import {
   strengthCategory,
   sum,
 } from "../engine/core";
-import { campaignEducation } from "../engine/education";
 import {
   buyItem,
   carrierLoads,
@@ -37,6 +36,7 @@ import {
 } from "./shared";
 import {
   shopGoods,
+  shopWeaponModifiers,
   proficiencyLabel,
   purchaseReceipts,
   masteryFilterApplies,
@@ -93,11 +93,18 @@ function ShopContent({
     [bulk, setBulk] = useState(""),
     [bulkCount, setBulkCount] = useState(1);
   const money = moneyValue(c.money),
-    education = campaignEducation(c),
+    weaponModifiers = shopWeaponModifiers(c),
     creation = c.mode === "creation",
     capitalReady =
       !creation || !!c.generation.capitalRoll || c.generation.manual;
-  const goods = shopGoods(c, query, category, masteredOnly, affordableOnly);
+  const goods = shopGoods(
+    c,
+    query,
+    category,
+    masteredOnly,
+    affordableOnly,
+    weaponModifiers,
+  );
   const receipts = useMemo(() => purchaseReceipts(c), [c]);
   const suggested = c.items.find((x) => x.id === suggestion);
   const purchase = (id: string, count = 1, wear = false) => {
@@ -109,7 +116,7 @@ function ShopContent({
       if (
         creation &&
         destination === "self" &&
-        education.weaponModifiers[good.training ?? ""] === 1 &&
+        weaponModifiers[good.training ?? ""] === 1 &&
         bought &&
         !bought.primary &&
         good.category === "weapon" &&
@@ -309,7 +316,7 @@ function ShopContent({
               : history.find((r) => !r.reason)?.packReason ||
                 history.at(-1)?.packReason ||
                 "Начальных покупок этого товара нет",
-            trained = education.weaponModifiers[g.training ?? ""] ?? -1,
+            trained = weaponModifiers[g.training ?? ""] ?? -1,
             heavy =
               ["armor", "shield", "weapon"].includes(g.category) &&
               (g.grade ?? 0) > strengthCategory(scores(c).strength),

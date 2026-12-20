@@ -6,8 +6,14 @@ import {
   educationReadinessHint,
   fmtDays,
 } from "../engine/core";
-import { educationResult, languageList, makeStudy } from "../engine/education";
 import {
+  educationResult,
+  languageList,
+  makeStudy,
+  practiceCourses,
+} from "../engine/education";
+import {
+  type EducationOptions,
   courseSummary,
   defaultTopic,
   educationOffer,
@@ -148,6 +154,7 @@ export function CreationEducation(props: ScreenProps) {
   const [topic, setTopic] = useState("");
   const [familiar, setFamiliar] = useState(false);
   const [agreed, setAgreed] = useState(false);
+  const [studiedDays, setStudiedDays] = useState<number>();
   const [agreedDays, setAgreedDays] = useState(1);
   const [fae, setFae] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
@@ -171,7 +178,7 @@ export function CreationEducation(props: ScreenProps) {
     course: Course,
     value?: string,
     partial = false,
-    options?: { familiar?: boolean; agreedDays?: number | null },
+    options?: EducationOptions,
   ) => educationOffer(c, course, value, partial, options);
   const availability = new Map(
     catalogs.courses.map((course) => [
@@ -186,7 +193,7 @@ export function CreationEducation(props: ScreenProps) {
     course: Course,
     value = defaultTopic(c, course.id),
     partial = false,
-    options?: { familiar?: boolean; agreedDays?: number | null },
+    options?: EducationOptions,
   ) => {
     change((d) => {
       const offer = educationOffer(d, course, value, partial, options);
@@ -209,6 +216,7 @@ export function CreationEducation(props: ScreenProps) {
     setFamiliar(false);
     setAgreed(false);
     setAgreedDays(1);
+    setStudiedDays(undefined);
   };
   const choose = (course: Course, half = false) => {
     if (half) {
@@ -220,6 +228,7 @@ export function CreationEducation(props: ScreenProps) {
   const configureTopic = (course: Course) =>
     needsTopic(course.id) ? topic : defaultTopic(c, course.id);
   const configureOptions = (course: Course) => ({
+    studiedDays,
     familiar:
       course.id === "animal-training" ? canFamiliar && familiar : false,
     agreedDays: course.id !== "sorcery" && agreed ? agreedDays : null,
@@ -406,6 +415,7 @@ export function CreationEducation(props: ScreenProps) {
                   {education.entries.map((row) => {
                     const { entry, course, plan } = row;
                     const special = studyTopic(entry);
+                    const practice = row.complete ? [] : practiceCourses(entry);
                     return (
                       <article
                         className="selected-course"
@@ -447,68 +457,46 @@ export function CreationEducation(props: ScreenProps) {
                                   );
                                   if (!x) return;
                                   x.studiedDays = n;
-                                  x.completed = false;
+                                  x.completed =
+                                    course.category !== "Магия" && n === plan.days;
                                 })
                               }
                             />
                           )}
-                          {!row.complete &&
-                            course.category === "Профессии" && (
-                              <details>
-                                <summary>
-                                  Фактическая оружейная часть незавершённой
-                                  профессии
-                                </summary>
-                                <p className="hint">
-                                  Половина всей профессии не означает
-                                  половины каждого оружейного курса.
-                                </p>
-                                <div className="fields three">
-                                  {catalogs.courses
-                                    .filter(
-                                      (x) =>
-                                        x.weapon &&
-                                        (["ranger"].includes(entry.courseId)
-                                          ? x.weapon === "handaxe"
-                                          : [
-                                              "sailor",
-                                              "soldier-spear",
-                                              "soldier-crossbow",
-                                              "soldier-bow",
-                                            ].includes(entry.courseId)
-                                            ? [
-                                                "dagger",
-                                                "spear",
-                                                "crossbow",
-                                                "shortbow",
-                                                "longbow",
-                                                "compositebow",
-                                              ].includes(x.weapon)
-                                            : false),
-                                    )
-                                    .map((x) => (
-                                      <Num
-                                        key={x.id}
-                                        label={`${x.name}, дней`}
-                                        value={
-                                          entry.weaponProgress[x.weapon!] ?? 0
-                                        }
-                                        min={0}
-                                        max={entry.studiedDays}
-                                        onChange={(n) =>
-                                          change((d) => {
-                                            const e = d.education.find(
-                                              (item) => item.id === entry.id,
-                                            );
-                                            if (!e) return;
-                                            e.weaponProgress[x.weapon!] = n;
-                                          })
-                                        }
-                                      />
-                                    ))}
-                                </div>
-                              </details>
-                            )}
+                          {practice.length > 0 && (
+                            <details>
+                              <summary>
+                                Фактическая оружейная часть незавершённой
+                                профессии
+                              </summary>
+                              <p className="hint">
+                                Половина всей профессии не означает
+                                половины каждого оружейного курса.
+                              </p>
+                              <div className="fields three">
+                                {practice.map((x) => (
+                                  <Num
+                                    key={x.id}
+                                    label={`${x.name}, дней`}
+                                    value={
+                                      entry.weaponProgress[x.weapon] ?? 0
+                                    }
+                                    min={0}
+                                    max={entry.studiedDays}
+                                    onChange={(n) =>
+                                      change((d) => {
+                                        const e = d.education.find(
+                                          (item) => item.id === entry.id,
+                                        );
+                                        if (!e) return;
+                                        e.weaponProgress[x.weapon] = n;
+                                      })
+                                    }
+                                  />
+                                ))}
+                              </div>
+                            </details>
+                          )}
                         </div>
                         <button
                           aria-label={`Удалить курс ${course.name}`}
@@ -657,7 +645,7 @@ export function CreationEducation(props: ScreenProps) {
                     setAgreedDays(
                       Math.max(
                         1,
-                        configuredOffer.time + configuredOffer.plan.credit,
+                        configuredOffer.plan.days + configuredOffer.plan.credit,
                       ),
                     );
                 }}
@@ -673,8 +661,8 @@ export function CreationEducation(props: ScreenProps) {
             </>
           )}
           <p>
-            Срок: <b>{fmtDays(configuredOffer.time)}</b>
-            {configuredOffer.time < configuredOffer.plan.fullDays && (
+            Срок: <b>{fmtDays(configuredOffer.plan.days)}</b>
+            {configuredOffer.plan.days < configuredOffer.plan.fullDays && (
               <>
                 {" "}
                 <s>{fmtDays(configuredOffer.plan.fullDays)}</s>
@@ -682,6 +670,17 @@ export function CreationEducation(props: ScreenProps) {
             )}
             .
           </p>
+          {configure.category !== "Магия" && (
+            <Num
+              label="Пройдено, дней"
+              min={0}
+              step="any"
+              value={configuredOffer.time}
+              onChange={(n) =>
+                setStudiedDays(n === configuredOffer.plan.days ? undefined : n)
+              }
+            />
+          )}
           {ready && (
             <p>
               Останется начального образования:{" "}

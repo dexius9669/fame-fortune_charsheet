@@ -227,8 +227,13 @@ export function removeCarrier(
       item.equipped = false;
       item.primary = false;
       if (lost) item.status = "lost";
+      item.sharedWith =
+        destination === "stashed"
+          ? []
+          : item.sharedWith.filter((x) => x !== id && x !== destination);
+    } else if (item.sharedWith.includes(id)) {
+      item.sharedWith = item.sharedWith.filter((x) => x !== id);
     }
-    item.sharedWith = item.sharedWith.filter((x) => x !== id);
     if (item.carrierIds?.includes(id)) {
       item.carrierIds = item.carrierIds.filter((x) => x !== id);
       item.quantity = item.carrierIds.length;

@@ -9,6 +9,7 @@ import {
   educationTopicError,
   hasEducationRecord,
   languageList,
+  practiceCourses,
   startSorceryStudy,
   type CampaignEducationEntry,
 } from "../engine/education";
@@ -301,32 +302,7 @@ export function SheetEducation(props: ScreenProps & { openMagic?: boolean }) {
         : ""
     : "";
   const weaponPractice =
-    editingRow &&
-    !editingRow.complete &&
-    editingRow.course.category === "Профессии"
-      ? catalogs.courses.filter((x) => {
-          if (!x.weapon) return false;
-          if (editingRow.entry.courseId === "ranger")
-            return x.weapon === "handaxe";
-          if (
-            [
-              "sailor",
-              "soldier-spear",
-              "soldier-crossbow",
-              "soldier-bow",
-            ].includes(editingRow.entry.courseId)
-          )
-            return [
-              "dagger",
-              "spear",
-              "crossbow",
-              "shortbow",
-              "longbow",
-              "compositebow",
-            ].includes(x.weapon);
-          return false;
-        })
-      : [];
+    editingRow && !editingRow.complete ? practiceCourses(editingRow.entry) : [];
 
   return (
     <>
@@ -666,12 +642,12 @@ export function SheetEducation(props: ScreenProps & { openMagic?: boolean }) {
                     <Num
                       key={x.id}
                       label={`${x.name}, дней`}
-                      value={editingRow.entry.weaponProgress[x.weapon!] ?? 0}
+                      value={editingRow.entry.weaponProgress[x.weapon] ?? 0}
                       min={0}
                       max={editingRow.entry.studiedDays}
                       onChange={(value) =>
                         updateEditing((entry) => {
-                          entry.weaponProgress[x.weapon!] = value;
+                          entry.weaponProgress[x.weapon] = value;
                         })
                       }
                     />

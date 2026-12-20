@@ -108,6 +108,21 @@ function grantsFor(entry: Study, nativeLanguage: string) {
   if (entry.custom?.weapon) grants.push("weapon:" + entry.custom.weapon);
   return grants.filter((x) => !x.endsWith(":"));
 }
+/** Only weapons taught by the profession can earn partial credit. */
+export function practiceCourses(entry: Study) {
+  if (resolveCourse(entry).category !== "Профессии") return [];
+  if (
+    entry.courseId === "soldier-bow" &&
+    educationTopicError(entry.courseId, entry.topic)
+  )
+    return [];
+  const grants = grantsFor(entry, "");
+  return catalogs.courses.filter(
+    (course): course is Course & { weapon: string } =>
+      !!course.weapon && grants.includes(course.id),
+  );
+}
+
 const clampStage = (stage: number) =>
   Math.max(-1, Math.min(1, Math.round(stage)));
 
@@ -402,7 +417,13 @@ export function educationResult(c: Character) {
       plan = planCourse(c, entry, known);
     const assigned =
       c.mode === "creation" && entry.initial ? plan.days : entry.assignedDays;
-    const complete = recordComplete(entry, assigned);
+    const complete =
+      recordComplete(entry, assigned) ||
+      (c.mode === "creation" &&
+        entry.initial &&
+        entry.stage === undefined &&
+        course.category !== "Магия" &&
+        entry.studiedDays === assigned);
     const progress = complete
       ? assigned
       : Math.min(entry.studiedDays, assigned);
@@ -522,9 +543,10 @@ export function educationResult(c: Character) {
             ? 0
             : -1;
     if (!complete)
-      for (const [weapon, days] of Object.entries(entry.weaponProgress)) {
-        const target = courseById["weapon:" + weapon];
-        if (!target) continue;
+      for (const target of practiceCourses(entry)) {
+        const weapon = target.weapon;
+        const days = entry.weaponProgress[weapon];
+        if (days === undefined) continue;
         if (days > entry.studiedDays)
           issues.push({
             code: "weapon_progress_exceeded",
@@ -629,9 +651,10 @@ export function campaignEducation(c: Character): CampaignEducation {
       if (stage === 1) known.add("unarmed");
     }
     if (!complete)
-      for (const [weapon, days] of Object.entries(entry.weaponProgress)) {
-        const target = courseById["weapon:" + weapon];
-        if (!target) continue;
+      for (const target of practiceCourses(entry)) {
+        const weapon = target.weapon;
+        const days = entry.weaponProgress[weapon];
+        if (days === undefined) continue;
         const mod = days >= target.days ? 1 : days >= target.days / 2 ? 0 : -1;
         training[weapon] = mod;
         weaponModifiers[weapon] = Math.max(weaponModifiers[weapon] ?? -1, mod);

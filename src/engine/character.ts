@@ -255,7 +255,10 @@ export function finishCreation(c: Character) {
   for (const row of result.entries) {
     row.entry.assignedDays = row.plan.days;
     row.entry.initialDays = row.spent;
-    if (row.entry.completed) row.entry.studiedDays = row.plan.days;
+    if (row.complete) {
+      row.entry.completed = true;
+      row.entry.studiedDays = row.plan.days;
+    }
   }
   syncArts(c);
   c.mode = "campaign";

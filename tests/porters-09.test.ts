@@ -18,6 +18,7 @@ import {
   personCarrier,
   removeCarrier,
   sellCarrier,
+  transferItem,
 } from "../src/engine/equipment";
 import {
   exportCharacter,
@@ -742,5 +743,39 @@ describe("XVIII-09: интерфейс без второго редактора 
     expect(emptyHtml).toContain("Удалить носильщика");
     expect(emptyHtml).not.toContain("Куда переместить груз");
     expect(emptyHtml).not.toContain("Фактически получено бронзовых");
+  });
+});
+
+it.each(["self", "stashed"])(
+  "LOAD-01: совместный груз после удаления и импорта в %s",
+  (destination) => {
+    const c = person();
+    c.mode = "campaign";
+    c.money = { gold: 0, silver: 0, bronze: 0 };
+    const p = porter(c);
+    const item = rope(c, 6, p.id);
+    item.sharedWith = ["self"];
+    removeCarrier(c, p.id, destination);
+    const restored = roundtrip(c);
+    if (destination === "self") transferItem(restored, item.id, 2, "stashed");
+    expect(inventoryLoad(restored, "self").load).toBe(
+      destination === "self" ? 4 : 0,
+    );
+    expect(inventoryLoad(restored, "stashed").load).toBe(
+      destination === "self" ? 2 : 6,
+    );
+  },
+);
+
+it("LOAD-01: передача помощнику сохраняет других участников переноски", () => {
+  const c = person();
+  const first = porter(c);
+  const next = porter(c, "Борис");
+  const item = rope(c, 6, first.id);
+  item.sharedWith = [next.id, "self"];
+  removeCarrier(c, first.id, next.id);
+  expect(roundtrip(c).items[0]).toMatchObject({
+    location: next.id,
+    sharedWith: ["self"],
   });
 });

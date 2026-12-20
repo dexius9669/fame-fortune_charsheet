@@ -1,6 +1,6 @@
 import { catalogs, type Availability, type Gear } from "../data";
 import type { Character } from "../model/character";
-import { campaignEducation } from "../engine/education";
+import { campaignEducation, educationResult } from "../engine/education";
 import { moneyValue, sum } from "../engine/core";
 import {
   purchaseKey,
@@ -47,6 +47,11 @@ export const proficiencyLabel = (modifier: number) =>
       ? "Подготовка 0"
       : "Без подготовки";
 
+export function shopWeaponModifiers(c: Character) {
+  return (c.mode === "creation" ? educationResult(c) : campaignEducation(c))
+    .weaponModifiers;
+}
+
 /** Reorder only weapon slots, leaving the other categories in their source order. */
 export function shopGoods(
   c: Character,
@@ -54,8 +59,8 @@ export function shopGoods(
   category = "",
   masteredOnly = false,
   affordableOnly = false,
+  weaponModifiers = shopWeaponModifiers(c),
 ) {
-  const { weaponModifiers } = campaignEducation(c);
   const rows = catalogs.gear.filter(
     (g) =>
       (c.mode !== "creation" || g.category !== "service") &&
