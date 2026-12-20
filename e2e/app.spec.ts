@@ -1,4 +1,5 @@
 import {
+  confirmCourse,
   importCharacter,
   savedCharacter,
   savedDocument,
@@ -163,16 +164,11 @@ test("полный генератор, восстановление чернов
   await page
     .getByRole("button", { name: "3 Образование", exact: true })
     .click();
+  await page.getByLabel("Поиск обучения").fill("Егерь");
   await page
     .getByRole("button", { name: "Добавить: Егерь", exact: true })
     .click();
-  const approval = page.getByLabel(
-    "Начальное образование согласовано с Рефери",
-    { exact: true },
-  );
-  if (!(await approval.isVisible()))
-    await page.locator(".mobile-selection-disclosure > summary").click();
-  await approval.check();
+  await confirmCourse(page);
   await waitForSaved(page);
   await page.reload();
   await expect(

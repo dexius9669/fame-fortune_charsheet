@@ -32,6 +32,7 @@ import {
 } from "../storage";
 import { LocalSession } from "../storage/session";
 import { Education } from "./EducationBuilder";
+import { CreationEducation } from "./CreationEducation";
 import { Inventory } from "./Inventory";
 import { Overview } from "./PlaySheet";
 import { TraitStep, OriginStep, FinalIdentity } from "./Generation";
@@ -488,7 +489,7 @@ export function App() {
                 >
                   {step === 0 && <TraitStep {...props} />}
                   {step === 1 && <OriginStep {...props} />}
-                  {step === 2 && <Education {...props} />}
+                  {step === 2 && <CreationEducation {...props} />}
                   {step === 3 && <Inventory {...props} />}
                   {step === 4 && (
                     <>

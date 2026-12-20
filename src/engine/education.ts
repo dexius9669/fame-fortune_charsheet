@@ -160,7 +160,6 @@ export function planCourse(
   const relation: Record<string, [string, number, string]> = {
     armorer: ["smith", 900, "После полной профессии кузнеца"],
     veterinary: ["healer", 360, "После подготовки лекаря"],
-    "animal-training": ["breeder", 180, "После подготовки животновода"],
     "ship-role": [
       "sailor",
       90,
@@ -189,6 +188,13 @@ export function planCourse(
   if (related && has(related[0])) {
     base = related[1];
     reason = related[2] + "; сокращённый полный курс";
+  }
+  // A familiar animal species shortens animal training only when the breeder
+  // background was mastered earlier in the program; the profession alone does
+  // not imply familiarity.
+  if (id === "animal-training" && entry.familiar === true && has("breeder")) {
+    base = 180;
+    reason = "После подготовки животновода; сокращённый полный курс";
   }
   if (
     has("ranger") &&
@@ -252,18 +258,27 @@ export function planCourse(
   if (parts[id])
     credit = sum(parts[id].filter(([key]) => has(key)).map(([, days]) => days));
   const issues: EducationIssue[] = [];
-  if (entry.creditDays > 0 && !entry.reason.trim())
+  if (
+    entry.creditDays > 0 &&
+    !entry.reason.trim() &&
+    c.mode !== "creation" &&
+    !entry.initial
+  )
     issues.push({
       code: "credit_reason_required",
       message: "Для зачёта пройденной части запишите основание.",
     });
   if (entry.agreedDays !== null) {
-    if (!entry.reason.trim())
-      issues.push({
-        code: "agreed_duration_reason_required",
-        message: "Для согласованного срока нужна причина решения Рефери.",
-      });
-    else {
+    if (!entry.reason.trim()) {
+      if (c.mode === "creation" || entry.initial) {
+        base = entry.agreedDays;
+        reason = "Срок указан при выборе курса";
+      } else
+        issues.push({
+          code: "agreed_duration_reason_required",
+          message: "Для согласованного срока нужна причина решения Рефери.",
+        });
+    } else {
       base = entry.agreedDays;
       reason = "Срок согласован: " + entry.reason;
     }
@@ -274,14 +289,22 @@ export function planCourse(
     reason =
       "Несократимая программа: 36 месяцев, независимо от Ума и прежних знаний";
   } else credit = Math.min(base, credit + entry.creditDays);
+  const agreedApplied =
+    entry.agreedDays !== null &&
+    id !== "sorcery" &&
+    (c.mode === "creation" || entry.initial || !!entry.reason.trim());
   const learningMind = permanentScores(c).mind;
-  const fullDays = Math.ceil(
-    base * (course.intellectual ? intellectMultiplier(learningMind) : 1),
-  );
-  const days = Math.ceil(
-    Math.max(0, base - credit) *
-      (course.intellectual ? intellectMultiplier(learningMind) : 1),
-  );
+  const multiplier = course.intellectual
+    ? intellectMultiplier(learningMind)
+    : 1;
+  // An agreed duration is the final course length; the Mind correction is not
+  // applied to it a second time.
+  const fullDays = agreedApplied
+    ? Math.ceil(entry.agreedDays!)
+    : Math.ceil(base * multiplier);
+  const days = agreedApplied
+    ? Math.ceil(Math.max(0, entry.agreedDays! - credit))
+    : Math.ceil(Math.max(0, base - credit) * multiplier);
   return {
     days,
     fullDays,
@@ -376,7 +399,7 @@ export function educationResult(c: Character) {
         code: "bow_topic_invalid",
         message: "Выберите вид лука из программы Лучника.",
       });
-    if (!entry.requirementsConfirmed)
+    if (c.mode !== "creation" && !entry.initial && !entry.requirementsConfirmed)
       issues.push({
         code: "requirements_unconfirmed",
         message: "Подтвердите наличие наставника, практики и требований курса.",
@@ -407,7 +430,11 @@ export function educationResult(c: Character) {
       });
     if (
       complete &&
-      !issues.some((issue) => topicIssueCodes.includes(issue.code))
+      !issues.some(
+        (issue) =>
+          topicIssueCodes.includes(issue.code) ||
+          issue.code === "cavalry_weapon_required",
+      )
     )
       for (const grant of grantsFor(entry, c.identity.nativeLanguage)) {
         known.add(grant);
@@ -504,6 +531,7 @@ export function makeStudy(
     agreedDays: null,
     reason: "",
     requirementsConfirmed: false,
+    familiar: false,
     mentor: "",
     method: custom?.method ?? courseById[courseId]?.method ?? "Формальное",
     notes: "",

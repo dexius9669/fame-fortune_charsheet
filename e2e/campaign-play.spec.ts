@@ -1,4 +1,5 @@
 import {
+  confirmCourse,
   importCharacter,
   savedCharacter as saved,
   storedDocument,
@@ -258,16 +259,11 @@ test("A: с нуля — возраст, наследство, образова�
   await page
     .getByRole("button", { name: "3 Образование", exact: true })
     .click();
+  await page.getByLabel("Поиск обучения").fill("Егерь");
   await page
     .getByRole("button", { name: "Добавить: Егерь", exact: true })
     .click();
-  const approval = page.getByLabel(
-    "Начальное образование согласовано с Рефери",
-    { exact: true },
-  );
-  if (!(await approval.isVisible()))
-    await page.locator(".mobile-selection-disclosure > summary").click();
-  await approval.check();
+  await confirmCourse(page);
   await page.getByRole("button", { name: "4 Снаряжение", exact: true }).click();
   await page.evaluate(() => {
     Math.random = () => 0.99;

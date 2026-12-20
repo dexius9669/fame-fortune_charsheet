@@ -10,6 +10,7 @@ import {
   creationEducationReady,
   doubleAge,
   educationReadinessHint,
+  fmtDays,
   inheritanceAgeMismatch,
   inheritanceAgeMismatchMessage,
   restoreInheritanceAge,
@@ -30,12 +31,21 @@ import {
 import { educationResult, makeStudy } from "../src/engine/education";
 import { makeItem } from "../src/engine/equipment";
 import { rollInheritance } from "../src/engine/inheritance";
-import { educationOffer } from "../src/presentation/education";
+import {
+  educationCategories,
+  educationOffer,
+  matchesCourseCategory,
+} from "../src/presentation/education";
 import { OriginStep, TraitStep } from "../src/ui/Generation";
 import { Inheritance } from "../src/ui/Inheritance";
 import { OriginScreen } from "../src/ui/Identity";
 import { StrengthTraining } from "../src/ui/StrengthTraining";
-import { Education as EducationBuilder } from "../src/ui/EducationBuilder";
+import {
+  CreationEducation,
+  CourseCatalogRow,
+  canConfigureOffer,
+  filterCatalog,
+} from "../src/ui/CreationEducation";
 import { createCharacter, type Character } from "../src/model/character";
 import type { ScreenProps } from "../src/ui/shared";
 
@@ -89,7 +99,7 @@ function renderEducation(c: Character) {
     dispatchEvent: () => false,
   })) as unknown as typeof matchMedia;
   try {
-    return render(EducationBuilder, c);
+    return render(CreationEducation, c);
   } finally {
     if (previous === undefined) Reflect.deleteProperty(target, "matchMedia");
     else target.matchMedia = previous;
@@ -441,6 +451,195 @@ describe("R03 · проверка наследства при недопусти
     const afterRoll = structuredClone(c);
     expect(() => rollInheritance(c)).toThrow("уже проведена");
     expect(c).toEqual(afterRoll);
+  });
+});
+
+describe("XVIII-06 · упрощённый шаг образования", () => {
+  it("поиск нормализует регистр и ё, требует все токены и не показывает каталог без запроса", () => {
+    expect(filterCatalog("", "")).toEqual([]);
+    const yo = filterCatalog("копьё", "").map((course) => course.id);
+    const e = filterCatalog("копье", "").map((course) => course.id);
+    expect(yo).toEqual(e);
+    expect(yo).toContain("weapon:spear");
+    const axe = filterCatalog("ручной топор", "").map(
+      (course) => course.id,
+    );
+    expect(axe).toContain("weapon:handaxe");
+    expect(axe).toContain("weapon:throw-handaxe");
+    const weapons = filterCatalog("копье", "Оружие");
+    expect(weapons.length).toBeGreaterThan(0);
+    expect(weapons.every((course) => course.category === "Оружие")).toBe(
+      true,
+    );
+  });
+
+  it("при входе каталог скрыт, а выбранный список один и редактирует незавершённый курс", () => {
+    const c = creationDraft();
+    const bare = renderEducation(c);
+    expect(bare).not.toContain("data-course=");
+    expect(bare).toContain(
+      "Введите название или выберите категорию, чтобы найти обучение.",
+    );
+    expect(bare).not.toContain("Только доступное обучение");
+    expect(bare).not.toContain("Что входит в образование");
+    expect(bare).not.toContain("Дополнительно: свои курсы");
+    expect(bare).not.toContain("Начальное образование согласовано с Рефери");
+    expect(bare).toContain("Начальное искусство фэйри");
+    expect(bare).toContain("Свой курс");
+    expect(bare).toContain("Языки и грамотность");
+    expect(bare).toContain("Повысить Силу за счёт образования");
+
+    const partial = makeStudy(c, "weapon:spear");
+    partial.completed = false;
+    partial.studiedDays = 60;
+    c.education.push(partial, makeStudy(c, "arithmetic"));
+    const html = renderEducation(c);
+    expect(html.match(/class="selected-courses"/g)).toHaveLength(1);
+    expect(html.match(/class="selected-course"/g)).toHaveLength(2);
+    expect(html).toContain(`data-study="${partial.id}"`);
+    expect(html).toContain("Не завершено");
+    expect(html).toContain(
+      `Пройдено ${fmtDays(60)} из ${fmtDays(240)}`,
+    );
+    expect(html).toContain("<span>Пройдено, дней</span>");
+    expect(html).toContain('aria-label="Удалить курс Владение: Копьё"');
+    expect(html).not.toContain("Подтвердите наличие");
+    expect(html).not.toContain("Останется начального образования");
+  });
+
+  it("кнопка результата доступна для простого курса даже при нехватке бюджета, а мастер задаёт согласованный срок", () => {
+    const c = creationDraft();
+    const course = courseById["jeweler"];
+    const offer = educationOffer(c, course);
+    expect(offer.available).toBe(false);
+    expect(offer.reason).toBe("Недостаточно времени");
+    expect(canConfigureOffer(creationEducationReady(c), offer)).toBe(true);
+    const row = renderToStaticMarkup(
+      createElement(CourseCatalogRow, {
+        course,
+        offer,
+        half: null,
+        ready: true,
+        onChoose: () => {},
+      }),
+    );
+    expect(row).toContain("<h3>Ювелир</h3>");
+    expect(row).toContain("Недостаточно времени");
+    expect(row).not.toContain("Требования:");
+    expect(row).not.toContain("Даёт:");
+    expect(row).not.toContain("Полный курс");
+    expect(row).toMatch(/aria-label="Добавить: Ювелир"(?![^>]*disabled)[^>]*>/);
+
+    const notReady = renderToStaticMarkup(
+      createElement(CourseCatalogRow, {
+        course,
+        offer: educationOffer(createCharacter(), course),
+        half: null,
+        ready: false,
+        onChoose: () => {},
+      }),
+    );
+    expect(notReady).toMatch(
+      /aria-label="Добавить: Ювелир"[^>]*disabled/,
+    );
+
+    const blocked = courseById["cavalry"];
+    const blockedOffer = educationOffer(c, blocked);
+    expect(blockedOffer.errors.length).toBeGreaterThan(0);
+    expect(canConfigureOffer(true, blockedOffer)).toBe(false);
+    const blockedRow = renderToStaticMarkup(
+      createElement(CourseCatalogRow, {
+        course: blocked,
+        offer: blockedOffer,
+        half: null,
+        ready: true,
+        onChoose: () => {},
+      }),
+    );
+    expect(blockedRow).toMatch(
+      /aria-label="Добавить: Кавалерийский бой"[^>]*disabled/,
+    );
+
+    const agreed = educationOffer(c, course, undefined, false, {
+      agreedDays: 1800,
+    });
+    expect(agreed.time).toBe(1800);
+    expect(agreed.available).toBe(true);
+  });
+
+  it("предзаполненный согласованный срок не меняет срок курса, включая поправку Ума", () => {
+    const c = creationDraft();
+    c.traits.base.mind = 10;
+    const literacy = courseById["literacy"];
+    const offer = educationOffer(c, literacy);
+    expect(offer.time).toBe(113);
+    const agreed = educationOffer(c, literacy, undefined, false, {
+      agreedDays: offer.time,
+    });
+    expect(agreed.time).toBe(offer.time);
+    expect(agreed.available).toBe(true);
+
+    const arithmetic = courseById["arithmetic"];
+    const plain = educationOffer(c, arithmetic);
+    expect(
+      educationOffer(c, arithmetic, undefined, false, { agreedDays: plain.time })
+        .time,
+    ).toBe(plain.time);
+
+    // The engine subtracts same-course credit from the agreed full term.
+    const credited = creationDraft();
+    credited.education.push(makeStudy(credited, "weapon:handaxe"));
+    const ranger = educationOffer(credited, courseById["ranger"]);
+    expect(ranger.plan.credit).toBe(360);
+    expect(ranger.time).toBe(720);
+    const rangerAgreed = educationOffer(
+      credited,
+      courseById["ranger"],
+      undefined,
+      false,
+      { agreedDays: ranger.time + ranger.plan.credit },
+    );
+    expect(rangerAgreed.time).toBe(ranger.time);
+
+    const sorcery = courseById["sorcery"];
+    const sorceryAgreed = educationOffer(c, sorcery, undefined, false, {
+      agreedDays: 10,
+    });
+    expect(sorceryAgreed.time).toBe(educationOffer(c, sorcery).time);
+  });
+
+  it("ошибки строки выбранного курса показываются как есть", () => {
+    const c = creationDraft();
+    c.education.push(makeStudy(c, "cavalry"));
+    const html = renderEducation(c);
+    expect(html).toContain(
+      "Кавалерийский бой требует завершённого владения используемым оружием.",
+    );
+    expect(html).not.toContain("Подтвердите наличие");
+  });
+
+  it("категории обучения вынесены в общий presentation-хелпер", () => {
+    expect(educationCategories).toEqual([
+      "Все",
+      "Профессии",
+      "Оружие",
+      "Умения",
+      "Ремёсла",
+      "Языки",
+      "Магия",
+    ]);
+    expect(matchesCourseCategory(courseById["literacy"], "Языки")).toBe(true);
+    expect(
+      matchesCourseCategory(courseById["craft:плотник"], "Ремёсла"),
+    ).toBe(true);
+    expect(matchesCourseCategory(courseById["weapon:spear"], "Оружие")).toBe(
+      true,
+    );
+    expect(
+      filterCatalog("копье", "Оружие").every(
+        (course) => course.category === "Оружие",
+      ),
+    ).toBe(true);
   });
 });
 

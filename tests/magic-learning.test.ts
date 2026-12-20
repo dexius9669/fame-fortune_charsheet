@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createElement } from "react";
+import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { catalogs } from "../src/data";
 import { formula, magician, person } from "./helpers";
@@ -14,7 +14,9 @@ import { makeRecord, type Character } from "../src/model/character";
 import { Magic } from "../src/ui/Magic";
 import { MagicLearning } from "../src/ui/MagicLearning";
 import { InitialMagic } from "../src/ui/InitialMagic";
+import type { ScreenProps } from "../src/ui/shared";
 import { Education } from "../src/ui/EducationBuilder";
+import { CreationEducation } from "../src/ui/CreationEducation";
 
 const base = { change: () => {}, notice: () => {} };
 
@@ -42,7 +44,10 @@ function renderInitial(c: Character, showFae: boolean) {
   );
 }
 
-function renderEducation(c: Character) {
+function renderEducation(
+  c: Character,
+  component: ComponentType<ScreenProps> = Education,
+) {
   const target = globalThis as unknown as {
     matchMedia?: typeof matchMedia;
   };
@@ -58,7 +63,7 @@ function renderEducation(c: Character) {
     dispatchEvent: () => false,
   })) as unknown as typeof matchMedia;
   try {
-    return renderToStaticMarkup(createElement(Education, { c, ...base }));
+    return renderToStaticMarkup(createElement(component, { c, ...base }));
   } finally {
     if (previous === undefined) Reflect.deleteProperty(target, "matchMedia");
     else target.matchMedia = previous;
@@ -263,7 +268,7 @@ describe("раунд 2B: единый расчёт и каталог обуче�
     expect(html).not.toContain("Текущее Напряжение (изменяется вручную)");
     expect(html).not.toContain("Изученные формулы");
     const creation = person();
-    const creationHtml = renderEducation(creation);
+    const creationHtml = renderEducation(creation, CreationEducation);
     expect(creationHtml).toContain("Начальное искусство фэйри");
   });
   it("InitialMagic использует карточку формулы и сохраняет выбор стартовых формул и фэйри", () => {

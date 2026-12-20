@@ -1,4 +1,5 @@
 import {
+  confirmCourse,
   savedCharacter as saved,
   waitForSaved,
   importCharacter,
@@ -24,15 +25,6 @@ async function noOverflow(page: Page) {
 
 async function openActions(page: Page) {
   await page.locator(".character-menu > summary").click();
-}
-async function approveEducation(page: Page) {
-  const approval = page.getByLabel(
-    "Начальное образование согласовано с Рефери",
-    { exact: true },
-  );
-  if (!(await approval.isVisible()))
-    await page.locator(".mobile-selection-disclosure > summary").click();
-  await approval.check();
 }
 
 test("A и D: создание без ручных полей, припасы и одно нажатие ранения", async ({
@@ -73,7 +65,7 @@ test("A и D: создание без ручных полей, припасы и
       exact: true,
     })
     .click();
-  await approveEducation(page);
+  await confirmCourse(page);
   await page
     .getByRole("button", { name: "Далее: Снаряжение →", exact: true })
     .click();
@@ -194,9 +186,11 @@ test("B: возраст, раннее наследство, связанные �
   await page
     .getByRole("button", { name: "3 Образование", exact: true })
     .click();
+  await page.getByLabel("Поиск обучения").fill("Егерь");
   await page
     .getByRole("button", { name: "Добавить: Егерь", exact: true })
     .click();
+  await confirmCourse(page);
   await page.getByLabel("Поиск обучения").fill("Копьё");
   await expect(page.locator('[data-course="weapon:spear"]')).toContainText(
     "4 месяца",
@@ -246,9 +240,11 @@ test("C: колдовское ученичество и три доступны�
   c.traits.base.mind = 10;
   setCreationStage(c, "education");
   await importCharacter(page, c, "ux.json");
+  await page.getByLabel("Поиск обучения").fill("Заклинатель");
   await page
     .getByRole("button", { name: "Добавить: Заклинатель", exact: true })
     .click();
+  await confirmCourse(page);
   await expect(
     page.getByRole("heading", { name: /Выберите три Общие формулы/ }),
   ).toBeVisible();
@@ -265,7 +261,6 @@ test("C: колдовское ученичество и три доступны�
       })
       .count(),
   ).toBe(0);
-  await approveEducation(page);
   await waitForSaved(page);
   await page.reload();
   expect((await saved(page)).magic.known).toHaveLength(3);

@@ -235,8 +235,6 @@ export function InitialMagic({
                         const e = makeStudy(d, "formula:" + next.id);
                         if (e.assignedDays > educationResult(d).remaining)
                           throw new Error("Недостаточно времени.");
-                        e.requirementsConfirmed =
-                          d.generation.educationApproved;
                         e.mentor = d.magic.mentor;
                         d.education.push(e);
                       })

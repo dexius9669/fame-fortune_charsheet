@@ -92,24 +92,19 @@ export function CourseDetails({
 
 export function LearnedEducation({
   c,
-  change,
-  notice,
   heading = true,
 }: ScreenProps & { heading?: boolean }) {
-  const result = educationResult(c),
-    creation = c.mode === "creation";
-  const groups = creation
-    ? [{ name: "Начальное образование", entries: result.entries }]
-    : [
-        {
-          name: "Освоенное образование",
-          entries: result.entries.filter((x) => x.complete),
-        },
-        {
-          name: "В процессе обучения",
-          entries: result.entries.filter((x) => !x.complete),
-        },
-      ];
+  const result = educationResult(c);
+  const groups = [
+    {
+      name: "Освоенное образование",
+      entries: result.entries.filter((x) => x.complete),
+    },
+    {
+      name: "В процессе обучения",
+      entries: result.entries.filter((x) => !x.complete),
+    },
+  ];
   return (
     <div className="learned-education">
       {groups.map((group, i) => (
@@ -131,7 +126,7 @@ export function LearnedEducation({
                   {[
                     studyTopic(row.entry),
                     !row.complete ? "Не завершено" : "",
-                    fmtDays(creation ? row.spent : row.plan.days),
+                    fmtDays(row.plan.days),
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -145,26 +140,6 @@ export function LearnedEducation({
                   ))}
                 <CourseDetails course={row.course} result={row} />
               </div>
-              {creation && (
-                <button
-                  aria-label={`Удалить курс ${row.course.name}`}
-                  onClick={() => {
-                    change((d) => {
-                      d.education = d.education.filter(
-                        (x) => x.id !== row.entry.id,
-                      );
-                      d.generation.educationApproved = false;
-                      for (const e of d.education)
-                        if (e.initial) e.requirementsConfirmed = false;
-                    });
-                    notice(
-                      "Программа удалена. Сроки зависимых курсов и бюджет пересчитаны; проверьте оставшееся время.",
-                    );
-                  }}
-                >
-                  ×
-                </button>
-              )}
             </article>
           ))}
         </div>

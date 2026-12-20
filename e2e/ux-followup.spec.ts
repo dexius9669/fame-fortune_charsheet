@@ -1,4 +1,5 @@
 import {
+  confirmCourse,
   importCharacter,
   savedCharacter as saved,
   waitForSaved,
@@ -694,20 +695,15 @@ test("IX.1 Заклинатель с нуля: пять этапов, покуп
   await page
     .getByRole("button", { name: "3 Образование", exact: true })
     .click();
+  await page.getByLabel("Поиск обучения").fill("Заклинатель");
   await page
     .getByRole("button", { name: "Добавить: Заклинатель", exact: true })
     .click();
+  await confirmCourse(page);
   for (const formula of catalogs.spells
     .filter((s) => s.group === "common")
     .slice(0, 3))
     await page.getByLabel(formula.name, { exact: true }).check();
-  const approval = page.getByLabel(
-    "Начальное образование согласовано с Рефери",
-    { exact: true },
-  );
-  if (!(await approval.isVisible()))
-    await page.locator(".mobile-selection-disclosure > summary").click();
-  await approval.check();
   await page.getByRole("button", { name: "4 Снаряжение", exact: true }).click();
   await page
     .getByRole("button", { name: "Определить начальный капитал", exact: true })

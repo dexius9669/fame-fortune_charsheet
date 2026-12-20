@@ -2013,6 +2013,13 @@ dl.trait-table {
   border-top: var(--border-w) solid var(--border);
 }
 
+.creation-catalog-list {
+  max-height: 22rem;
+  overflow-y: auto;
+  padding-right: var(--s1);
+  overscroll-behavior: contain;
+}
+
 .course-catalog-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 9.5rem;
@@ -2185,6 +2192,15 @@ progress {
   width: var(--control-h);
   min-width: var(--control-h);
   padding: 0;
+}
+
+.selected-course .field {
+  max-width: 14rem;
+  margin-top: var(--s1);
+}
+
+.selected-course details {
+  margin-top: var(--s1);
 }
 
 .included-training {

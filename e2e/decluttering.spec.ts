@@ -217,14 +217,18 @@ test("UX-04 приобретённое образование: только фа
   await expect(learned).not.toContainText("Средний срок: по виду оружия");
 });
 
-test("UX-04 каталог образования: карточка курса без полной таблицы подготовки", async ({
+test("UX-04 каталог образования: строка результата без полной таблицы подготовки", async ({
   page,
 }) => {
   await load(page, creationAtEducation());
+  await expect(page.locator(".creation-catalog-list")).toHaveCount(0);
+  await page.getByLabel("Поиск обучения").fill("Кинжал");
   const row = page.locator('[data-course="weapon:dagger"]');
   await expect(row).toBeVisible();
+  await expect(row).toContainText("Владение: Кинжал");
   await expect(row).toContainText("6 месяцев");
-  await expect(row).toContainText("Владение +1");
+  await expect(row).not.toContainText("Владение +1");
+  await expect(row).not.toContainText("Полный курс");
   await expect(row).not.toContainText("Булава");
   await expect(row).not.toContainText("Средний срок: по виду оружия");
 });

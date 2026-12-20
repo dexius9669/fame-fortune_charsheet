@@ -10,12 +10,14 @@ import {
 import { person, trained, magician } from "./helpers";
 import { arts } from "../src/engine/magic";
 import {
+  educationAvailability,
   educationOffer,
   educationTopicLabel,
   includedTraining,
   studyTopic,
 } from "../src/presentation/education";
 import { courseById } from "../src/data";
+import { exportCharacter, parseCharacterJson } from "../src/storage";
 
 describe("Три примера начального образования из книги", () => {
   it("Егерь: 46 месяцев 12 дней, остаток 1 месяц 18 дней", () => {
@@ -187,12 +189,47 @@ describe("Программы и специализации 3.3.22", () => {
       expect(makeStudy(c, next).assignedDays).toBe(810);
     }
   });
-  it("Дрессировка остаётся отдельным курсом 12 месяцев; Животновод сокращает до 6", () => {
+  it("Дрессировка: 12 месяцев по умолчанию; знакомый вид после животновода — 6", () => {
     const c = person();
     expect(makeStudy(c, "animal-training", "Волки").assignedDays).toBe(360);
     trained(c, "breeder");
-    expect(makeStudy(c, "animal-training", "Собаки").assignedDays).toBe(180);
+    expect(makeStudy(c, "animal-training", "Собаки").assignedDays).toBe(360);
+    const known = makeStudy(c, "animal-training", "Собаки");
+    known.familiar = true;
+    expect(planCourse(c, known, educationResult(c).known).days).toBe(180);
+    const withProfession = educationOffer(
+      c,
+      courseById["animal-training"],
+      "Собаки",
+      false,
+      { familiar: true },
+    );
+    expect(withProfession.plan.days).toBe(180);
+    expect(withProfession.entry.assignedDays).toBe(180);
+    expect(withProfession.entry.studiedDays).toBe(180);
+    expect(withProfession.entry.familiar).toBe(true);
     expect(educationTopicLabel("animal-training")).toBe("Вид животного");
+  });
+  it("Дрессировка: знакомый вид без животновода остаётся 12 месяцев", () => {
+    const c = person();
+    const familiar = educationOffer(
+      c,
+      courseById["animal-training"],
+      "Волки",
+      false,
+      { familiar: true },
+    );
+    expect(familiar.plan.days).toBe(360);
+    expect(familiar.time).toBe(360);
+    expect(familiar.entry.familiar).toBe(true);
+  });
+  it("сокращение действует только когда животновод уже освоен до дрессировки", () => {
+    const c = person();
+    const early = makeStudy(c, "animal-training", "Собаки");
+    early.familiar = true;
+    c.education.push(early);
+    trained(c, "breeder");
+    expect(educationResult(c).entries[0]?.plan.days).toBe(360);
   });
   it("Инженер: четыре специализации, другая область — 45 месяцев", () => {
     const topics = [
@@ -213,9 +250,7 @@ describe("Программы и специализации 3.3.22", () => {
     }
     const c = person();
     trained(c, "engineer", topics[2]!);
-    expect(makeStudy(c, "engineer", "Морская военная").assignedDays).toBe(
-      1350,
-    );
+    expect(makeStudy(c, "engineer", "Морская военная").assignedDays).toBe(1350);
     const bad = makeStudy(c, "engineer", "Флотская");
     bad.requirementsConfirmed = true;
     c.education.push(bad);
@@ -384,5 +419,95 @@ describe("Валидация тем открытых курсов и грант�
     expect(offer.topicRequired).toBe(true);
     expect(offer.reason).not.toBe("Доступно");
     expect(offer.reason).toContain("Укажите");
+  });
+});
+
+describe("Параметры предложения курса в генераторе", () => {
+  it("educationOffer применяет знакомство и пересчитывает сроки, включая половину", () => {
+    const c = person();
+    trained(c, "breeder");
+    const offer = educationOffer(
+      c,
+      courseById["animal-training"],
+      "Собаки",
+      true,
+      { familiar: true },
+    );
+    expect(offer.plan.days).toBe(180);
+    expect(offer.entry.assignedDays).toBe(180);
+    expect(offer.entry.completed).toBe(false);
+    expect(offer.entry.studiedDays).toBe(90);
+    expect(offer.time).toBe(90);
+    expect(
+      educationAvailability(c, courseById["animal-training"], false, {
+        familiar: true,
+      }).offers[0]?.offer.time,
+    ).toBe(180);
+  });
+  it("educationOffer не выставляет фиктивное подтверждение требований", () => {
+    const c = person();
+    c.mode = "campaign";
+    const offer = educationOffer(c, courseById.smith);
+    expect(offer.entry.requirementsConfirmed).toBe(false);
+    expect(offer.available).toBe(true);
+  });
+  it("согласованный срок в генераторе: без причины — «указан при выборе курса»", () => {
+    const c = person();
+    const offer = educationOffer(c, courseById.literacy, "Общий", false, {
+      agreedDays: 45,
+    });
+    expect(offer.time).toBe(45);
+    expect(offer.entry.assignedDays).toBe(45);
+    expect(offer.entry.studiedDays).toBe(45);
+    expect(offer.plan.reason).toBe("Срок указан при выборе курса");
+    const entry = makeStudy(c, "literacy", "Общий");
+    entry.agreedDays = 30;
+    c.education.push(entry);
+    expect(educationResult(c).issues.map((x) => x.code)).not.toContain(
+      "agreed_duration_reason_required",
+    );
+    expect(educationResult(c).entries[0]?.plan.days).toBe(30);
+    expect(educationResult(c).entries[0]?.plan.reason).toBe(
+      "Срок указан при выборе курса",
+    );
+    entry.reason = "Решение Рефери";
+    expect(educationResult(c).entries[0]?.plan.reason).toBe(
+      "Срок согласован: Решение Рефери",
+    );
+  });
+  it("согласованный срок интеллектуального курса — итоговый и не умножается на поправку Ума", () => {
+    const c = person();
+    c.traits.base.mind = 10;
+    const fixed = educationOffer(c, courseById.literacy, "Общий", false, {
+      agreedDays: 113,
+    });
+    expect(fixed.time).toBe(113);
+    expect(fixed.plan.days).toBe(113);
+    expect(fixed.plan.fullDays).toBe(113);
+    const custom = educationOffer(c, courseById.literacy, "Общий", false, {
+      agreedDays: 100,
+    });
+    expect(custom.time).toBe(100);
+    const ordinary = educationOffer(c, courseById.literacy, "Общий");
+    expect(ordinary.time).toBe(113);
+    c.traits.base.mind = 12;
+    expect(educationOffer(c, courseById.literacy, "Общий").time).toBe(75);
+    const withCredit = makeStudy(c, "literacy", "Общий");
+    withCredit.agreedDays = 100;
+    withCredit.creditDays = 20;
+    const plan = planCourse(c, withCredit, educationResult(c).known);
+    expect(plan.days).toBe(80);
+    expect(plan.fullDays).toBe(100);
+  });
+  it("старый JSON без familiar читается как незнакомый вид", () => {
+    const c = person();
+    const entry = trained(c, "animal-training", "Собаки");
+    const raw = JSON.parse(exportCharacter(c)) as {
+      character: { education: Record<string, unknown>[] };
+    };
+    delete raw.character.education[0]!.familiar;
+    const imported = parseCharacterJson(JSON.stringify(raw)).character;
+    expect(imported.education[0]?.familiar).toBe(false);
+    expect(imported.education[0]?.id).toBe(entry.id);
   });
 });

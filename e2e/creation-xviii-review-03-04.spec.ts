@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import {
+  confirmCourse,
   importCharacter,
   savedCharacter as saved,
   waitForSavedCharacter,
@@ -380,16 +381,14 @@ test("R02: отменённое происхождение не оплачива
     ).toBeVisible();
     await expect(hint).toBeVisible();
     await expect(page.locator("main")).not.toContainText("Осталось");
-    const availableOnly = page.getByLabel("Только доступное обучение", {
-      exact: true,
-    });
-    if (await availableOnly.isChecked()) await availableOnly.uncheck();
+    await page.getByLabel("Поиск обучения").fill("Пеший копейщик");
     await expectNotUsable(
       page.getByRole("button", {
         name: "Добавить: Пеший копейщик",
         exact: true,
       }),
     );
+    await page.getByLabel("Поиск обучения").fill("Булава");
     await expectNotUsable(
       page.getByRole("button", {
         name: "Добавить: Владение: Булава",
@@ -461,6 +460,7 @@ test("R02: отменённое происхождение не оплачива
   await expect(page.locator(".selected-course").first()).toContainText(
     "Владение: Кинжал",
   );
+  await page.getByLabel("Поиск обучения").fill("Булава");
   const addMace = page.getByRole("button", {
     name: "Добавить: Владение: Булава",
     exact: true,
@@ -473,6 +473,7 @@ test("R02: отменённое происхождение не оплачива
   await expect(strengthUp).toBeEnabled();
   await strengthUp.click();
   await addMace.click();
+  await confirmCourse(page);
   await expect
     .poll(async () => {
       const c = await saved(page);
@@ -522,6 +523,7 @@ test("R02: отменённое происхождение не оплачива
   const explicitBudget = await showBudgetValues(page);
   await expect(explicitBudget).toContainText("Осталось");
   await expect(explicitBudget).toContainText("8 лет 6 месяцев");
+  await page.getByLabel("Поиск обучения").fill("Пеший копейщик");
   await expect(
     page.getByRole("button", {
       name: "Добавить: Пеший копейщик",

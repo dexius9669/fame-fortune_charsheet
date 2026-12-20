@@ -364,12 +364,14 @@ test("POL-R06: большой бюджет и полные сроки", async ({
   await expect(page.locator(".selected-courses")).toContainText(
     "1 год 4 месяца 20 дней",
   );
-  await expect(page.locator(`[data-study="${unfinished.id}"]`)).toContainText(
+  const partialRow = page.locator(`[data-study="${unfinished.id}"]`);
+  await expect(partialRow).toContainText(
     "Пройдено 1 год 4 месяца 20 дней из 2 года",
   );
-  await expect(page.locator(`[data-study="${unfinished.id}"]`)).toContainText(
-    "Осталось",
-  );
+  await expect(partialRow).toContainText("Не завершено");
+  await expect(
+    partialRow.getByLabel("Пройдено, дней", { exact: true }),
+  ).toHaveValue("500");
 });
 
 test("POL-R04: счётчик находит делимую квитанцию среди нестандартных", async ({

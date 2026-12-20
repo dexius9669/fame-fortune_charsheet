@@ -27,16 +27,14 @@ const summaries: Record<string, string> = {
   ranger: "Охота, следопытство, добыча пропитания, ручной топор",
   sailor: "Судовая практика, кинжал, плавание и язык морского общения",
   merchant: "Торговля, арифметика, грамотность на одном известном языке",
-  engineer:
-    "Инженерное дело выбранной области, арифметика, грамотность.",
+  engineer: "Инженерное дело выбранной области, арифметика, грамотность.",
   "craft:каменщик":
     "Каменная кладка, кирпич, раствор и оценка состояния кладки",
   "craft:кораблестроитель":
     "Судовое снаряжение, ремонт и постройка деревянных судов по проекту",
   "craft:контрабандист":
     "Тайники, сокрытие и маскировка грузов, обнаружение спрятанного",
-  "craft:слежка":
-    "Скрытное наблюдение и преследование в поселениях",
+  "craft:слежка": "Скрытное наблюдение и преследование в поселениях",
   sorcery:
     "Колдовство, грамотность, арифметика, магический язык и три Общие формулы",
   "soldier-spear": "Копьё, кинжал и Владение Щитом",
@@ -59,6 +57,27 @@ export function courseSummary(course: Course) {
       ?.slice(0, 170) || course.requirements
   );
 }
+export const educationCategories = [
+  "Все",
+  "Профессии",
+  "Оружие",
+  "Умения",
+  "Ремёсла",
+  "Языки",
+  "Магия",
+];
+export function matchesCourseCategory(course: Course, category: string) {
+  return (
+    category === "Все" ||
+    (category === "Языки" && ["literacy", "language"].includes(course.id)) ||
+    (category === "Ремёсла" && course.category === "Ремёсла и занятия") ||
+    (category === "Умения" &&
+      ["Общее образование", "Физическая и военная подготовка"].includes(
+        course.category,
+      )) ||
+    course.category === category
+  );
+}
 export function defaultTopic(c: Character, id: string) {
   return ["literacy", "merchant", "sorcery"].includes(id)
     ? c.identity.nativeLanguage
@@ -71,12 +90,7 @@ export function defaultTopic(c: Character, id: string) {
 export const needsTopic = courseNeedsTopic;
 export function courseTopics(c: Character, id: string) {
   if (id === "engineer")
-    return [
-      "Гражданская",
-      "Военная",
-      "Морская гражданская",
-      "Морская военная",
-    ];
+    return ["Гражданская", "Военная", "Морская гражданская", "Морская военная"];
   if (id === "soldier-bow") return ["shortbow", "longbow", "compositebow"];
   if (id === "literacy" || id === "merchant")
     return languageList(c)
@@ -89,6 +103,7 @@ export function educationOffer(
   course: Course,
   topic = defaultTopic(c, course.id),
   partial = false,
+  options: { familiar?: boolean; agreedDays?: number | null } = {},
 ) {
   const education = educationResult(c);
   const ready = creationEducationReady(c);
@@ -99,8 +114,11 @@ export function educationOffer(
       ? (courseById["weapon:" + topic] ?? course)
       : course;
   const entry = makeStudy(c, target.id, topic);
-  entry.requirementsConfirmed = true; // Preview only; availability of a teacher is confirmed separately.
+  if (options.familiar !== undefined) entry.familiar = options.familiar;
+  if (options.agreedDays !== undefined) entry.agreedDays = options.agreedDays;
   const plan = planCourse(c, entry, education.known);
+  entry.assignedDays = plan.days;
+  if (entry.completed) entry.studiedDays = plan.days;
   const same = c.education.some(
     (x) =>
       x.courseId === target.id &&
@@ -120,7 +138,13 @@ export function educationOffer(
     entry.studiedDays = half;
   }
   const simulation = { ...c, education: [...c.education, entry] };
-  const errors = educationResult(simulation).entries.at(-1)?.errors ?? [];
+  // Requirements confirmation is a campaign completion gate, not a blocker for
+  // offering/adding a course; the stored entry keeps its real flag value.
+  const errors =
+    educationResult(simulation)
+      .entries.at(-1)
+      ?.issues.filter((issue) => issue.code !== "requirements_unconfirmed")
+      .map((issue) => issue.message) ?? [];
   const acquired = educationResult({
     ...c,
     education: [
@@ -185,11 +209,12 @@ export function educationAvailability(
   c: Character,
   course: Course,
   partial = false,
+  options: { familiar?: boolean; agreedDays?: number | null } = {},
 ) {
   const topics = courseTopics(c, course.id);
   const offers = (topics ?? [defaultTopic(c, course.id)]).map((topic) => ({
     topic,
-    offer: educationOffer(c, course, topic, partial),
+    offer: educationOffer(c, course, topic, partial, options),
   }));
   const chosen =
     offers.find((x) => x.offer.available || x.offer.configurable) ?? offers[0];

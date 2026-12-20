@@ -211,6 +211,7 @@ export const studySchema = z
     agreedDays: nonnegative.nullable(),
     reason: string,
     requirementsConfirmed: z.boolean(),
+    familiar: z.boolean().default(false),
     mentor: string,
     method: string,
     notes: string,

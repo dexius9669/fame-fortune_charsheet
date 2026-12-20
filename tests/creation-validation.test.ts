@@ -26,7 +26,13 @@ import {
   rollTraits,
   rolledTraits,
 } from "../src/engine/core";
-import { educationResult, makeStudy } from "../src/engine/education";
+import {
+  completeStudy,
+  educationResult,
+  makeStudy,
+  planCourse,
+} from "../src/engine/education";
+import { educationOffer } from "../src/presentation/education";
 import { makeItem } from "../src/engine/equipment";
 import { rollInheritance } from "../src/engine/inheritance";
 import {
@@ -37,7 +43,7 @@ import {
   type CreationStage,
 } from "../src/model/character";
 import { exportCharacter, parseCharacterJson } from "../src/storage";
-import { trained } from "./helpers";
+import { person, trained } from "./helpers";
 
 /** Deterministic dice source: yields the given faces in order and counts die() calls. */
 function dice(...faces: number[]) {
@@ -143,7 +149,6 @@ describe("Ошибки создания принадлежат этапам не
       change: (c) => {
         c.traits.base.mind = 10;
         trained(c, "sorcery");
-        c.generation.educationApproved = true;
       },
     },
   ];
@@ -185,50 +190,130 @@ describe("Ошибки создания принадлежат этапам не
     "Подтвердите наличие",
   ])("название курса не скрывает и не переносит его ошибку: %s", (name) => {
     const c = readyCharacter();
-    const entry = makeStudy(c, "custom", "", {
+    const entry = makeStudy(c, "engineer", "", {
       ...catalogs.courses[0],
-      id: "custom",
+      id: "engineer",
       name,
       days: 30,
       intellectual: false,
     });
-    entry.creditDays = 1;
-    entry.requirementsConfirmed = true;
     c.education.push(entry);
-    c.generation.educationApproved = true;
     expect(creationStepStatus(c)).toEqual([true, true, false, true, false]);
-    expect(codes(c, "education")).toEqual(["education.credit_reason_required"]);
+    expect(codes(c, "education")).toEqual([
+      "education.topic_required",
+      "education.engineer_topic_invalid",
+    ]);
     expect(creationStageErrors(c, "education")).toEqual([
-      `${name}: Для зачёта пройденной части запишите основание.`,
+      `${name}: Укажите тему, язык, область или специальность курса.`,
+      `${name}: Выберите инженерную область: гражданская, военная, морская гражданская или морская военная.`,
     ]);
   });
 
-  it("условия курса проверяются при завершении, без блокировки выбора образования", () => {
+  it("старый черновик с ложными подтверждениями проходит шаг и завершение без фиктивных true", () => {
     const c = readyCharacter();
     const entry = makeStudy(c, "literacy", "Общий");
+    expect(entry.requirementsConfirmed).toBe(false);
     c.education.push(entry);
-    c.generation.educationApproved = true;
+    c.generation.educationApproved = false;
     expect(codes(c, "education")).toEqual([]);
-    expect(codes(c, "review")).toEqual(["education.requirements_unconfirmed"]);
-    expect(() => finishCreation(c)).toThrow("Подтвердите наличие наставника");
-    entry.requirementsConfirmed = true;
+    expect(codes(c, "review")).toEqual([]);
+    expect(creationIssues(c)).toEqual([]);
+    expect(creationStageErrors(c, "education")).toEqual([]);
+    expect(creationStageErrors(c, "review")).toEqual([]);
+    expect(creationStepStatus(c)).toEqual([true, true, true, true, true]);
+    expect(() => finishCreation(c)).not.toThrow();
+    expect(c.mode).toBe("campaign");
+    expect(entry.requirementsConfirmed).toBe(false);
+    expect(c.generation.educationApproved).toBe(false);
+  });
+
+  it("согласование образования больше не требуется на шаге, в review и при завершении", () => {
+    const c = readyCharacter();
+    trained(c, "literacy", "Общий");
+    c.generation.educationApproved = false;
+    expect(creationStageErrors(c, "education")).toEqual([]);
+    expect(creationStageErrors(c, "review")).toEqual([]);
     expect(creationErrors(c)).toEqual([]);
-    finishCreation(c);
+    expect(
+      creationIssues(c).map((issue) => issue.code as string),
+    ).not.toContain("education_approval_required");
+    expect(creationStepStatus(c)).toEqual([true, true, true, true, true]);
+    expect(() => finishCreation(c)).not.toThrow();
     expect(c.mode).toBe("campaign");
   });
 
-  it("сохраняет отдельные подсказки согласования на этапе и при завершении", () => {
+  it("в кампании подтверждение требований курса и причины срока/зачёта сохраняются", () => {
+    const c = person();
+    c.mode = "campaign";
+    const entry = makeStudy(c, "literacy", "Общий");
+    c.education.push(entry);
+    expect(educationResult(c).issues.map((x) => x.code)).toContain(
+      "requirements_unconfirmed",
+    );
+    entry.studiedDays = entry.assignedDays;
+    expect(() => completeStudy(c, entry.id)).toThrow(
+      "Подтвердите выполнение требований",
+    );
+    entry.requirementsConfirmed = true;
+    completeStudy(c, entry.id);
+    expect(entry.completed).toBe(true);
+
+    const other = person();
+    other.mode = "campaign";
+    const credited = makeStudy(other, "literacy", "Общий");
+    credited.creditDays = 1;
+    other.education.push(credited);
+    expect(educationResult(other).issues.map((x) => x.code)).toContain(
+      "credit_reason_required",
+    );
+    const baseline = makeStudy(other, "literacy", "Общий").assignedDays;
+    expect(
+      planCourse(other, credited, educationResult(other).known).days,
+    ).toBeLessThan(baseline);
+
+    const agreed = person();
+    agreed.mode = "campaign";
+    const timed = makeStudy(agreed, "literacy", "Общий");
+    timed.agreedDays = 30;
+    agreed.education.push(timed);
+    expect(educationResult(agreed).issues.map((x) => x.code)).toContain(
+      "agreed_duration_reason_required",
+    );
+    expect(planCourse(agreed, timed, educationResult(agreed).known).days).toBe(
+      baseline,
+    );
+    timed.reason = "Решение Рефери";
+    const plan = planCourse(agreed, timed, educationResult(agreed).known);
+    expect(plan.days).toBe(30);
+    expect(plan.reason).toBe("Срок согласован: Решение Рефери");
+  });
+
+  it("в генераторе зачёт и согласованный срок не требуют причины", () => {
     const c = readyCharacter();
-    trained(c, "literacy", "Общий");
-    expect(creationStageErrors(c, "education")).toEqual([
-      "Согласуйте выбранное начальное образование с Рефери и отметьте общее подтверждение.",
-    ]);
-    expect(creationErrors(c)).toEqual([
-      "Согласуйте начальное образование с Рефери.",
-    ]);
-    expect(codes(c, "education")).toEqual(["education_approval_required"]);
-    c.generation.educationApproved = true;
-    expect(creationErrors(c)).toEqual([]);
+    const entry = makeStudy(c, "smith");
+    entry.creditDays = 30;
+    entry.agreedDays = 75;
+    c.education.push(entry);
+    expect(educationResult(c).issues.map((x) => x.code)).not.toEqual(
+      expect.arrayContaining([
+        "credit_reason_required",
+        "agreed_duration_reason_required",
+      ]),
+    );
+    expect(educationResult(c).entries[0]?.plan.days).toBe(45);
+    expect(educationResult(c).entries[0]?.plan.reason).toBe(
+      "Срок указан при выборе курса",
+    );
+    const offer = educationOffer(
+      c,
+      catalogs.courses.find((x) => x.id === "literacy")!,
+      "Общий",
+      false,
+      { agreedDays: 40 },
+    );
+    expect(offer.time).toBe(40);
+    expect(offer.entry.assignedDays).toBe(40);
+    expect(offer.entry.studiedDays).toBe(40);
   });
 
   it("возраст принимается сразу: отдельного подтверждения на шаге происхождения нет", () => {
@@ -290,9 +375,7 @@ describe("Ошибки создания принадлежат этапам не
     const c = readyCharacter();
     setStrengthTraining(c, 1);
     c.generation.doubled = true;
-    expect(codes(c, "origin")).toContain(
-      "strength_training_forbidden_doubled",
-    );
+    expect(codes(c, "origin")).toContain("strength_training_forbidden_doubled");
     expect(codes(c, "review")).toContain("strength_training_forbidden_doubled");
     expect(() => finishCreation(c)).toThrow(/удвоенн/);
     setStrengthTraining(c, 0);
@@ -303,11 +386,9 @@ describe("Ошибки создания принадлежат этапам не
   it("перерасход образования остаётся ошибкой образования и завершения", () => {
     const c = readyCharacter();
     const entry = makeStudy(c, "smith");
-    entry.requirementsConfirmed = true;
     entry.agreedDays = 2000;
     entry.reason = "Согласованный срок";
     c.education.push(entry);
-    c.generation.educationApproved = true;
     expect(codes(c, "education")).toEqual(["education_budget_exceeded"]);
     expect(creationStageErrors(c, "education")).toEqual([
       "Превышен бюджет начального образования.",
@@ -324,15 +405,207 @@ describe("Ошибки создания принадлежат этапам не
     const before = structuredClone(c);
     const result = educationResult(c);
     expect(result.issues.map((issue) => issue.code)).toEqual([
-      "credit_reason_required",
-      "agreed_duration_reason_required",
       "topic_required",
       "engineer_topic_invalid",
-      "requirements_unconfirmed",
     ]);
     expect(result.errors).toEqual(result.issues.map((issue) => issue.message));
     for (const stage of creationStages) creationStageIssues(c, stage);
     expect(c).toEqual(before);
+  });
+});
+
+describe("Приёмка XVIII-06: программа генератора", () => {
+  const addStudy = (c: Character, id: string, topic = "") => {
+    const entry = makeStudy(c, id, topic);
+    c.education.push(entry);
+    return entry;
+  };
+  const animalTraining = () =>
+    catalogs.courses.find((x) => x.id === "animal-training")!;
+  it("60 месяцев: животновод + пеший копейщик + булава + дрессировка знакомого вида ровно 1800", () => {
+    const c = readyCharacter();
+    expect(educationBudget(c).total).toBe(1800);
+    addStudy(c, "breeder", "Коровы");
+    addStudy(c, "soldier-spear");
+    addStudy(c, "weapon:mace");
+    expect(educationResult(c).remaining).toBe(180);
+    const offer = educationOffer(c, animalTraining(), "Собаки", false, {
+      familiar: true,
+    });
+    expect(offer.plan.days).toBe(180);
+    expect(offer.available).toBe(true);
+    expect(offer.budgetError).toBe(false);
+    c.education.push(offer.entry);
+    const result = educationResult(c);
+    expect(result.entries.map((x) => x.plan.days)).toEqual([
+      720, 720, 180, 180,
+    ]);
+    expect(result.spent).toBe(1800);
+    expect(result.remaining).toBe(0);
+    expect(result.issues).toEqual([]);
+    expect(creationErrors(c)).toEqual([]);
+    expect(() => finishCreation(c)).not.toThrow();
+    expect(c.mode).toBe("campaign");
+  });
+  it("дрессировка 360 дней без знакомого вида не влезает в 60 месяцев", () => {
+    const c = readyCharacter();
+    addStudy(c, "breeder", "Коровы");
+    addStudy(c, "soldier-spear");
+    addStudy(c, "weapon:mace");
+    const wide = educationOffer(c, animalTraining(), "Собаки", false, {
+      familiar: false,
+    });
+    expect(wide.plan.days).toBe(360);
+    expect(wide.budgetError).toBe(true);
+    expect(wide.available).toBe(false);
+    expect(wide.reason).toBe("Недостаточно времени");
+    const plain = educationOffer(c, animalTraining(), "Собаки");
+    expect(plain.plan.days).toBe(360);
+    expect(plain.budgetError).toBe(true);
+  });
+  it("удаление Пешего копейщика оставляет Кавалерийский бой с ошибкой и без верховой езды", () => {
+    const c = readyCharacter();
+    addStudy(c, "soldier-spear");
+    addStudy(c, "cavalry");
+    expect(educationResult(c).known.has("riding")).toBe(true);
+    c.education = c.education.filter((x) => x.courseId !== "soldier-spear");
+    expect(c.education.map((x) => x.courseId)).toEqual(["cavalry"]);
+    const result = educationResult(c);
+    const row = result.entries.find((x) => x.entry.courseId === "cavalry")!;
+    expect(row.issues.map((x) => x.code)).toContain("cavalry_weapon_required");
+    expect(row.grants).toEqual([]);
+    expect(result.known.has("riding")).toBe(false);
+    expect(result.known.has("cavalry")).toBe(false);
+    expect(codes(c, "education")).toContain(
+      "education.cavalry_weapon_required",
+    );
+    expect(creationStageErrors(c, "education").join(" ")).toContain(
+      "Кавалерийский бой",
+    );
+    expect(() => finishCreation(c)).toThrow();
+  });
+  it("частичный курс переживает finishCreation, экспорт и импорт", () => {
+    const c = readyCharacter();
+    const offer = educationOffer(
+      c,
+      catalogs.courses.find((x) => x.id === "literacy")!,
+      "Общий",
+      true,
+    );
+    expect(offer.entry.completed).toBe(false);
+    expect(offer.entry.studiedDays).toBeGreaterThan(0);
+    expect(offer.entry.studiedDays).toBeLessThan(offer.entry.assignedDays);
+    c.education.push(offer.entry);
+    expect(creationErrors(c)).toEqual([]);
+    finishCreation(c);
+    expect(c.mode).toBe("campaign");
+    const entry = c.education[0]!;
+    expect(entry.completed).toBe(false);
+    expect(entry.initialDays).toBe(entry.studiedDays);
+    expect(entry.assignedDays).toBe(offer.plan.days);
+    expect(entry.requirementsConfirmed).toBe(false);
+    const imported = parseCharacterJson(exportCharacter(c)).character;
+    expect(imported.mode).toBe("campaign");
+    expect(imported.education[0]).toMatchObject({
+      id: entry.id,
+      courseId: "literacy",
+      completed: false,
+      assignedDays: entry.assignedDays,
+      studiedDays: entry.studiedDays,
+      initialDays: entry.initialDays,
+      requirementsConfirmed: false,
+      familiar: false,
+    });
+    const row = educationResult(imported).entries[0]!;
+    expect(row.complete).toBe(false);
+    expect(row.progress).toBe(entry.studiedDays);
+    expect(educationResult(imported).initialSpent).toBe(entry.studiedDays);
+  });
+});
+
+describe("F3 · initial-записи после finishCreation", () => {
+  const literacy = () => catalogs.courses.find((x) => x.id === "literacy")!;
+  it("частичный initial-курс без подтверждения не даёт ошибок в кампании", () => {
+    const c = readyCharacter();
+    const partial = educationOffer(c, literacy(), "Общий", true);
+    c.education.push(partial.entry);
+    expect(creationErrors(c)).toEqual([]);
+    finishCreation(c);
+    expect(c.mode).toBe("campaign");
+    expect(partial.entry.initial).toBe(true);
+    expect(partial.entry.requirementsConfirmed).toBe(false);
+    const result = educationResult(c);
+    expect(result.issues).toEqual([]);
+    expect(result.entries[0]?.issues).toEqual([]);
+    // completeStudy в кампании по-прежнему требует подтверждение требований.
+    partial.entry.studiedDays = partial.entry.assignedDays;
+    expect(() => completeStudy(c, partial.entry.id)).toThrow(
+      "Подтвердите выполнение требований",
+    );
+  });
+  it("initial-курс с agreedDays и creditDays без причины не блокируется в кампании", () => {
+    const c = readyCharacter();
+    const entry = makeStudy(c, "literacy", "Общий");
+    entry.agreedDays = 100;
+    entry.creditDays = 20;
+    c.education.push(entry);
+    expect(creationErrors(c)).toEqual([]);
+    finishCreation(c);
+    expect(c.mode).toBe("campaign");
+    expect(entry.initial).toBe(true);
+    expect(entry.reason).toBe("");
+    expect(entry.requirementsConfirmed).toBe(false);
+    expect(entry.agreedDays).toBe(100);
+    expect(entry.creditDays).toBe(20);
+    const result = educationResult(c);
+    expect(result.issues.map((x) => x.code)).toEqual([]);
+    expect(result.entries[0]?.plan.days).toBe(80);
+    expect(result.entries[0]?.plan.fullDays).toBe(100);
+    expect(result.entries[0]?.plan.reason).toBe("Срок указан при выборе курса");
+  });
+  it("initial-курс с agreedDays и причиной сохраняет текст «Срок согласован: ...»", () => {
+    const c = readyCharacter();
+    const entry = makeStudy(c, "literacy", "Общий");
+    entry.agreedDays = 90;
+    entry.reason = "Решение Рефери";
+    c.education.push(entry);
+    finishCreation(c);
+    expect(entry.initial).toBe(true);
+    const result = educationResult(c);
+    expect(result.issues).toEqual([]);
+    expect(result.entries[0]?.plan.days).toBe(90);
+    expect(result.entries[0]?.plan.reason).toBe(
+      "Срок согласован: Решение Рефери",
+    );
+  });
+  it("кампанийный курс initial=false по-прежнему требует подтверждения и причин", () => {
+    const c = readyCharacter();
+    finishCreation(c);
+    expect(c.mode).toBe("campaign");
+    const entry = makeStudy(c, "literacy", "Общий");
+    entry.agreedDays = 100;
+    entry.creditDays = 20;
+    expect(entry.initial).toBe(false);
+    c.education.push(entry);
+    const result = educationResult(c);
+    expect(result.issues.map((x) => x.code)).toEqual(
+      expect.arrayContaining([
+        "requirements_unconfirmed",
+        "credit_reason_required",
+        "agreed_duration_reason_required",
+      ]),
+    );
+    const plan = planCourse(c, entry, result.known);
+    expect(plan.fullDays).toBe(150);
+    expect(plan.days).toBe(130);
+    expect(plan.errors).toEqual([
+      "Для зачёта пройденной части запишите основание.",
+      "Для согласованного срока нужна причина решения Рефери.",
+    ]);
+    entry.studiedDays = entry.assignedDays;
+    expect(() => completeStudy(c, entry.id)).toThrow(
+      "Подтвердите выполнение требований",
+    );
   });
 });
 
@@ -442,7 +715,6 @@ describe("C01 броски Черт проверяются по объявлен
   });
 });
 
-
 describe("Шаг 2: происхождение, возраст и удвоение", () => {
   it("все Черты 8 и обе пары 4 + 4: 26 лет, 60 месяцев, «Далее» доступно сразу, наследство не требуется", () => {
     const c = createCharacter();
@@ -536,7 +808,13 @@ describe("Шаг 2: происхождение, возраст и удвоени
       deduction: 0,
     });
     expect(codes(imported, "origin")).toEqual([]);
-    expect(creationStepStatus(imported)).toEqual([true, true, true, true, true]);
+    expect(creationStepStatus(imported)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
     expect(() => finishCreation(imported)).not.toThrow();
     expect(imported.mode).toBe("campaign");
 
@@ -597,7 +875,10 @@ describe("Шаг 2: происхождение, возраст и удвоени
     c.traits.ageLoss.health = 1;
     const before = structuredClone(c);
     expect(creationIssues(c)).toContainEqual(
-      expect.objectContaining({ code: "age_loss_unallocated", stage: "origin" }),
+      expect.objectContaining({
+        code: "age_loss_unallocated",
+        stage: "origin",
+      }),
     );
     expect(codes(c, "origin")).toEqual(["age_loss_unallocated"]);
     for (const stage of creationStages) creationStageIssues(c, stage);
@@ -656,14 +937,26 @@ describe("Шаг 2: происхождение, возраст и удвоени
     expect(educationTerm(c)).toEqual({ months: 60, restDays: 0, deduction: 0 });
     c.generation.unavailableDays = 5520;
     expect(educationBudget(c).total).toBe(1680);
-    expect(educationTerm(c)).toEqual({ months: 56, restDays: 0, deduction: 120 });
+    expect(educationTerm(c)).toEqual({
+      months: 56,
+      restDays: 0,
+      deduction: 120,
+    });
     c.generation.unavailableDays = 5510;
-    expect(educationTerm(c)).toEqual({ months: 56, restDays: 10, deduction: 110 });
+    expect(educationTerm(c)).toEqual({
+      months: 56,
+      restDays: 10,
+      deduction: 110,
+    });
     c.generation.unavailableDays = 5520;
     expect(codes(c, "origin")).toEqual([]);
     expect(creationIssues(c)).toEqual([]);
     expect(() => finishCreation(c)).not.toThrow();
     expect(c.generation.unavailableDays).toBe(5520);
-    expect(educationTerm(c)).toEqual({ months: 56, restDays: 0, deduction: 120 });
+    expect(educationTerm(c)).toEqual({
+      months: 56,
+      restDays: 0,
+      deduction: 120,
+    });
   });
 });

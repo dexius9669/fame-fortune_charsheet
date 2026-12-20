@@ -1,31 +1,25 @@
 import { useEffect, useState } from "react";
 import { catalogs } from "../data";
 import type { Course } from "../data";
-import type { Character } from "../model/character";
-import {
-  creationEducationReady,
-  educationReadinessHint,
-  fmtDays,
-  plus,
-} from "../engine/core";
+import { fmtDays, plus } from "../engine/core";
 import { educationResult, languageList } from "../engine/education";
 import {
   courseSummary,
   defaultTopic,
   educationOffer,
   educationAvailability,
+  educationCategories,
   courseTopics,
   educationTopicLabel,
   includedTraining,
+  matchesCourseCategory,
   needsTopic,
-  weaponName,
   trainingName,
+  weaponName,
 } from "../presentation/education";
 import { CourseDetails, LearnedEducation } from "./EducationDetails";
 import { Education as EducationEditor } from "./Education";
-import { InitialMagic } from "./InitialMagic";
 import { MagicLearning } from "./MagicLearning";
-import { StrengthTraining } from "./StrengthTraining";
 import {
   Check,
   Errors,
@@ -36,37 +30,14 @@ import {
   type ScreenProps,
 } from "./shared";
 
-const categories = [
-  "Все",
-  "Профессии",
-  "Оружие",
-  "Умения",
-  "Ремёсла",
-  "Языки",
-  "Магия",
-];
-function matchesCategory(course: Course, category: string) {
-  return (
-    category === "Все" ||
-    (category === "Языки" && ["literacy", "language"].includes(course.id)) ||
-    (category === "Ремёсла" && course.category === "Ремёсла и занятия") ||
-    (category === "Умения" &&
-      ["Общее образование", "Физическая и военная подготовка"].includes(
-        course.category,
-      )) ||
-    course.category === category
-  );
-}
 export function Education(props: ScreenProps & { openMagic?: () => void }) {
   const { c, change, notice } = props;
   const [query, setQuery] = useState(""),
     [category, setCategory] = useState("Все"),
     [availableOnly, setAvailableOnly] = useState(true);
   const [configure, setConfigure] = useState<Course | null>(null),
-    [topic, setTopic] = useState(""),
-    [partial, setPartial] = useState(false),
-    [fae, setFae] = useState(false),
-    [magicLearning, setMagicLearning] = useState(false),
+    [topic, setTopic] = useState("");
+  const [magicLearning, setMagicLearning] = useState(false),
     [advanced, setAdvanced] = useState(false);
   const [compact, setCompact] = useState(
     () => matchMedia("(max-width: 900px)").matches,
@@ -77,15 +48,9 @@ export function Education(props: ScreenProps & { openMagic?: () => void }) {
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
-  const education = educationResult(c),
-    creation = c.mode === "creation",
-    ready = creationEducationReady(c);
-  const approve = (d: Character, v: boolean) => {
-    d.generation.educationApproved = v;
-    for (const e of d.education) if (e.initial) e.requirementsConfirmed = v;
-  };
-  const offerFor = (course: Course, topic?: string, half = false) =>
-    educationOffer(c, course, topic, half);
+  const education = educationResult(c);
+  const offerFor = (course: Course, topic?: string) =>
+    educationOffer(c, course, topic, false);
   const availability = new Map(
     catalogs.courses.map((course) => [
       course.id,
@@ -94,7 +59,7 @@ export function Education(props: ScreenProps & { openMagic?: () => void }) {
   );
   const rows = catalogs.courses.filter((course) => {
     if (
-      !matchesCategory(course, category) ||
+      !matchesCourseCategory(course, category) ||
       !`${course.name} ${courseSummary(course)}`
         .toLocaleLowerCase("ru")
         .includes(query.toLocaleLowerCase("ru"))
@@ -106,43 +71,29 @@ export function Education(props: ScreenProps & { openMagic?: () => void }) {
       (course.weapon && educationAvailability(c, course, true).available)
     );
   });
-  const add = (
-    course: Course,
-    value = defaultTopic(c, course.id),
-    half = false,
-  ) => {
+  const add = (course: Course, value = defaultTopic(c, course.id)) => {
     change((d) => {
-      const offer = educationOffer(d, course, value, half);
+      const offer = educationOffer(d, course, value);
       if (!offer.available) throw new Error(offer.reason);
       if (needsTopic(course.id) && !value.trim())
         throw new Error("Укажите необходимые сведения об этом курсе.");
-      offer.entry.requirementsConfirmed = creation
-        ? d.generation.educationApproved
-        : false;
-      if (creation) approve(d, false);
       d.education.push(offer.entry);
     });
     setConfigure(null);
     notice(
-      creation
-        ? `Добавлено: ${course.name}. Бюджет пересчитан.`
-        : `Начато обучение: ${course.name}. Условия и прогресс доступны в дополнительных настройках.`,
+      `Начато обучение: ${course.name}. Условия и прогресс доступны в дополнительных настройках.`,
     );
   };
-  const choose = (course: Course, half = false) => {
+  const choose = (course: Course) => {
     if (needsTopic(course.id)) {
       setConfigure(course);
       setTopic(
         availability.get(course.id)?.selected?.topic ??
           defaultTopic(c, course.id),
       );
-      setPartial(half);
-    } else add(course, defaultTopic(c, course.id), half);
+    } else add(course, defaultTopic(c, course.id));
   };
-  const remaining = Math.max(0, education.remaining);
-  const configuredOffer = configure
-    ? offerFor(configure, topic, partial)
-    : null;
+  const configuredOffer = configure ? offerFor(configure, topic) : null;
   const sorceryCourse = catalogs.courses.find((x) => x.id === "sorcery")!;
   const sorceryAvailability = availability.get("sorcery");
   const startSorcery = () => {
@@ -151,36 +102,11 @@ export function Education(props: ScreenProps & { openMagic?: () => void }) {
   };
   return (
     <>
-      <Section
-        title={
-          creation
-            ? "Выберите, чему вы научились"
-            : "Знания и дальнейшее обучение"
-        }
-      >
+      <Section title="Знания и дальнейшее обучение">
         <p className="hint">
           Программа определяет приобретаемые умения. Наставника и обстоятельства
-          обучения согласуйте с Рефери
-          {creation
-            ? " один раз для всего начального образования"
-            : " перед началом курса"}
-          .
+          обучения согласуйте с Рефери перед началом курса.
         </p>
-        {creation && !ready && (
-          <p className="hint">{educationReadinessHint}</p>
-        )}
-        {creation && (
-          <div className="mobile-education-budget">
-            {ready && (
-              <span>
-                Осталось <b>{fmtDays(education.remaining)}</b>
-              </span>
-            )}
-            <a href="#selected-education">
-              Выбрано: {education.entries.length}
-            </a>
-          </div>
-        )}
         <div className="education-builder">
           <div className="education-catalog">
             <Field
@@ -194,7 +120,7 @@ export function Education(props: ScreenProps & { openMagic?: () => void }) {
               role="group"
               aria-label="Категории обучения"
             >
-              {categories.map((x) => (
+              {educationCategories.map((x) => (
                 <button
                   key={x}
                   aria-pressed={category === x}
@@ -218,10 +144,7 @@ export function Education(props: ScreenProps & { openMagic?: () => void }) {
             <div className="catalog-list" aria-label="Каталог обучения">
               {rows.map((course) => {
                 const context = availability.get(course.id)!,
-                  o = context.selected?.offer ?? offerFor(course),
-                  half = course.weapon
-                    ? offerFor(course, undefined, true)
-                    : null;
+                  o = context.selected?.offer ?? offerFor(course);
                 const contextAvailable = context.available;
                 return (
                   <article
@@ -265,16 +188,6 @@ export function Education(props: ScreenProps & { openMagic?: () => void }) {
                       >
                         {needsTopic(course.id) ? "Выбрать" : "+ Добавить"}
                       </button>
-                      {creation && half && !o.same && !o.plan.duplicate && (
-                        <button
-                          className="text-button"
-                          aria-label={`Частичная подготовка: ${course.name}`}
-                          disabled={!half.available}
-                          onClick={() => choose(course, true)}
-                        >
-                          Половина: {fmtDays(half.half)} · БА 0
-                        </button>
-                      )}
                     </div>
                   </article>
                 );
@@ -287,61 +200,23 @@ export function Education(props: ScreenProps & { openMagic?: () => void }) {
               )}
             </div>
             <button
-              onClick={() => (creation ? setFae(!fae) : setMagicLearning(!magicLearning))}
-              aria-expanded={creation ? fae : magicLearning}
+              onClick={() => setMagicLearning(!magicLearning)}
+              aria-expanded={magicLearning}
             >
-              {creation
-                ? "Начальное искусство фэйри"
-                : "Сверхъестественное обучение"}
+              Сверхъестественное обучение
             </button>
           </div>
           <aside
             id="selected-education"
             className="education-selection"
-            aria-label={
-              creation ? "Начальное образование" : "Освоенное образование"
-            }
+            aria-label="Освоенное образование"
           >
             <details className="mobile-selection-disclosure" open={!compact}>
               <summary>
-                {creation ? "Начальное образование" : "Освоенное образование"} ·{" "}
-                {creation
-                  ? education.entries.length
-                  : education.entries.filter((x) => x.complete).length}
+                Освоенное образование ·{" "}
+                {education.entries.filter((x) => x.complete).length}
               </summary>
               <div className="budget-sticky">
-                {creation && (
-                  <>
-                    {ready && (
-                      <>
-                        <div className="budget-values">
-                          <span>
-                            Всего <b>{fmtDays(education.budget.total)}</b>
-                          </span>
-                          <span>
-                            Использовано <b>{fmtDays(education.spent)}</b>
-                          </span>
-                          <span
-                            className={
-                              education.remaining < 0 ? "danger" : ""
-                            }
-                          >
-                            Осталось <b>{fmtDays(education.remaining)}</b>
-                          </span>
-                        </div>
-                        <progress
-                          aria-label="Использование начального образования"
-                          value={Math.min(
-                            education.budget.total,
-                            education.spent,
-                          )}
-                          max={education.budget.total || 1}
-                        />
-                      </>
-                    )}
-                    <StrengthTraining {...props} compact />
-                  </>
-                )}
                 <div className="selected-courses">
                   {!education.entries.length && (
                     <p className="hint">
@@ -351,22 +226,6 @@ export function Education(props: ScreenProps & { openMagic?: () => void }) {
                   )}
                   <LearnedEducation {...props} heading={false} />
                 </div>
-                {creation && (
-                  <>
-                    {ready && (
-                      <p className="micro">
-                        {remaining > 0
-                          ? `Остаток ${fmtDays(remaining)} при завершении создания теряется. Расходовать всё не обязательно.`
-                          : "Всё доступное время распределено."}
-                      </p>
-                    )}
-                    <Check
-                      label="Начальное образование согласовано с Рефери"
-                      value={c.generation.educationApproved}
-                      onChange={(v) => change((d) => approve(d, v))}
-                    />
-                  </>
-                )}
               </div>
               <details className="included-training">
                 <summary>Что входит в образование</summary>
@@ -397,14 +256,13 @@ export function Education(props: ScreenProps & { openMagic?: () => void }) {
           </aside>
         </div>
       </Section>
-      {!creation && magicLearning && (
+      {magicLearning && (
         <MagicLearning
           {...props}
           onStartSorcery={startSorcery}
           sorceryAvailable={sorceryAvailability?.available ?? false}
         />
       )}
-      <InitialMagic {...props} showFae={fae} />
       <details
         className="section details"
         onToggle={(e) => setAdvanced(e.currentTarget.open)}
@@ -458,17 +316,11 @@ export function Education(props: ScreenProps & { openMagic?: () => void }) {
             </p>
           )}
           <p>{configuredOffer!.reason}</p>
-          {creation && ready && (
-            <p>
-              Останется начального образования:{" "}
-              {fmtDays(education.remaining - configuredOffer!.time)}.
-            </p>
-          )}
           <Errors errors={configuredOffer!.errors} />
           <button
             className="primary"
             disabled={!topic.trim() || !configuredOffer!.available}
-            onClick={() => add(configure, topic, partial)}
+            onClick={() => add(configure, topic)}
           >
             Добавить обучение
           </button>

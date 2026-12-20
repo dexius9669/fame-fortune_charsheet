@@ -2,13 +2,7 @@ import { dayText } from "./text";
 import { useState } from "react";
 import { catalogs, type Course } from "../data";
 import { newId } from "../model/character";
-import {
-  creationEducationReady,
-  educationReadinessHint,
-  fmtDays,
-  permanentScores,
-  traitTrainingDays,
-} from "../engine/core";
+import { fmtDays, permanentScores, traitTrainingDays } from "../engine/core";
 import {
   addStudyBreak,
   completeStudy,
@@ -43,18 +37,12 @@ export function Education({ c, change, notice }: ScreenProps) {
     [customInt, setCustomInt] = useState(false);
   const [expanded, setExpanded] = useState<string>("");
   const education = educationResult(c);
-  const ready = creationEducationReady(c);
   return (
     <>
       <Section
         title="Условия и прогресс обучения"
         aside={
-          <button
-            disabled={c.mode === "creation" && !ready}
-            onClick={() => setCustom(true)}
-          >
-            Свой курс
-          </button>
+          <button onClick={() => setCustom(true)}>Свой курс</button>
         }
       >
         {c.education.length > 0 && (
@@ -82,23 +70,12 @@ export function Education({ c, change, notice }: ScreenProps) {
                           ? "Освоено"
                           : `${fmtDays(progress)} / ${fmtDays(plan.days)}`}
                     </span>
-                    <b>
-                      {fmtDays(
-                        c.mode === "creation"
-                          ? complete
-                            ? plan.days
-                            : entry.studiedDays
-                          : entry.assignedDays,
-                      )}
-                    </b>
+                    <b>{fmtDays(entry.assignedDays)}</b>
                     <button
                       className="icon-button"
                       aria-label={`Удалить курс ${course.name}`}
                       onClick={() => {
-                        if (
-                          c.mode === "creation" ||
-                          confirm("Удалить запись об обучении?")
-                        )
+                        if (confirm("Удалить запись об обучении?"))
                           change((d) => {
                             d.education = d.education.filter(
                               (x) => x.id !== entry.id,
@@ -168,7 +145,6 @@ export function Education({ c, change, notice }: ScreenProps) {
                                 (x) => x.id === entry.id,
                               )!;
                               x.studiedDays = n;
-                              if (d.mode === "creation") x.completed = false;
                             })
                           }
                         />
@@ -209,31 +185,17 @@ export function Education({ c, change, notice }: ScreenProps) {
                           }
                         />
                       )}
-                      {c.mode === "creation" ? (
-                        <Check
-                          label="Полный курс освоен"
-                          value={entry.completed}
-                          onChange={(v) =>
+                      {!entry.completed && (
+                        <button
+                          onClick={() =>
                             change((d) => {
-                              d.education.find(
-                                (x) => x.id === entry.id,
-                              )!.completed = v;
+                              completeStudy(d, entry.id);
+                              syncArts(d);
                             })
                           }
-                        />
-                      ) : (
-                        !entry.completed && (
-                          <button
-                            onClick={() =>
-                              change((d) => {
-                                completeStudy(d, entry.id);
-                                syncArts(d);
-                              })
-                            }
-                          >
-                            Завершить обучение
-                          </button>
-                        )
+                        >
+                          Завершить обучение
+                        </button>
                       )}
                       <details>
                         <summary>Зачёт и согласованный срок</summary>
@@ -384,13 +346,6 @@ export function Education({ c, change, notice }: ScreenProps) {
             )}
           </div>
         )}
-        <Errors
-          errors={
-            ready && education.remaining < 0
-              ? ["Бюджет начального образования превышен."]
-              : []
-          }
-        />
         <Errors errors={education.errors} />
       </Section>
       <Section title="Языки и грамотность">
@@ -506,7 +461,7 @@ export function Education({ c, change, notice }: ScreenProps) {
           </div>
           <button
             className="primary"
-            disabled={!customName.trim() || !customBody.trim() || !ready}
+            disabled={!customName.trim() || !customBody.trim()}
             onClick={() => {
               const definition: Course = {
                 id: "custom:" + newId(),
@@ -520,8 +475,6 @@ export function Education({ c, change, notice }: ScreenProps) {
                 category: "Своя подготовка",
               };
               change((d) => {
-                if (d.mode === "creation" && !creationEducationReady(d))
-                  throw new Error(educationReadinessHint);
                 const entry = makeStudy(d, definition.id, "", definition);
                 entry.requirementsConfirmed = true;
                 entry.reason = customBody;

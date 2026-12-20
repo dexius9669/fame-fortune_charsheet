@@ -31,7 +31,12 @@ import {
 } from "./education";
 import { equipmentWarnings } from "./equipment/protection";
 import { itemDefinition } from "./equipment/items";
-import { arts, knownSpells, starterFormulas, syncArts } from "./magic/knowledge";
+import {
+  arts,
+  knownSpells,
+  starterFormulas,
+  syncArts,
+} from "./magic/knowledge";
 
 export type CreationIssueCode =
   | "identity_name_required"
@@ -44,7 +49,6 @@ export type CreationIssueCode =
   | "strength_training_forbidden_doubled"
   | "strength_training_invalid"
   | "education_budget_exceeded"
-  | "education_approval_required"
   | "capital_roll_required"
   | "inheritance_check_required"
   | "inheritance_age_mismatch"
@@ -84,10 +88,7 @@ export function creationIssues(c: Character): CreationIssue[] {
               .join(", ")}.`,
       );
   }
-  if (
-    !c.generation.manual &&
-    (!ageDetermined(c) || !originDetermined(c))
-  )
+  if (!c.generation.manual && (!ageDetermined(c) || !originDetermined(c)))
     add(
       "origin_roll_required",
       "origin",
@@ -157,16 +158,6 @@ export function creationIssues(c: Character): CreationIssue[] {
       issue.code === "requirements_unconfirmed" ? "review" : "education",
       issue.message,
     );
-  if (
-    c.education.length &&
-    !c.generation.educationApproved &&
-    !c.generation.manual
-  )
-    add(
-      "education_approval_required",
-      "education",
-      "Согласуйте начальное образование с Рефери.",
-    );
   if (!c.generation.manual && !c.generation.capitalRoll)
     add("capital_roll_required", "equipment", "Определите начальный капитал.");
   if (c.generation.doubled && !c.generation.inheritance.checked)
@@ -176,11 +167,7 @@ export function creationIssues(c: Character): CreationIssue[] {
       "Проведите однократную проверку наследства.",
     );
   if (inheritanceAgeMismatch(c))
-    add(
-      "inheritance_age_mismatch",
-      "origin",
-      inheritanceAgeMismatchMessage(c),
-    );
+    add("inheritance_age_mismatch", "origin", inheritanceAgeMismatchMessage(c));
   const inheritance = c.generation.inheritance;
   if (
     !inheritance.received &&
@@ -243,10 +230,7 @@ export function setStrengthTraining(c: Character, levels: number) {
 export function changeStrengthTraining(c: Character, delta: number) {
   if (!Number.isSafeInteger(delta))
     throw new Error("Изменение числа повышений Силы должно быть целым.");
-  setStrengthTraining(
-    c,
-    (c.generation.strengthTraining?.levels ?? 0) + delta,
-  );
+  setStrengthTraining(c, (c.generation.strengthTraining?.levels ?? 0) + delta);
 }
 export function finishCreation(c: Character) {
   const errors = creationErrors(c);
@@ -300,23 +284,7 @@ export function creationStageIssues(
 ): CreationIssue[] {
   const issues = creationIssues(c);
   if (stage === "review") return issues;
-  // The education step has its own approval prompt, appended after course errors.
-  const result = issues.filter(
-    (issue) =>
-      issue.stage === stage && issue.code !== "education_approval_required",
-  );
-  if (stage === "education") {
-    const approval = issues.find(
-      (issue) => issue.code === "education_approval_required",
-    );
-    if (approval)
-      result.push({
-        ...approval,
-        message:
-          "Согласуйте выбранное начальное образование с Рефери и отметьте общее подтверждение.",
-      });
-  }
-  return result;
+  return issues.filter((issue) => issue.stage === stage);
 }
 export function creationStageErrors(c: Character, stage: CreationStage) {
   return issueMessages(creationStageIssues(c, stage));
