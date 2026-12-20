@@ -127,15 +127,24 @@ describe("упрощённый учёт магии", () => {
     expect(
       (imported.magic as unknown as Record<string, unknown>).lastRestHour,
     ).toBeUndefined();
-    expect(imported.magic.effects).toEqual([
-      {
-        id: "legacy",
-        name: "Подчинение разума",
-        target: "Стражник",
-        notes: "Старая заметка\nЦель подчинена",
-        active: true,
-      },
-    ]);
+    expect(imported.magic.effects).toHaveLength(2);
+    expect(imported.magic.effects[0]).toEqual({
+      id: "legacy",
+      name: "Подчинение разума",
+      target: "Стражник",
+      notes:
+        "Старая заметка\nПоддержание: 1 ед. Напряжения каждые 24 часа.\nСледующая оплата: на 24-м часу.\nСледующий спасбросок: на 168-м часу.\nЦель подчинена",
+      active: true,
+    });
+    expect(imported.magic.effects[1]).toMatchObject({
+      name: "Подчинение разума",
+      target: "",
+      notes:
+        "Незаконченная подготовка: Подчинение разума.\nСобственного Напряжения оплачено: 8.\nОсталось раундов: 4 из 10.",
+      active: true,
+    });
+    expect(typeof imported.magic.effects[1].id).toBe("string");
+    expect(imported.magic.effects[1].id).not.toBe("");
     expect(imported.magic.strain).toBe(c.magic.strain);
     expect(normalizeMagicEffects(structuredClone(imported))).toEqual(imported);
   });

@@ -72,6 +72,28 @@ export function traditionMultiplier(
   if (group === "special") return 1;
   return c.magic.additional === group ? 2 : null;
 }
+export interface PersonalFormulaMode {
+  base: number;
+  multiplier: number | null;
+  cost: number | null;
+  rounds: number;
+  save: number | null;
+}
+
+/** Personal Strain cost from the path multiplier; casting time and save stay base. */
+export function personalFormulaCosts(
+  c: Character,
+  formula: Spell,
+): PersonalFormulaMode[] {
+  const multiplier = traditionMultiplier(c, formula.group);
+  return formula.modes.map((mode) => ({
+    base: mode.cost,
+    multiplier,
+    cost: multiplier === null ? null : mode.cost * multiplier,
+    rounds: mode.rounds,
+    save: mode.save,
+  }));
+}
 export function faeSequence(c: Character, group: "song" | "rune") {
   const tradition = catalogs.traditions.find((x) => x.id === c.magic.tradition);
   const list = group === "song" ? tradition?.songs : tradition?.runes;

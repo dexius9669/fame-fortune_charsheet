@@ -70,16 +70,17 @@ export function defense(
       (x !== shield || shieldApplies) &&
       (itemDefinition(x).category !== "weapon" || x === main),
   );
-  const magicDefense = Math.max(
-    0,
-    ...physicalActive.map((x) =>
-      Math.max(
-        x.magic.defense,
-        attackerHasMagic && x.magic.effectId === "Колокольчики" ? 2 : 0,
-      ),
-    ),
+  const magicDefenseOf = (x: Item) =>
+    x.magic.enchanted
+      ? Math.max(
+          x.magic.defense,
+          attackerHasMagic && x.magic.effectId === "Колокольчики" ? 2 : 0,
+        )
+      : 0;
+  const magicDefense = Math.max(0, ...physicalActive.map(magicDefenseOf));
+  const magicalRight = physicalActive.some(
+    (x) => x.magic.enchanted && x.magic.grantsDefense,
   );
-  const magicalRight = physicalActive.some((x) => x.magic.grantsDefense);
   const magicSave = savingBonus(c, "magic").bonus;
   if (context === "special-piercing") {
     const magicalArmor = [armor, shieldApplies ? shield : undefined].filter(
@@ -128,11 +129,7 @@ export function defense(
     });
   if (magicDefense) {
     const source = physicalActive.find(
-      (x) =>
-        Math.max(
-          x.magic.defense,
-          attackerHasMagic && x.magic.effectId === "Колокольчики" ? 2 : 0,
-        ) === magicDefense,
+      (x) => magicDefenseOf(x) === magicDefense,
     );
     components.push({
       name: source?.name ?? "Магическая защита",

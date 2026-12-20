@@ -6,7 +6,7 @@ import {
   sum,
 } from "../core";
 import { activeItems } from "../equipment/items";
-import { arts } from "./knowledge";
+import { arts, traditionMultiplier } from "./knowledge";
 import type { Spell } from "../../data";
 
 export function strainLimit(c: Character) {
@@ -14,6 +14,7 @@ export function strainLimit(c: Character) {
     activeYellow(c) ||
     activeItems(c).some(
       (x) =>
+        x.magic.enchanted &&
         (x.magic.effectId || x.name) === "Изумруд" &&
         x.magic.activeMode === "mind",
     );
@@ -33,7 +34,7 @@ export function itemPool(c: Character, item: Item) {
     p = item.magic;
   if (p.gift === "Меч заклинаний")
     return arts(c).some((x) => x.id === "sorcery") ? Math.ceil(limit / 2) : 0;
-  if (p.effectId === "Жёлтый" && p.activeMode === "yellow")
+  if (p.effectId === "Жёлтый" && p.enchanted && p.activeMode === "yellow")
     return Math.ceil(limit / 2);
   return p.poolKind === "half"
     ? Math.ceil(limit / 2)
@@ -50,8 +51,16 @@ export function itemPool(c: Character, item: Item) {
 export function assistanceAvailable(c: Character, item: Item) {
   if (!activeItems(c).some((x) => x.id === item.id)) return 0;
   const effect = item.magic.effectId || item.name;
-  if (effect === "Жёлтый" && item.magic.activeMode !== "yellow") return 0;
-  if (effect === "Жемчужина" && item.magic.activeMode !== "reserve") return 0;
+  if (
+    effect === "Жёлтый" &&
+    (!item.magic.enchanted || item.magic.activeMode !== "yellow")
+  )
+    return 0;
+  if (
+    effect === "Жемчужина" &&
+    (!item.magic.enchanted || item.magic.activeMode !== "reserve")
+  )
+    return 0;
   if (
     item.magic.gift === "Меч заклинаний" &&
     !arts(c).some((x) => x.id === "sorcery")
@@ -62,7 +71,11 @@ export function assistanceAvailable(c: Character, item: Item) {
     !arts(c).some((x) => x.id === "sorcery")
   )
     return 0;
-  if (effect === "Луна" && item.magic.activeMode === "discount")
+  if (
+    effect === "Луна" &&
+    item.magic.enchanted &&
+    item.magic.activeMode === "discount"
+  )
     return Infinity;
   return item.magic.poolKind !== "none" || item.magic.gift === "Меч заклинаний"
     ? Math.max(0, itemPool(c, item) - item.magic.poolUsed)
@@ -86,6 +99,49 @@ export function maintenanceReference(formula: Spell): string {
     paragraphs.find((x) => /поддержани/iu.test(x)) ?? ""
   );
 }
+/**
+ * Curated base maintenance costs for the special maintenance conditions found
+ * in formula descriptions. Kept explicit rather than parsed from prose so the
+ * path correction stays predictable.
+ */
+export const specialMaintenanceCosts = {
+  "special:ветер": {
+    base: 1,
+    per: "за следующий час поддержания парусов",
+  },
+  "common:подчинение-разума": {
+    base: 1,
+    per: "за каждую подчинённую цель каждые 24 часа",
+  },
+  "dark:управление-мёртвыми": {
+    base: 1,
+    per: "за каждое существо каждые 24 часа",
+  },
+  "song:песня-ветра": {
+    base: 1,
+    per: "за каждый следующий час поддержания ветра для парусов",
+  },
+  "common:телепатия-мысленные-удары": {
+    base: 0,
+    per: "дополнительное Напряжение не требуется",
+  },
+} as const;
+
+/** Short path correction for a special maintenance condition; empty when unchanged. */
+export function maintenanceCostNote(c: Character, formula: Spell): string {
+  const entry =
+    specialMaintenanceCosts[
+      formula.id as keyof typeof specialMaintenanceCosts
+    ];
+  if (!entry) return "";
+  const multiplier = traditionMultiplier(c, formula.group);
+  if (multiplier === null)
+    return "На выбранном колдовском пути поддержание этой формулы недоступно.";
+  if (multiplier === 1 || entry.base === 0) return "";
+  return `Поправка колдовского пути (×${multiplier}): поддержание — ${
+    entry.base * multiplier
+  } Напряжения ${entry.per} (базовая ${entry.base} × ${multiplier}).`;
+}
 export function addStrainIncrease(c: Character, reason: string) {
   if (!reason.trim())
     throw new Error("Запишите завершённую подготовку и решение Рефери.");
@@ -103,7 +159,7 @@ export function enchantmentUsage(c: Character) {
   return {
     annual: sum(
       c.magic.enchantments
-        .filter((x) => x.kind === "item")
+        .filter((x) => x.kind === "item" && !x.excluded)
         .map((x) => x.cost),
     ),
     focuses: sum(

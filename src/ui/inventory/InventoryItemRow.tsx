@@ -1,5 +1,8 @@
 import { editInventoryItem, setItemStatus } from "../../engine/equipment";
-import { refusesVoluntaryRemoval } from "../../engine/magic-items";
+import {
+  refusesVoluntaryRemoval,
+  setItemEnchanted,
+} from "../../engine/magic-items";
 import { MagicItemCard } from "../MagicItems";
 import { loadView } from "../../engine/expedition";
 import { ReceiveStockButton } from "../StockControls";
@@ -418,7 +421,7 @@ export function InventoryItemRow({
                 value={item.magic.enchanted}
                 onChange={(v) =>
                   edit(item.id, (x) => {
-                    x.magic.enchanted = v;
+                    setItemEnchanted(x, v);
                   })
                 }
               />

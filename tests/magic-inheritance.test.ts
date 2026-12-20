@@ -237,6 +237,7 @@ describe("Фэйри, стартовые формулы и ручной учёт
       cost: 3,
       completionDay: 0,
       active: false,
+      excluded: false,
       notes: "",
       pattern: "ᛏ",
     });

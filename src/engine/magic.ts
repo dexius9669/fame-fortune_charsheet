@@ -4,6 +4,8 @@ export {
   arts,
   syncArts,
   traditionMultiplier,
+  personalFormulaCosts,
+  type PersonalFormulaMode,
   faeSequence,
   formulaLearningErrors,
   starterFormulas,
@@ -14,6 +16,8 @@ export {
   assistanceAvailable,
   spellSaveModifier,
   maintenanceReference,
+  maintenanceCostNote,
+  specialMaintenanceCosts,
   addStrainIncrease,
   enchantmentUsage,
 } from "./magic/resources";
@@ -22,11 +26,16 @@ export {
   removeMagicEffect,
   type MagicEffect,
 } from "./magic/effects";
-export { normalizeMagicEffects } from "./magic/legacy";
+export {
+  normalizeMagicEffects,
+  hasLegacyMagicData,
+} from "./magic/legacy";
 export {
   permanentConsecrationCost,
   householdEnchantmentCosts,
   recordEnchantment,
+  setEnchantmentExcluded,
+  setEnchantmentActive,
   recordPermanentConsecration,
   dedicatedWeaponBonus,
   weaponAnnualCost,

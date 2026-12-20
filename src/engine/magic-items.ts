@@ -171,6 +171,30 @@ export function releaseGreenTalisman(c: Character, id: string, reason: string) {
   recordRuling(c, "Принудительное снятие Зелёного талисмана", reason);
   item.equipped = false;
 }
+/**
+ * Toggling the enchantment flag never revives an old temporary property.
+ * Removing it (or clearing a contradictory legacy state) also clears the
+ * temporary activation, while the item's name and user notes stay intact.
+ */
+export function setItemEnchanted(item: Item, enchanted: boolean) {
+  if (!enchanted || !item.magic.enchanted) {
+    item.magic.activeMode = "";
+    item.magic.remainingRounds = 0;
+  }
+  item.magic.enchanted = enchanted;
+}
+/** Legacy saves may contain enchanted=false together with a stale activeMode. */
+export function normalizeEnchantedItems(c: Character) {
+  if (!c || !Array.isArray(c.items)) return c;
+  for (const item of c.items) {
+    if (!item?.magic) continue;
+    if (!item.magic.enchanted) {
+      item.magic.activeMode = "";
+      item.magic.remainingRounds = 0;
+    }
+  }
+  return c;
+}
 export function magicDefinition(item: Item) {
   // A name alone never converts a custom object to a standard one.
   const id = item.magic.effectId;
@@ -260,14 +284,15 @@ function itemSaveContribution(
   context: SaveContext,
 ): { bonus: number; immune: boolean } {
   const id = x.magic.effectId,
-    save = x.magic.save;
+    save = x.magic.save,
+    activeMode = x.magic.enchanted ? x.magic.activeMode : "";
   const immune =
     (id === "Агат" && context === "poison") ||
     (id === "Жабий камень" && context === "curse") ||
     (id === "Воздух" && context === "soul") ||
     (id === "Топаз" && context === "fear") ||
     (id === "Алмаз" &&
-      x.magic.activeMode === "protection" &&
+      activeMode === "protection" &&
       ["madness", "illusion"].includes(context));
   let bonus = 0;
   if (["Колокольчики", "Жабий камень", "Воздух"].includes(id))
@@ -280,10 +305,10 @@ function itemSaveContribution(
     bonus = context === "lightning" ? Math.max(3, save) : save;
   else if (id === "Агат" && ["weather", "lightning"].includes(context))
     bonus = Math.max(2, save);
-  else if (id === "Бык" && !x.magic.activeMode) bonus = 0;
+  else if (id === "Бык" && !activeMode) bonus = 0;
   else if (
     id === "Бык" &&
-    x.magic.activeMode &&
+    activeMode &&
     ["weather", "lightning"].includes(context)
   )
     bonus = Math.max(1, save);

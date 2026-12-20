@@ -48,10 +48,35 @@ export function recordEnchantment(c: Character, input: EnchantmentInput) {
     cost: input.cost,
     completionDay: day,
     active: true,
+    excluded: false,
     notes: input.notes.trim(),
     pattern: input.pattern?.trim() ?? "",
   });
   return id;
+}
+
+/** Manual exclusion from the annual item total; the record stays in the journal. */
+export function setEnchantmentExcluded(
+  c: Character,
+  id: string,
+  excluded: boolean,
+) {
+  const record = c.magic.enchantments.find((x) => x.id === id);
+  if (!record) throw new Error("Запись зачарования не найдена.");
+  record.excluded = excluded;
+  return record;
+}
+
+/** Active flag only affects focus/ward upkeep accounting, not the annual item total. */
+export function setEnchantmentActive(
+  c: Character,
+  id: string,
+  active: boolean,
+) {
+  const record = c.magic.enchantments.find((x) => x.id === id);
+  if (!record) throw new Error("Запись зачарования не найдена.");
+  record.active = active;
+  return record;
 }
 
 export function recordPermanentConsecration(

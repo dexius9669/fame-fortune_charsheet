@@ -6,6 +6,7 @@ import {
   parseLegacyCollection,
   type LegacySelection,
 } from "./legacy";
+import { hasLegacyMagicData } from "../engine/magic/legacy";
 
 export { validateCharacter } from "./validation";
 export type { LegacySelection, LegacyCandidate } from "./legacy";
@@ -79,6 +80,11 @@ export function loadLocalSave(
     const version = (value as { version?: unknown }).version;
     if (version === 1) {
       const parsed = parseLegacyCollection(value);
+      // Check before validation: migration itself rewrites legacy magic
+      // fields in place, which would hide the risk.
+      const riskySingle =
+        parsed.characters.length === 1 &&
+        hasLegacyMagicData(parsed.characters[0]);
       const legacy = buildLegacySelection({
         characters: parsed.characters,
         activeId: parsed.activeId,
@@ -87,7 +93,10 @@ export function loadLocalSave(
         source: "storage",
         requireNonEmpty: false,
       });
-      if (legacy.characters.length <= 1)
+      // A single sheet without magic automation keeps the simple one-step
+      // launch. Legacy magic facts are rewritten, so the player sees the
+      // original bytes and confirms the transition first.
+      if (legacy.characters.length <= 1 && !riskySingle)
         return {
           kind: "legacy-auto",
           legacy,
@@ -104,6 +113,25 @@ export function loadLocalSave(
     if (version !== LOCAL_VERSION)
       throw new Error("Версия локального сохранения не поддерживается.");
     const parsed = localSaveSchema.parse(value);
+    if (parsed.character !== null && hasLegacyMagicData(parsed.character)) {
+      // A version 2 sheet saved by the old mechanical engine is still a
+      // rewrite of the player's data: require explicit confirmation and keep
+      // the original record downloadable until the new write succeeds.
+      const legacy = buildLegacySelection({
+        characters: [parsed.character],
+        activeId: (parsed.character as { id?: unknown }).id,
+        revision: parsed.revision,
+        raw,
+        source: "storage",
+        requireNonEmpty: false,
+      });
+      return {
+        kind: "legacy-select",
+        legacy,
+        raw,
+        warnings: legacy.warnings,
+      };
+    }
     const warnings: string[] = [];
     const character =
       parsed.character === null

@@ -7,6 +7,7 @@ import {
   type Character,
   type Coins,
   type Dice,
+  type Item,
   type Origin,
   type Trait,
 } from "../model/character";
@@ -164,20 +165,23 @@ export function baseScores(c: Character): Record<Trait, number> {
     traits.map((t) => [t, p[t] + c.traits.temporary[t]]),
   ) as Record<Trait, number>;
 }
+/** A worn magical item that can supply temporary or passive properties. */
+export function isActiveEnchantedItem(x: Item): boolean {
+  return (
+    x.location === "self" &&
+    x.status === "owned" &&
+    x.quantity > 0 &&
+    x.equipped &&
+    x.magic.enchanted
+  );
+}
 function effectiveScoresCore(
   c: Character,
   includeNaturalMaterials: boolean,
 ): Record<Trait, number> {
   const result = baseScores(c),
-    items = c.items.filter(
-      (x) =>
-        x.location === "self" &&
-        x.status === "owned" &&
-        x.quantity > 0 &&
-        x.equipped,
-    );
-  const has = (name: string) =>
-    items.some((x) => x.magic.enchanted && x.magic.effectId === name);
+    items = c.items.filter(isActiveEnchantedItem);
+  const has = (name: string) => items.some((x) => x.magic.effectId === name);
   const activated = (name: string, mode: string) =>
     items.some((x) => x.magic.effectId === name && x.magic.activeMode === mode);
   const blood = has("Кровь");
@@ -213,9 +217,7 @@ export function scores(c: Character): Record<Trait, number> {
 export function activeYellow(c: Character) {
   return c.items.some(
     (x) =>
-      x.equipped &&
-      x.location === "self" &&
-      x.status === "owned" &&
+      isActiveEnchantedItem(x) &&
       x.magic.effectId === "Жёлтый" &&
       x.magic.activeMode === "yellow",
   );

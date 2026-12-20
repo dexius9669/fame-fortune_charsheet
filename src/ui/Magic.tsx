@@ -2,7 +2,11 @@ import { ActiveEffects } from "./MagicEffects";
 import { formulaText, roundText } from "./text";
 import { useState } from "react";
 import { catalogs, groupNames, spellById, type Spell } from "../data";
-import { makeRecord, recordRuling } from "../model/character";
+import {
+  makeRecord,
+  recordRuling,
+  type Character,
+} from "../model/character";
 import { fmtDays } from "../engine/core";
 import { hasSorcery } from "../engine/magic-items";
 import { educationResult, makeStudy } from "../engine/education";
@@ -12,13 +16,18 @@ import {
   enchantmentUsage,
   formulaLearningErrors,
   knownSpells,
+  maintenanceCostNote,
   maintenanceReference,
   permanentConsecrationCost,
+  personalFormulaCosts,
   recordEnchantment,
   recordPermanentConsecration,
+  setEnchantmentActive,
+  setEnchantmentExcluded,
   starterFormulas,
   strainLimit,
   syncArts,
+  type PersonalFormulaMode,
 } from "../engine/magic";
 import {
   Check,
@@ -42,22 +51,43 @@ function spellModesText(s: Spell) {
     .join(" / ");
 }
 
-function SpellReference({ spell }: { spell: Spell }) {
+function personalModeText(m: PersonalFormulaMode) {
+  const timing = `${roundText(m.rounds)}${
+    m.save ? ` · спасбросок ${m.save}+` : " · без спасброска"
+  }`;
+  if (m.cost === null)
+    return `${m.base} Напр. (недоступно на выбранном пути) · ${timing}`;
+  const base =
+    m.multiplier && m.multiplier !== 1
+      ? ` (базовая ${m.base} × ${m.multiplier})`
+      : "";
+  return `${m.cost} Напр.${base} · ${timing}`;
+}
+
+function SpellReference({ spell, c }: { spell: Spell; c?: Character }) {
   const support = maintenanceReference(spell);
+  const personal = c ? personalFormulaCosts(c, spell) : null;
+  const note = c ? maintenanceCostNote(c, spell) : "";
   return (
     <>
       <p className="micro">
         {groupNames[spell.group]} · {spell.distance} · {spell.duration}
       </p>
-      <p>
-        Стоимость и время сотворения: {spellModesText(spell)}.
-      </p>
+      {personal ? (
+        <p>
+          Личная стоимость и время сотворения:{" "}
+          {personal.map((m) => personalModeText(m)).join(" / ")}.
+        </p>
+      ) : (
+        <p>Базовые стоимость и время сотворения: {spellModesText(spell)}.</p>
+      )}
       {support && (
         <p className="hint">
-          <b>Стоимость поддержания (справочно):</b>{" "}
+          <b>Стоимость поддержания (справочно):</b> базовая стоимость —{" "}
           {support.replace(/\*\*/g, "")}
         </p>
       )}
+      {note && <p className="hint">{note}</p>}
       <Rule title="Описание формулы" body={spell.body} />
     </>
   );
@@ -182,6 +212,7 @@ export function Magic({ c, change }: ScreenProps) {
     [enchantCost, setEnchantCost] = useState(1),
     [enchantKind, setEnchantKind] = useState("item"),
     [enchantPattern, setEnchantPattern] = useState(""),
+    [enchantDay, setEnchantDay] = useState(0),
     [enchantNotes, setEnchantNotes] = useState("");
   const [historicalMind, setHistoricalMind] = useState(10),
     [historicalLimit, setHistoricalLimit] = useState(3);
@@ -509,18 +540,24 @@ export function Magic({ c, change }: ScreenProps) {
       {known.length > 0 && (
         <Section title="Изученные формулы">
           <p className="hint">
-            Справка для стола: стоимость, время, описание и поддержание. Само
-            сотворение, цели, спасброски и оплата разрешаются за столом.
+            Личная стоимость указана с учётом колдовского пути; время
+            сотворения и спасбросок остаются базовыми. Само сотворение, цели и
+            оплата разрешаются за столом.
           </p>
           {known.map((id) => {
             const spell = spellById[id];
+            const personalSummary = personalFormulaCosts(c, spell)
+              .map((m) =>
+                m.cost === null ? "недоступно" : `${m.cost} Напр.`,
+              )
+              .join(" / ");
             return (
               <details key={id} className="spell">
                 <summary>
                   <span>{spell.name}</span>
-                  <small>{spell.modes.map((x) => x.cost).join(" / ")} Напр.</small>
+                  <small>{personalSummary}</small>
                 </summary>
-                <SpellReference spell={spell} />
+                <SpellReference spell={spell} c={c} />
               </details>
             );
           })}
@@ -571,7 +608,9 @@ export function Magic({ c, change }: ScreenProps) {
                     {learned && <b className="badge">изучено</b>}
                     {pending && <b className="badge">обучение</b>}
                   </span>
-                  <small>{s.modes.map((x) => x.cost).join(" / ")} Напр.</small>
+                  <small>
+                    базовая: {s.modes.map((x) => x.cost).join(" / ")} Напр.
+                  </small>
                 </summary>
                 <SpellReference spell={s} />
                 <div className="toolbar">
@@ -638,8 +677,9 @@ export function Magic({ c, change }: ScreenProps) {
               </span>
             </div>
             <p className="hint">
-              Годовой предел охватывает 365 дней личного времени. Записи старше
-              этого срока удаляйте вручную.
+              Годовой предел охватывает 365 дней личного времени. Работу можно
+              вручную исключить из годовой суммы отметкой в записи; сама запись
+              сохраняется.
             </p>
             <div className="fields two">
               <Field
@@ -666,6 +706,12 @@ export function Magic({ c, change }: ScreenProps) {
                 min={1}
                 onChange={setEnchantCost}
               />
+              <Num
+                label="День завершения (допустим 0)"
+                value={enchantDay}
+                min={0}
+                onChange={setEnchantDay}
+              />
               <Field
                 label="Начертание и магические знаки"
                 value={enchantPattern}
@@ -686,6 +732,7 @@ export function Magic({ c, change }: ScreenProps) {
                     name: enchantName,
                     kind: enchantKind as "item" | "focus" | "ward",
                     cost: enchantCost,
+                    completionDay: enchantDay,
                     notes: enchantNotes,
                     pattern: enchantPattern,
                   }),
@@ -715,34 +762,44 @@ export function Magic({ c, change }: ScreenProps) {
             {c.magic.enchantments.map((x) => (
               <details key={x.id}>
                 <summary>
-                  {x.name} · {x.cost} · {x.pattern}
+                  {x.name} · {x.cost} · день {x.completionDay}
+                  {x.pattern ? ` · ${x.pattern}` : ""}
+                  {x.kind === "item" && x.excluded
+                    ? " · исключено из годовой суммы"
+                    : ""}
                 </summary>
                 <p>{x.notes}</p>
-                <Check
-                  label="Зачарование или заряд действует"
-                  value={x.active}
-                  onChange={(v) =>
-                    change((d) => {
-                      d.magic.enchantments.find((y) => y.id === x.id)!.active =
-                        v;
-                    })
-                  }
-                />
-                <p className="hint">
-                  Прекращение или передача предмета не удаляет годовую запись
-                  раньше срока.
-                </p>
-                <button
-                  onClick={() =>
-                    change((d) => {
-                      d.magic.enchantments = d.magic.enchantments.filter(
-                        (y) => y.id !== x.id,
-                      );
-                    })
-                  }
-                >
-                  Удалить запись зачарования
-                </button>
+                {x.kind === "item" ? (
+                  <>
+                    <Check
+                      label="Исключить из годовой суммы (запись сохраняется)"
+                      value={x.excluded}
+                      onChange={(v) =>
+                        change((d) => setEnchantmentExcluded(d, x.id, v))
+                      }
+                    />
+                    <p className="hint">
+                      Прекращение или передача предмета не исключает годовую
+                      запись раньше срока. Исключённая работа остаётся в
+                      журнале.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <Check
+                      label="Зачарование или заряд действует"
+                      value={x.active}
+                      onChange={(v) =>
+                        change((d) => setEnchantmentActive(d, x.id, v))
+                      }
+                    />
+                    <p className="hint">
+                      Отметка «действует» учитывает постоянный фокус или
+                      охранный узор в текущем пределе; на годовую сумму
+                      предметов она не влияет.
+                    </p>
+                  </>
+                )}
               </details>
             ))}
           </details>

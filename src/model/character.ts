@@ -450,6 +450,7 @@ export const characterSchema = z
             cost: nonnegative,
             completionDay: nonnegative,
             active: z.boolean(),
+            excluded: z.boolean().default(false),
             notes: string,
             pattern: string,
           }),
