@@ -1,4 +1,5 @@
 import type { Character } from "../model/character";
+import { personCarrier } from "./logistics";
 
 /** A valid physical link is the source of truth, independent of temporary presence. */
 export function companionAssignment(c: Character, id: string) {
@@ -25,6 +26,18 @@ export function releaseTransport(c: Character, id: string) {
 export function normalizeHarness(c: Character) {
   if (!Array.isArray(c.companions)) return;
   for (const animal of c.companions) {
+    // XVIII-09: прежние записи людей не переписываются, кроме ссылки на
+    // отсутствующий транспорт: иначе лист не проходит проверку при импорте.
+    if (personCarrier(animal.kind)) {
+      if (
+        animal.draftFor &&
+        !c.companions.some(
+          (x) => x.id === animal.draftFor && x.kind === "transport",
+        )
+      )
+        releaseHarness(c, animal.id);
+      continue;
+    }
     if (!animal.draftFor) {
       if (animal.assignment === "draft") animal.assignment = "pack";
       continue;

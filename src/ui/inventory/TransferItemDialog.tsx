@@ -8,9 +8,11 @@ import {
   inventoryLoad,
   movement,
   owned,
+  personCarrier,
   transferStock,
 } from "../../engine/equipment";
 import { Modal, Num, type ScreenProps } from "../shared";
+import { porterLoadText } from "./presentation";
 
 export function TransferItemDialog({
   c,
@@ -89,7 +91,11 @@ export function TransferItemDialog({
                   }
                   const carrier = carrierLoads(copy).find((x) => x.id === id);
                   return carrier
-                    ? `${label}: ${carrier.load}/${carrier.capacity} · ${carrier.encumbranceName}`
+                    ? `${label}: ${
+                        personCarrier(carrier.kind)
+                          ? porterLoadText(carrier)
+                          : `${carrier.load}/${carrier.capacity} · ${carrier.encumbranceName}`
+                      }`
                     : `Хранилище: ${inventoryLoad(copy, id).load}`;
                 })
                 .join("; ");

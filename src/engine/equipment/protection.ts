@@ -10,7 +10,7 @@ import { activeItems, itemDefinition, owned } from "./items";
 import { strengthCategory, scores, modifiers, plus, sum } from "../core";
 import { savingBonus } from "../magic-items";
 import { movement } from "./load";
-import { carrierLoads } from "../logistics";
+import { carrierLoads, personCarrier } from "../logistics";
 
 export type { DefenseContext };
 /** Base defense never inherits opponent facts from a saved character. Contextual bonuses require explicit arguments. */
@@ -250,7 +250,13 @@ export function equipmentWarnings(c: Character) {
       warnings.push(
         `${carrier.name}: превышена безопасная вместимость транспорта.`,
       );
-  if (sum(c.companions.map((x) => (x.rider ? 1 : 0))) > 1)
+  if (
+    sum(
+      c.companions
+        .filter((x) => !personCarrier(x.kind))
+        .map((x) => (x.rider ? 1 : 0)),
+    ) > 1
+  )
     warnings.push("Одновременно выбран более чем один скакун для персонажа.");
   return warnings;
 }

@@ -8,6 +8,20 @@ import {
 
 export const burdenName = (rank: number, name: string) =>
   rank ? name : "Не обременён";
+/**
+ * XVIII-09: один результат Нагрузки человека для строки носильщика, сводки,
+ * переноса и магазина. Неизвестная Вместимость не показывает «0/0».
+ */
+export const porterLoadText = (x: {
+  load: number;
+  capacity: number;
+  capacityKnown: boolean;
+  rank: number;
+  encumbranceName: string;
+}) =>
+  `Нагрузка ${x.load}` +
+  (x.capacityKnown ? `/${x.capacity}` : "") +
+  (x.capacityKnown && x.rank > 0 ? ` · ${x.encumbranceName}` : "");
 export const inventoryLocations = (c: Character) => [
   { value: "self", label: "При себе" },
   { value: "stashed", label: "Хранилище" },

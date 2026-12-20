@@ -12,6 +12,7 @@ import {
   carrierLoads,
   isAccessible,
   mountCarrier,
+  personCarrier,
 } from "../../engine/equipment";
 import {
   Check,
@@ -43,7 +44,8 @@ export function InventoryCarriers({
     [removing, setRemoving] = useState(""),
     [feed, setFeed] = useState(""),
     [cargoOpen, setCargoOpen] = useState<string[]>([]);
-  const loads = carrierLoads(c);
+  // XVIII-09: люди ведутся в разделе «Носильщики», не в карточках животных.
+  const loads = carrierLoads(c).filter((x) => !personCarrier(x.kind));
   return (
     <>
       {loads.length > 0 && (
@@ -201,7 +203,7 @@ export function InventoryCarriers({
                 <summary>Подробнее · состояние и параметры</summary>
                 <div className="fields two">
                   <Field
-                    label="Имя носильщика"
+                    label="Имя животного или транспорта"
                     value={x.name}
                     onChange={(s) =>
                       change((d) => {
@@ -210,7 +212,7 @@ export function InventoryCarriers({
                     }
                   />
                   <Select
-                    label="Присутствие носильщика"
+                    label="Присутствие животного или транспорта"
                     value={x.presence ?? "party"}
                     options={[
                       { value: "party", label: "Сопровождает" },
@@ -226,7 +228,7 @@ export function InventoryCarriers({
                     }
                   />
                   <Select
-                    label="Назначение носильщика"
+                    label="Назначение животного или транспорта"
                     value={companionAssignment(c, x.id)}
                     options={[
                       { value: "pack", label: "Вьючное" },
@@ -244,7 +246,7 @@ export function InventoryCarriers({
                   />
                   {(
                     [
-                      ["capacity", "Вместимость носильщика"],
+                      ["capacity", "Вместимость животного или транспорта"],
                       ["speed", "Походная скорость, гексов в день"],
                       ["roundSpeed", "Скорость, метров в раунд"],
                       ["feed", "Корм, предметов в сутки"],
@@ -306,7 +308,7 @@ export function InventoryCarriers({
                   {(["gold", "silver", "bronze"] as const).map((metal) => (
                     <Num
                       key={metal}
-                      label={`${{ gold: "Золотые", silver: "Серебряные", bronze: "Бронзовые" }[metal]} монеты носильщика`}
+                      label={`${{ gold: "Золотые", silver: "Серебряные", bronze: "Бронзовые" }[metal]} монеты животного или транспорта`}
                       value={x.coins[metal]}
                       min={0}
                       onChange={(n) =>
@@ -320,7 +322,7 @@ export function InventoryCarriers({
                   ))}
                 </div>
                 <Field
-                  label="Состояние и заметки носильщика"
+                  label="Состояние и заметки животного или транспорта"
                   value={x.notes}
                   multiline
                   onChange={(s) =>

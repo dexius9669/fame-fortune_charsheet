@@ -18,6 +18,7 @@ import {
   makeItem,
   makePrimary,
   movement,
+  personCarrier,
   returnPurchase,
   scores,
 } from "../engine/equipment";
@@ -46,7 +47,7 @@ import {
 } from "../presentation/shop";
 import { gearHelp } from "../presentation/gear";
 import { undoPurchasePack } from "../engine/equipment";
-import { burdenName } from "./inventory/presentation";
+import { burdenName, porterLoadText } from "./inventory/presentation";
 
 export function travelRecommendations(c: ScreenProps["c"]) {
   return recommendations(c).map((x) => x.text);
@@ -68,7 +69,11 @@ export function purchasePreview(
   return (
     `После покупки: при себе ${next.load}/${next.capacity} · ${burdenName(next.rank, next.name)}` +
     (carrier
-      ? ` · ${carrier.name} ${carrier.load}/${carrier.capacity} · ${burdenName(carrier.rank, carrier.encumbranceName)}${carrier.unsafe ? " · Превышена безопасная вместимость транспорта" : ""}`
+      ? ` · ${carrier.name} ${
+          personCarrier(carrier.kind)
+            ? porterLoadText(carrier)
+            : `${carrier.load}/${carrier.capacity} · ${burdenName(carrier.rank, carrier.encumbranceName)}${carrier.unsafe ? " · Превышена безопасная вместимость транспорта" : ""}`
+        }`
       : "")
   );
 }
@@ -167,7 +172,11 @@ function ShopContent({
             { value: "stashed", label: "Хранилище" },
             ...carrierLoads(c).map((x) => ({
               value: x.id,
-              label: `${x.name} — ${x.load}/${x.capacity}`,
+              label: `${x.name} — ${
+                personCarrier(x.kind)
+                  ? porterLoadText(x)
+                  : `${x.load}/${x.capacity}`
+              }`,
             })),
           ]}
           onChange={setDestination}

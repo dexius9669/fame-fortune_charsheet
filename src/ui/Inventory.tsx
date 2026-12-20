@@ -1,5 +1,6 @@
 import { InventoryWallet } from "./inventory/InventoryWallet";
 import { InventoryCarriers } from "./inventory/InventoryCarriers";
+import { InventoryPorters } from "./inventory/InventoryPorters";
 import { InventoryStockGroup } from "./inventory/InventoryStockGroup";
 import { LogisticsSummary } from "./inventory/LogisticsSummary";
 import {
@@ -173,6 +174,12 @@ export function Inventory(props: ScreenProps) {
             ))}
         </details>
       </Section>
+      <InventoryPorters
+        {...props}
+        carriers={carriers}
+        rows={rows}
+        renderStock={renderStock}
+      />
       <InventoryCarriers
         {...props}
         carriers={carriers}

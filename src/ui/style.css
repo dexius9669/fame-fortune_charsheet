@@ -1518,6 +1518,61 @@ dl.trait-table {
   font-weight: 700;
 }
 
+/* XVIII-09: одна строка на человека в разделе «Носильщики». */
+.porter-row {
+  padding: var(--s2) var(--s3);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface-2);
+  margin: var(--s2) 0;
+}
+
+.porter-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+  overflow-wrap: anywhere;
+}
+
+.porter-name {
+  font-size: var(--text-lg);
+  overflow-wrap: anywhere;
+}
+
+.porter-load {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.porter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-top: var(--s2);
+}
+
+.porter-actions button {
+  min-height: var(--control-h);
+  font-size: var(--text-sm);
+}
+
+.porter-edit {
+  margin-top: var(--s2);
+  padding-top: var(--s2);
+  border-top: var(--border-w) solid var(--border);
+}
+
+.porter-cargo {
+  margin-top: var(--s2);
+  border-top: var(--border-w) solid var(--border);
+}
+
+.porter-cargo h4 {
+  margin: var(--s2) 0 var(--s1);
+}
+
 .transfer-destinations {
   display: grid;
   gap: var(--s2);
@@ -2998,6 +3053,14 @@ dialog::backdrop {
   }
 
   .carrier-actions button {
+    font-size: var(--text-xs);
+  }
+
+  .porter-line {
+    gap: var(--s1);
+  }
+
+  .porter-actions button {
     font-size: var(--text-xs);
   }
 

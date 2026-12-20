@@ -14,9 +14,38 @@ import {
 } from "./equipment/items";
 import { sum } from "./core";
 
+/** XVIII-09: человек — любая запись спутника, кроме животного и транспорта. */
+export function personCarrier(kind: string) {
+  return kind !== "animal" && kind !== "transport";
+}
 export function carrierLoads(c: Character) {
   const loads = c.companions.map((carrier) => {
     const cargo = inventoryLoad(c, carrier.id);
+    const capacityKnown = carrier.capacity > 0;
+    if (personCarrier(carrier.kind)) {
+      // XVIII-09: у человека считается только его груз, доли и монеты.
+      // Сохранённые признаки всадника, пассажиров и доспеха не применяются,
+      // а неизвестная Вместимость не даёт выдуманной степени ограничения.
+      const load = cargo.load;
+      const state = capacityKnown
+        ? encumbrance(load, carrier.capacity)
+        : { name: "Обычное", rank: 0, factor: 1 };
+      return {
+        ...carrier,
+        load,
+        unknown: cargo.unknown,
+        riderLoad: 0,
+        encumbranceName: state.name,
+        rank: state.rank,
+        factor: state.factor,
+        actualSpeed: 0,
+        actualRoundSpeed: 0,
+        run: null,
+        present: (carrier.presence ?? "party") === "party",
+        unsafe: false,
+        capacityKnown,
+      };
+    }
     const rider = carrier.rider ? 10 + inventoryLoad(c, "self", true).load : 0;
     const load =
       cargo.load +
@@ -40,6 +69,7 @@ export function carrierLoads(c: Character) {
       run: state.rank >= 2 ? null : carrier.roundSpeed * 2 * state.factor,
       present: (carrier.presence ?? "party") === "party",
       unsafe: carrier.kind === "transport" && load > carrier.capacity,
+      capacityKnown,
     };
   });
   for (const transport of loads.filter((x) => x.kind === "transport")) {
@@ -149,7 +179,10 @@ export function logisticsWarnings(c: Character) {
   return logisticsRecommendations(c).map((x) => x.text);
 }
 export function partyMovement(c: Character) {
-  const loads = carrierLoads(c).filter((x) => x.present);
+  // Люди не ограничивают скорость отряда и не дают транспортных запретов.
+  const loads = carrierLoads(c).filter(
+    (x) => x.present && !personCarrier(x.kind),
+  );
   const riding = loads.find((x) => x.rider);
   const speeds = [riding ? riding.actualSpeed : movement(c).day];
   const restrictions: string[] = [];

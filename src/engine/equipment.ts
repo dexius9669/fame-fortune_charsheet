@@ -32,6 +32,7 @@ export {
   removeCarrier,
   clearFeedAssignments,
   mountCarrier,
+  carrierHasCargo,
   coinWallets,
   moveCoins,
   transferStock,
@@ -83,6 +84,7 @@ export {
 } from "./health";
 export {
   carrierLoads,
+  personCarrier,
   logistics,
   logisticsWarnings,
   partyMovement,

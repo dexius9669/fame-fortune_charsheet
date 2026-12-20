@@ -25,6 +25,7 @@ import {
 } from "./inventory";
 import { releaseTransport } from "../harness";
 import { refusesVoluntaryRemoval } from "../magic-items";
+import { personCarrier } from "../logistics";
 
 function autoFill(c: Character, kind: string) {
   for (const target of [...owned(c)])
@@ -340,7 +341,8 @@ export function sellItem(c: Character, id: string, price: number) {
 /**
  * Продажа носильщика: груз и монеты переносятся к новому месту, введённые
  * бронзовые зачисляются как есть. Сумма проверяется до любых изменений листа.
- * Единственный путь для диалога удаления носильщика.
+ * Единственный путь для диалога удаления животного или транспорта: людей не
+ * продают, их удаляет removeCarrier без выручки.
  */
 export function sellCarrier(
   c: Character,
@@ -349,6 +351,9 @@ export function sellCarrier(
   lost = false,
   price = 0,
 ) {
+  const carrier = c.companions.find((x) => x.id === id);
+  if (carrier && personCarrier(carrier.kind))
+    throw new Error("Людей не продают: удалите носильщика без выручки.");
   if (!Number.isSafeInteger(price) || price < 0)
     throw new Error("Укажите фактическую неотрицательную цену.");
   removeCarrier(c, id, destination, lost);

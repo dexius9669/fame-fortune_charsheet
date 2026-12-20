@@ -22,6 +22,7 @@ import {
 import { refusesVoluntaryRemoval } from "../magic-items";
 import { coinCount, sum } from "../core";
 import { releaseTransport } from "../harness";
+import { personCarrier } from "../logistics";
 
 export function splitItem(c: Character, id: string, quantity: number) {
   const item = c.items.find((x) => x.id === id);
@@ -195,6 +196,18 @@ export function clearFeedAssignments(
   for (const item of c.items)
     if (item.feedFor && ids.has(item.feedFor)) delete item.feedFor;
 }
+/** XVIII-09: есть ли у носильщика вещи, доли, кошелёк или монеты. */
+export function carrierHasCargo(c: Character, id: string) {
+  const carrier = c.companions.find((x) => x.id === id);
+  return (
+    c.items.some((x) => x.location === id || x.sharedWith.includes(id)) ||
+    c.moneyLocation === id ||
+    (c.coinPiles ?? []).some(
+      (x) => x.location === id && coinCount(x.coins) > 0,
+    ) ||
+    (!!carrier && coinCount(carrier.coins) > 0)
+  );
+}
 export function removeCarrier(
   c: Character,
   id: string,
@@ -239,11 +252,18 @@ export function removeCarrier(
 }
 export function mountCarrier(c: Character, id: string, riding: boolean) {
   const carrier = c.companions.find((x) => x.id === id);
+  if (carrier && personCarrier(carrier.kind))
+    throw new Error(
+      "На человека нельзя сесть верхом: выберите животное или транспорт.",
+    );
   if (!carrier || !isAccessible(c, id))
     throw new Error("Носильщик сейчас недоступен.");
   if (riding && carrier.draftFor)
     throw new Error("Сначала распрягите животное.");
-  if (riding) for (const other of c.companions) other.rider = false;
+  // Люди не бывают верховыми: их сохранённые признаки не переписываются.
+  if (riding)
+    for (const other of c.companions)
+      if (!personCarrier(other.kind)) other.rider = false;
   carrier.rider = riding;
   if (riding) carrier.assignment = "mount";
   else if (carrier.assignment === "mount") carrier.assignment = "pack";
