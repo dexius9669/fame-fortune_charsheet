@@ -1,150 +1,119 @@
-import { ageText } from "./text";
-import { MagicItemCard } from "./MagicItems";
-import { inheritanceMoney, rollInheritance } from "../engine/inheritance";
-import { formatMoney } from "../engine/core";
+import {
+  formatInheritanceSilver,
+  inheritanceItems,
+  inheritanceItemsMissing,
+  inheritanceMoney,
+  rollInheritance,
+} from "../engine/inheritance";
+import {
+  ageDetermined,
+  ageLossRequired,
+  sum,
+} from "../engine/core";
+import { physicalTraits, type Item } from "../model/character";
+import { itemDefinition } from "../engine/equipment/items";
 import { Field, Section, type ScreenProps } from "./shared";
-import { MagicItemEditor } from "./inventory/MagicItemEditor";
+
+function inheritedItemText(item: Item) {
+  const category = itemDefinition(item)?.category;
+  if (category === "weapon") {
+    const parts = [item.name, `Б ${item.magic.B}`];
+    if (item.magic.gift) parts.push(`дар «${item.magic.gift}»`);
+    return parts.join(" · ");
+  }
+  if (category === "armor" || category === "shield")
+    return `${item.name} · М ${item.magic.M}`;
+  return item.name;
+}
 
 export function Inheritance(props: ScreenProps) {
   const { c, change } = props;
-  const inheritance = c.generation.inheritance,
-    items = c.items.filter((x) =>
-      inheritance.itemIds.length
-        ? inheritance.itemIds.includes(x.id)
-        : x.magic.enchanted && x.paidBronze === 0,
-    );
+  const required = ageLossRequired(c),
+    allocated = sum(physicalTraits.map((t) => c.traits.ageLoss[t]));
+  if (
+    !c.generation.doubled ||
+    !ageDetermined(c) ||
+    allocated !== required
+  )
+    return null;
+  const inheritance = c.generation.inheritance;
+  const waiting = !!inheritance.pending && !inheritance.resolution.trim();
+  const resolved = !!inheritance.pending && !!inheritance.resolution.trim();
+  const items = inheritanceItems(c);
+  const money = inheritanceMoney(c);
   return (
     <Section title="Наследство">
       {!inheritance.checked && (
-        <p>
-          Проверка доступна только при однократном удвоении возраста до
-          завершения создания. При 8+ наследство получено; результат 7 зависит
-          от возраста.
-        </p>
-      )}
-      {!inheritance.checked && (
         <button
           className="primary"
-          disabled={!c.generation.doubled || inheritance.checked}
+          disabled={!c.generation.doubled}
           onClick={() => change((d) => rollInheritance(d))}
         >
-          {inheritance.checked
-            ? "Проверка уже проведена"
-            : "Провести одну проверку наследства"}
+          Проверить наследство
         </button>
-      )}
-      {!c.generation.doubled && (
-        <p className="hint">
-          Возраст не удваивался: права на проверку наследства нет.
-        </p>
       )}
       {inheritance.checked && (
         <>
           <h3>
             {inheritance.received
               ? "Наследство получено"
-              : inheritance.pending
+              : waiting
                 ? "Требуется решение Рефери"
                 : "Наследства нет"}
           </h3>
-          <details>
-            <summary>
-              История наследства · броски и разрешение результатов
-            </summary>
-            <p>
-              Возраст при проверке: {ageText(inheritance.age)}. Категория
-              таблицы: {inheritance.category ?? "—"}.
-            </p>
-            {inheritance.resolution && <p>{inheritance.resolution}</p>}
-            <table>
-              <thead>
-                <tr>
-                  <th>Проверка</th>
-                  <th>Кости</th>
-                </tr>
-              </thead>
-              <tbody>
-                {inheritance.rolls.map((r, i) => (
-                  <tr key={i}>
-                    <td>{r.label}</td>
-                    <td>{r.dice.join(" + ")}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </details>
+          {inheritance.received && (
+            <>
+              {(money > 0 || items.length > 0) && (
+                <ul className="inheritance-summary">
+                  {money > 0 && <li>{formatInheritanceSilver(money)}</li>}
+                  {items.map((item) => (
+                    <li key={item.id}>{inheritedItemText(item)}</li>
+                  ))}
+                </ul>
+              )}
+              {inheritanceItemsMissing(c) && <p>См. Снаряжение</p>}
+              <div className="fields two">
+                <Field
+                  label="Прежний владелец"
+                  value={inheritance.owner}
+                  onChange={(s) =>
+                    change((d) => {
+                      d.generation.inheritance.owner = s;
+                    })
+                  }
+                />
+                <Field
+                  label="Обстоятельства получения"
+                  value={inheritance.circumstances}
+                  multiline
+                  onChange={(s) =>
+                    change((d) => {
+                      d.generation.inheritance.circumstances = s;
+                    })
+                  }
+                />
+              </div>
+            </>
+          )}
+          {!inheritance.received && inheritance.pending && (
+            <div className="warning">
+              <p>
+                {resolved ? "Решение Рефери записано" : inheritance.pending}
+              </p>
+              <Field
+                label="Решение Рефери по исключению наследства"
+                value={inheritance.resolution}
+                multiline
+                onChange={(s) =>
+                  change((d) => {
+                    d.generation.inheritance.resolution = s;
+                  })
+                }
+              />
+            </div>
+          )}
         </>
       )}
-      {inheritance.received && (
-        <>
-          <ul>
-            {inheritanceMoney(c) > 0 && (
-              <li>{formatMoney(inheritanceMoney(c))}</li>
-            )}
-          </ul>
-          <p className="hint">
-            Имущество и деньги уже добавлены. Вы можете выбрать образование с
-            учётом наследства.
-          </p>
-        </>
-      )}
-      {inheritance.received && (
-        <div className="fields two">
-          <Field
-            label="Прежний владелец наследства"
-            value={inheritance.owner}
-            onChange={(s) =>
-              change((d) => {
-                d.generation.inheritance.owner = s;
-              })
-            }
-          />
-          <Field
-            label="Обстоятельства получения наследства"
-            value={inheritance.circumstances}
-            multiline
-            onChange={(s) =>
-              change((d) => {
-                d.generation.inheritance.circumstances = s;
-              })
-            }
-          />
-        </div>
-      )}
-      {inheritance.pending && (
-        <div className="warning">
-          <p>{inheritance.pending}</p>
-          <Field
-            label="Решение Рефери по исключению наследства"
-            value={inheritance.resolution}
-            multiline
-            onChange={(s) =>
-              change((d) => {
-                d.generation.inheritance.resolution = s;
-              })
-            }
-          />
-          <p className="hint">
-            Согласованное имущество добавляется отдельно. Приложение не заменяет
-            выпавшую награду произвольным результатом.
-          </p>
-        </div>
-      )}
-      {items.map((item) => (
-        <MagicItemCard
-          key={item.id}
-          {...props}
-          item={item}
-          edit={
-            <MagicItemEditor
-              item={item}
-              edit={(fn) =>
-                change((d) => fn(d.items.find((x) => x.id === item.id)!))
-              }
-            />
-          }
-        />
-      ))}
     </Section>
   );
 }

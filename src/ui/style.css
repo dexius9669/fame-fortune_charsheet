@@ -1075,6 +1075,16 @@ dl.trait-table {
   padding-left: var(--s5);
 }
 
+.inheritance-summary {
+  margin: var(--s2) 0;
+  padding-left: var(--s5);
+  overflow-wrap: anywhere;
+}
+
+.inheritance-summary li {
+  margin: var(--s1) 0;
+}
+
 .error-banner {
   display: flex;
   align-items: flex-start;

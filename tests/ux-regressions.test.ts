@@ -161,6 +161,7 @@ describe("Миграция 1 → 2", () => {
       const c = validateCharacter(old);
       expect(c.items).toHaveLength(1);
       expect(c.generation.inheritance.pending).toBe("");
+      expect(c.generation.inheritance.itemIds).toEqual([c.items[0].id]);
       expect(c.items[0].magic.gift).toBe("Меч заклинаний");
       expect(c.items[0].magic.profilePending).toBe(true);
       expect(validateCharacter(c)).toEqual(c);
@@ -169,6 +170,44 @@ describe("Миграция 1 → 2", () => {
       expect(c.generation.inheritance.rolls).toEqual(
         old.generation.inheritance.rolls,
       );
+    } finally {
+      random.mockRestore();
+    }
+  });
+  it("связывает существующий меч заклинаний без второй копии и чужих связей", () => {
+    const base = person();
+    const existing = generateSword(
+      base,
+      randomDice(4, 3, 4, 3, 2, 2, 2),
+      () => {},
+      true,
+    );
+    existing.id = "existing-spell-sword";
+    const unrelated = makeItem("dagger");
+    unrelated.id = "legacy-dagger";
+    base.items.push(unrelated, existing);
+    const old = oldState(base);
+    old.step = 5;
+    old.generation.doubled = true;
+    old.generation.inheritance = {
+      ...old.generation.inheritance,
+      checked: true,
+      received: true,
+      category: 12,
+      pending:
+        "Выпал меч заклинаний, доступный только Заклинателю. Награда не заменена; требуется решение Рефери.",
+    };
+    const random = vi.spyOn(Math, "random").mockImplementation(() => {
+      throw new Error("Нельзя бросать при миграции");
+    });
+    try {
+      const c = validateCharacter(old);
+      expect(c.items).toHaveLength(2);
+      expect(c.items.filter((x) => x.magic.gift === "Меч заклинаний")).toHaveLength(1);
+      expect(c.generation.inheritance.itemIds).toEqual(["existing-spell-sword"]);
+      expect(c.generation.inheritance.pending).toBe("");
+      expect(validateCharacter(c)).toEqual(c);
+      expect(random).not.toHaveBeenCalled();
     } finally {
       random.mockRestore();
     }

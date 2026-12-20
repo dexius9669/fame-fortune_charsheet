@@ -28,6 +28,7 @@ import {
 } from "../src/engine/core";
 import { educationResult, makeStudy } from "../src/engine/education";
 import { makeItem } from "../src/engine/equipment";
+import { rollInheritance } from "../src/engine/inheritance";
 import {
   createCharacter,
   creationStages,
@@ -127,13 +128,6 @@ describe("Ошибки создания принадлежат этапам не
       stage: "origin",
       change: (c) => {
         c.generation.doubled = true;
-      },
-    },
-    {
-      code: "inheritance_details_required",
-      stage: "origin",
-      change: (c) => {
-        c.generation.inheritance.received = true;
       },
     },
     {
@@ -246,6 +240,50 @@ describe("Ошибки создания принадлежат этапам не
     expect(creationStepStatus(c)).toEqual([true, true, true, true, true]);
     expect(() => finishCreation(c)).not.toThrow();
     expect(c.mode).toBe("campaign");
+  });
+
+  it("успешное наследство с пустыми необязательными полями не блокирует шаг и завершение", () => {
+    const c = readyCharacter();
+    doubleAge(c);
+    c.traits.ageLoss.strength = 1;
+    c.traits.ageLoss.dexterity = 1;
+    rollInheritance(c, dice(4, 4, 4, 4, 6, 6).random);
+    expect(c.generation.inheritance.checked).toBe(true);
+    expect(c.generation.inheritance.received).toBe(true);
+    expect(c.generation.inheritance.owner).toBe("");
+    expect(c.generation.inheritance.circumstances).toBe("");
+    expect(codes(c, "origin")).toEqual([]);
+    expect(creationIssues(c).map((issue) => issue.code)).not.toContain(
+      "inheritance_details_required",
+    );
+    expect(creationStepStatus(c)).toEqual([true, true, true, true, true]);
+    expect(() => finishCreation(c)).not.toThrow();
+    expect(c.mode).toBe("campaign");
+    expect(c.generation.inheritance.owner).toBe("");
+    expect(c.generation.inheritance.circumstances).toBe("");
+  });
+
+  it("устаревший pending при полученном наследстве не блокирует шаг и завершение", () => {
+    const c = readyCharacter();
+    c.generation.inheritance.received = true;
+    c.generation.inheritance.pending = "Устаревшее решение Рефери.";
+    expect(codes(c, "origin")).not.toContain("inheritance_resolution_required");
+    expect(creationIssues(c)).toEqual([]);
+    expect(() => finishCreation(c)).not.toThrow();
+    expect(c.mode).toBe("campaign");
+  });
+
+  it("pending без полученного наследства по-прежнему требует решение Рефери", () => {
+    const c = readyCharacter();
+    c.generation.inheritance.received = false;
+    c.generation.inheritance.pending = "Требуется решение Рефери.";
+    expect(creationIssues(c)).toContainEqual(
+      expect.objectContaining({
+        code: "inheritance_resolution_required",
+        stage: "origin",
+      }),
+    );
+    expect(() => finishCreation(c)).toThrow("Требуется решение Рефери.");
   });
 
   it("повышение Силы при удвоенном возрасте блокирует происхождение и завершение", () => {

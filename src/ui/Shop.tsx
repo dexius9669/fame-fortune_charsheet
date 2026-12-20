@@ -21,7 +21,10 @@ import {
   returnPurchase,
   scores,
 } from "../engine/equipment";
-import { inheritanceMoney } from "../engine/inheritance";
+import {
+  formatInheritanceSilver,
+  inheritanceMoney,
+} from "../engine/inheritance";
 import {
   Check,
   Field,
@@ -186,7 +189,8 @@ function ShopContent({
           </button>
           {inheritanceMoney(c) > 0 && (
             <p className="hint">
-              Наследство уже учтено: {formatMoney(inheritanceMoney(c))}.
+              Наследство уже учтено:{" "}
+              {formatInheritanceSilver(inheritanceMoney(c))}
             </p>
           )}
         </div>
@@ -201,7 +205,7 @@ function ShopContent({
               : c.generation.manual
                 ? "введён вручную"
                 : "не определён"}{" "}
-            · Наследство: {formatMoney(inheritanceMoney(c))} · Потрачено:{" "}
+            · Наследство: {formatInheritanceSilver(inheritanceMoney(c))} · Потрачено:{" "}
             {formatMoney(sum(c.items.map((x) => x.paidBronze)))}
           </p>
           {receipts.map((r) => (

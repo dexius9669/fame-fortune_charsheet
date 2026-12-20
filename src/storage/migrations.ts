@@ -140,11 +140,14 @@ const migrations: Record<number, Migration> = {
       ) &&
       Array.isArray(value.items)
     ) {
-      const alreadyExists = value.items.some(
+      const existing = value.items.find(
         (x) =>
           (x as { magic?: { gift?: string } }).magic?.gift === "Меч заклинаний",
-      );
-      if (!alreadyExists) {
+      ) as { id?: unknown } | undefined;
+      let swordId: string;
+      if (existing) {
+        swordId = String(existing.id);
+      } else {
         const sword = makeItem("shortsword");
         // Missing historical properties were never rolled by the old engine.
         // Do not invent them during a deterministic migration.
@@ -174,7 +177,13 @@ const migrations: Record<number, Migration> = {
         sword.notes =
           "Восстановлен прежний результат наследства без новых бросков. Исходная версия не определила профиль клинка, Б, металл, интеллект и запреты; уточните эти свойства с Рефери. Право владения от образования не зависит.";
         value.items.push(sword);
+        swordId = sword.id;
       }
+      const linked = Array.isArray(inheritance.itemIds)
+        ? inheritance.itemIds.filter((x): x is string => typeof x === "string")
+        : [];
+      if (!linked.includes(swordId)) linked.push(swordId);
+      inheritance.itemIds = [...new Set(linked)];
       inheritance.pending = "";
       inheritance.resolution = [
         inheritance.resolution,

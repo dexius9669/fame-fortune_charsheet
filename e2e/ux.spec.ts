@@ -154,7 +154,7 @@ test("B: возраст, раннее наследство, связанные �
     .click();
   await expect(
     page.getByRole("button", {
-      name: "Провести одну проверку наследства",
+      name: "Проверить наследство",
       exact: true,
     }),
   ).toHaveCount(0);
@@ -169,17 +169,27 @@ test("B: возраст, раннее наследство, связанные �
   });
   await page
     .getByRole("button", {
-      name: "Провести одну проверку наследства",
+      name: "Проверить наследство",
       exact: true,
     })
     .click();
   await expect(
     page.getByRole("heading", { name: "Наследство получено", exact: true }),
   ).toBeVisible();
-  await page.getByLabel("Прежний владелец наследства").fill("Отец");
-  await page
-    .getByLabel("Обстоятельства получения наследства")
+  const inheritance = page.locator("section.section").filter({
+    has: page.getByRole("heading", { name: "Наследство", exact: true }),
+  });
+  await expect(inheritance.locator("ul.inheritance-summary > li")).toHaveText([
+    "80 сер.",
+  ]);
+  await inheritance
+    .getByLabel("Прежний владелец", { exact: true })
+    .fill("Отец");
+  await inheritance
+    .getByLabel("Обстоятельства получения", { exact: true })
     .fill("Семейное имущество");
+  await expect(inheritance.locator("details, table")).toHaveCount(0);
+  await expect(inheritance.locator(".magic-item-card")).toHaveCount(0);
   const inherited = (await saved(page)).generation.inheritance;
   await page
     .getByRole("button", { name: "3 Образование", exact: true })
@@ -222,7 +232,7 @@ test("B: возраст, раннее наследство, связанные �
   expect((await saved(page)).generation.inheritance).toEqual(inherited);
   await expect(
     page.getByRole("button", {
-      name: "Провести одну проверку наследства",
+      name: "Проверить наследство",
       exact: true,
     }),
   ).toHaveCount(0);

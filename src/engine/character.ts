@@ -44,7 +44,6 @@ export type CreationIssueCode =
   | "capital_roll_required"
   | "inheritance_check_required"
   | "inheritance_resolution_required"
-  | "inheritance_details_required"
   | "initial_formulas_required"
   | "item_definition_missing"
   | `education.${EducationIssueCode}`;
@@ -172,17 +171,12 @@ export function creationIssues(c: Character): CreationIssue[] {
       "Проведите однократную проверку наследства.",
     );
   const inheritance = c.generation.inheritance;
-  if (inheritance.pending && !inheritance.resolution.trim())
-    add("inheritance_resolution_required", "origin", inheritance.pending);
   if (
-    inheritance.received &&
-    (!inheritance.owner.trim() || !inheritance.circumstances.trim())
+    !inheritance.received &&
+    inheritance.pending &&
+    !inheritance.resolution.trim()
   )
-    add(
-      "inheritance_details_required",
-      "origin",
-      "Назовите прежнего владельца наследства и обстоятельства его получения.",
-    );
+    add("inheritance_resolution_required", "origin", inheritance.pending);
   if (arts(c).some((x) => x.id === "sorcery")) {
     const initial = knownSpells(c).filter(
       (x) =>
