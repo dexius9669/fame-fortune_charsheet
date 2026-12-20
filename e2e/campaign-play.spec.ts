@@ -3,14 +3,17 @@ import {
   savedCharacter as saved,
   storedDocument,
   uploadJson,
+  waitForSaved,
   waitForSavedCharacter,
 } from "./helpers";
 import { test, expect, type Page, type Browser } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { STORAGE_KEY, parseCharacterJson } from "../src/storage";
-import { movement } from "../src/engine/equipment";
+import { equip, makeItem, movement } from "../src/engine/equipment";
 import { moneyValue } from "../src/engine/core";
 import { gearById } from "../src/data";
+import { person } from "../tests/helpers";
+import { caster, charm } from "../tests/viii-1-helpers";
 
 test.beforeEach(({ page }) => {
   page.setDefaultTimeout(10_000);
@@ -97,29 +100,45 @@ test("C/D: Альберт — оружие, щит, боеприпасы, Тур
     .getByRole("button", { name: "Подготовить щит", exact: true })
     .click();
   const tour = c.items.find((x) => x.name === "Турмалин")!;
-  const card = page.locator(`[data-magic-item="${tour.id}"]`);
-  await card
-    .getByText("Свойства и применение · вручную", { exact: true })
+  // The full item card lives in inventory; reference-only Турмалин offers no
+  // manual property selector, because it changes no game values.
+  await tab(page, "Имущество");
+  const tourRow = page.locator(`[data-item="${tour.id}"]`);
+  await tourRow
+    .getByRole("button", { name: "Подробнее: Турмалин", exact: true })
     .click();
-  await card
-    .getByLabel("Активное свойство предмета (вручную)", { exact: true })
-    .selectOption("darkness");
-  await card
-    .getByLabel(`Свойство предмета: ${tour.name}`, { exact: true })
-    .selectOption("darkness");
-  await card.getByLabel("Цель свойства", { exact: true }).fill("Вокруг Альберта");
-  await card
-    .getByRole("button", { name: "Записать воздействие вручную", exact: true })
+  const card = page.locator(`[data-magic-item="${tour.id}"]`);
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("На три раунда поглощает весь свет");
+  await expect(
+    card.getByLabel("Активное свойство предмета", { exact: true }),
+  ).toHaveCount(0);
+  await tab(page, "Персонаж");
+  await expect(page.locator("main [data-magic-item]")).toHaveCount(0);
+  // The single effects list on the main sheet is the only way to record it.
+  await page
+    .getByRole("button", { name: "Добавить воздействие", exact: true })
+    .click();
+  const draft = page.locator(".active-effect-draft");
+  await draft
+    .getByLabel("Название воздействия", { exact: true })
+    .fill("Турмалин · Поглощение света");
+  await draft.getByLabel("Цель", { exact: true }).fill("Вокруг Альберта");
+  await draft
+    .getByLabel("Сведения: условия, срок, поддержание и напоминания", {
+      exact: true,
+    })
+    .fill("Тьма в радиусе 30 м на три раунда.");
+  await draft
+    .getByRole("button", { name: "Сохранить воздействие", exact: true })
     .click();
   const active = await checkpoint(page, browser);
+  expect(active.items.find((x) => x.id === tour.id)?.magic.activeMode).toBe("");
   expect(
     active.magic.effects.some(
       (e) => e.name.startsWith("Турмалин") && e.active,
     ),
   ).toBe(true);
-  expect(active.items.find((x) => x.id === tour.id)?.magic.activeMode).toBe(
-    "darkness",
-  );
   expect(
     active.items
       .filter((x) => x.catalogId === "arrows")
@@ -129,14 +148,13 @@ test("C/D: Альберт — оружие, щит, боеприпасы, Тур
     (e) => e.name.startsWith("Турмалин") && e.active,
   )!;
   const effectCard = page.locator(`[data-effect="${effect.id}"]`);
-  // Unchecking moves the row out of the active list, so do not wait for the
-  // checkbox itself to remain mounted; assert the resulting record instead.
-  await effectCard
-    .getByLabel("Воздействие действует", { exact: true })
-    .click();
+  await expect(effectCard).toContainText("Цель: Вокруг Альберта");
+  await effectCard.getByRole("button", { name: "Завершить", exact: true }).click();
   await expect(
     page.getByText("Завершённые воздействия · 1", { exact: true }),
   ).toBeVisible();
+  await expect(page.locator(`[data-effect="${effect.id}"]`)).toHaveCount(0);
+  await waitForSaved(page);
   await expect
     .poll(async () => {
       const stored = JSON.parse(
@@ -150,15 +168,23 @@ test("C/D: Альберт — оружие, щит, боеприпасы, Тур
       )?.active;
     })
     .toBe(false);
-  await card
-    .getByText("Свойства и применение · вручную", { exact: true })
-    .click();
-  await card
-    .getByLabel("Активное свойство предмета (вручную)", { exact: true })
-    .selectOption("");
   const ended = await checkpoint(page, browser);
   expect(ended.items.find((x) => x.id === tour.id)?.magic.activeMode).toBe("");
   expect(ended.magic.effects.some((e) => e.active)).toBe(false);
+  // History stays collapsed after reload and opens to the full record.
+  await expect(
+    page.getByText("Завершённые воздействия · 1", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(`[data-effect="${effect.id}"]`)).toHaveCount(0);
+  await page
+    .getByText("Завершённые воздействия · 1", { exact: true })
+    .click();
+  await expect(page.locator(`[data-effect="${effect.id}"]`)).toContainText(
+    "Турмалин · Поглощение света",
+  );
+  await expect(page.locator(`[data-effect="${effect.id}"]`)).toContainText(
+    "Тьма в радиусе 30 м на три раунда.",
+  );
   await tab(page, "Имущество");
   await page
     .getByRole("button", { name: "Подробнее: Лом", exact: true })
@@ -494,30 +520,285 @@ test("B/D: Магусс — вода, упряжка, ручное Напряж�
       .filter((x) => x.catalogId === "waterskin")
       .every((x) => x.waterLevel === 1),
   ).toBe(true);
-  await tab(page, "Магия");
-  await page
-    .getByLabel("Текущее Напряжение (изменяется вручную)", { exact: true })
-    .fill("4");
+  const strain = page.getByLabel("Текущее Напряжение", { exact: true });
+  await strain.fill("4");
+  await strain.blur();
   await page
     .getByRole("button", { name: "Добавить воздействие", exact: true })
     .click();
-  await page
+  const draft = page.locator(".active-effect-draft");
+  await draft
     .getByLabel("Название воздействия", { exact: true })
     .fill("Зрение Мага");
-  await page
+  await draft
     .getByLabel("Сведения: условия, срок, поддержание и напоминания", {
       exact: true,
     })
     .fill("Поддержание ведётся вручную; срок согласован с Рефери.");
+  await draft
+    .getByRole("button", { name: "Сохранить воздействие", exact: true })
+    .click();
   const recorded = await checkpoint(page, browser);
   expect(recorded.magic.strain).toBe(4);
-  expect(recorded.magic.effects.some((e) => e.name === "Зрение Мага")).toBe(
-    true,
-  );
-  await tab(page, "Магия");
-  await page
-    .getByLabel("Текущее Напряжение (изменяется вручную)", { exact: true })
-    .fill("0");
+  expect(
+    recorded.magic.effects.some((e) => e.name === "Зрение Мага" && e.active),
+  ).toBe(true);
+  const afterReload = page.getByLabel("Текущее Напряжение", { exact: true });
+  await expect(afterReload).toHaveValue("4");
+  await afterReload.fill("0");
+  await afterReload.blur();
   const cleared = await checkpoint(page, browser);
   expect(cleared.magic.strain).toBe(0);
+});
+
+test("D: Бык — 7→14→7, снятие зачарования очищает режим, повторная отметка не возвращает эффект", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const c = person();
+  c.mode = "campaign";
+  c.identity.name = "Носитель Быка";
+  c.traits.base.strength = 7;
+  const bull = charm("Бык");
+  c.items.push(bull);
+  equip(c, bull.id, true);
+  await page.goto("./");
+  await importCharacter(page, c, "bull.json");
+  const strength = page
+    .locator(".trait-table .trait-cell")
+    .filter({ hasText: "Сила" })
+    .locator(".trait-value");
+  await expect(strength).toHaveText("7");
+  await expect(
+    page.getByRole("heading", { name: "Применяемые свойства предметов", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.locator("main [data-magic-item]")).toHaveCount(0);
+  const openBullRow = async () => {
+    await tab(page, "Имущество");
+    const row = page.locator(`[data-item="${bull.id}"]`);
+    await row
+      .getByRole("button", { name: "Подробнее: Бык", exact: true })
+      .click();
+    return row;
+  };
+  let row = await openBullRow();
+  let card = page.locator(`[data-magic-item="${bull.id}"]`);
+  await expect(card).toBeVisible();
+  const property = card.getByLabel("Активное свойство предмета", {
+    exact: true,
+  });
+  await expect(property).toHaveValue("");
+  await property.selectOption("strength");
+  await tab(page, "Персонаж");
+  await expect(strength).toHaveText("14");
+  const applied = page.locator(`[data-applied-item="${bull.id}"]`);
+  await expect(applied).toBeVisible();
+  await expect(applied).toContainText("Удвоение Силы");
+  await expect(applied).toContainText("Источник: Бык");
+  await expect(page.locator("main [data-magic-item]")).toHaveCount(0);
+  await waitForSaved(page);
+  await page.reload();
+  await expect(strength).toHaveText("14");
+  await expect(page.locator(`[data-applied-item="${bull.id}"]`)).toBeVisible();
+  // Removing enchantment clears the temporary mode and keeps name/notes.
+  row = await openBullRow();
+  card = page.locator(`[data-magic-item="${bull.id}"]`);
+  await expect(card).toBeVisible();
+  await row.getByLabel("Предмет зачарован", { exact: true }).uncheck();
+  await expect(page.locator(`[data-magic-item="${bull.id}"]`)).toHaveCount(0);
+  await waitForSaved(page);
+  await page.reload();
+  await expect(strength).toHaveText("7");
+  await expect(page.locator(`[data-applied-item="${bull.id}"]`)).toHaveCount(0);
+  let stored = await saved(page);
+  expect(stored.items.find((x) => x.id === bull.id)!.magic).toMatchObject({
+    enchanted: false,
+    activeMode: "",
+  });
+  // Re-checking enchantment alone never revives the old temporary effect.
+  row = await openBullRow();
+  await expect(page.locator(`[data-magic-item="${bull.id}"]`)).toHaveCount(0);
+  await row.getByLabel("Предмет зачарован", { exact: true }).check();
+  await waitForSaved(page);
+  await tab(page, "Персонаж");
+  await expect(strength).toHaveText("7");
+  await expect(page.locator(`[data-applied-item="${bull.id}"]`)).toHaveCount(0);
+  stored = await saved(page);
+  expect(stored.items.find((x) => x.id === bull.id)!.magic).toMatchObject({
+    enchanted: true,
+    activeMode: "",
+  });
+  expect(stored.items.find((x) => x.id === bull.id)!.name).toBe("Бык");
+});
+
+test("D: применяемые свойства — запас и применения правятся на главном листе", async ({
+  page,
+}) => {
+  const c = caster(10);
+  c.identity.name = "Носитель зачарований";
+  const yellow = charm("Жёлтый");
+  yellow.magic.activeMode = "yellow";
+  yellow.magic.poolUsed = 0;
+  c.items.push(yellow);
+  equip(c, yellow.id, true);
+  const sword = makeItem("shortsword");
+  sword.equipped = true;
+  sword.magic.enchanted = true;
+  sword.magic.usesMax = 3;
+  sword.magic.usesLeft = 2;
+  sword.magic.absorbs = 3;
+  c.items.push(sword);
+  await page.goto("./");
+  await importCharacter(page, c, "applied.json");
+  const yellowCard = page.locator(`[data-applied-item="${yellow.id}"]`);
+  await expect(yellowCard).toBeVisible();
+  await expect(yellowCard).toContainText("Усиление Заклинателя");
+  await expect(yellowCard).toContainText("Отдельный запас Напряжения: 0 / 3");
+  await expect(yellowCard).toContainText("Доступно: 3");
+  const poolInput = yellowCard.getByLabel("Накоплено в предмете", {
+    exact: true,
+  });
+  await poolInput.fill("2");
+  await poolInput.blur();
+  await expect(yellowCard).toContainText("Доступно: 1");
+  const swordCard = page.locator(`[data-applied-item="${sword.id}"]`);
+  await expect(swordCard).toContainText(
+    "Применений с фиксированным поглощением: 2 / 3",
+  );
+  await expect(swordCard).toContainText("Поглощение: 3");
+  const usesInput = swordCard.getByLabel("Осталось применений", {
+    exact: true,
+  });
+  await usesInput.fill("1");
+  await usesInput.blur();
+  await expect(page.locator("main [data-magic-item]")).toHaveCount(0);
+  await waitForSaved(page);
+  const stored = await saved(page);
+  expect(stored.items.find((x) => x.id === yellow.id)!.magic.poolUsed).toBe(2);
+  expect(stored.items.find((x) => x.id === sword.id)!.magic.usesLeft).toBe(1);
+  await page.reload();
+  const reloadedYellow = page.locator(`[data-applied-item="${yellow.id}"]`);
+  await expect(reloadedYellow).toContainText(
+    "Отдельный запас Напряжения: 2 / 3",
+  );
+  await expect(
+    reloadedYellow.getByLabel("Накоплено в предмете", { exact: true }),
+  ).toHaveValue("2");
+  const reloadedSword = page.locator(`[data-applied-item="${sword.id}"]`);
+  await expect(
+    reloadedSword.getByLabel("Осталось применений", { exact: true }),
+  ).toHaveValue("1");
+});
+
+test("C: повышения и редкое исправление разделены, старый покровитель переносится в заметку", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const c = caster(40);
+  c.identity.name = "Старый покровитель";
+  Object.assign(c.magic.animalPatron!, {
+    species: "Волк",
+    active: true,
+    activity: "Стаи лесных волков",
+    obligations: "Не нападать на волков",
+    abilities: "Облик волка",
+    call: "Зов стаи",
+    loss: "Союз разорван",
+    notes: "Запись Рефери",
+  });
+  await page.goto("./");
+  await importCharacter(page, c, "old-patron.json");
+  await tab(page, "Магия");
+  await expect(
+    page.getByRole("heading", { name: "Повышения", exact: true }),
+  ).toBeVisible();
+  const promotion = page.getByLabel(
+    "Завершённая магическая подготовка для повышения",
+    { exact: true },
+  );
+  const promote = page.getByRole("button", {
+    name: "Записать повышение +3",
+    exact: true,
+  });
+  await expect(promote).toBeDisabled();
+  // The rare correction lives in its own collapsed section and requires a reason.
+  await expect(
+    page.getByLabel("Основание решения Рефери", { exact: true }),
+  ).not.toBeVisible();
+  await page
+    .getByText("Редкое исправление листа · решение Рефери", { exact: true })
+    .click();
+  const fixReason = page.getByLabel("Основание решения Рефери", {
+    exact: true,
+  });
+  await expect(fixReason).toBeVisible();
+  const initialLimit = page.getByLabel(
+    "Первоначальный предел: колдовство",
+    { exact: true },
+  );
+  await expect(initialLimit).toBeDisabled();
+  await fixReason.fill("Решение Рефери по журналу кампании");
+  await expect(initialLimit).toBeEnabled();
+  await initialLimit.fill("5");
+  await initialLimit.blur();
+  // Patron: old prose fields are folded into the single note without loss.
+  await page
+    .getByText("Покровители животных · Волк · союз действует", {
+      exact: true,
+    })
+    .click();
+  await expect(page.getByLabel("Вид покровителя", { exact: true })).toHaveValue(
+    "Волк",
+  );
+  await expect(
+    page.getByLabel("Союз действует: +1 к спасброскам против Чар", {
+      exact: true,
+    }),
+  ).toBeChecked();
+  await expect(
+    page.getByRole("textbox", {
+      name: "Заметка о покровителе",
+      exact: true,
+    }),
+  ).toHaveValue(
+    [
+      "Активность и обычаи вида: Стаи лесных волков",
+      "Обязательства: Не нападать на волков",
+      "Способности: Облик волка",
+      "Зов: Зов стаи",
+      "Последствия нарушения: Союз разорван",
+      "Заметки: Запись Рефери",
+    ].join("\n"),
+  );
+  await expect(
+    page.getByLabel("Активность и обычаи вида", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByLabel("Обязательства перед покровителем", { exact: true }),
+  ).toHaveCount(0);
+  await waitForSaved(page);
+  await page.reload();
+  await tab(page, "Магия");
+  let stored = await saved(page);
+  expect(stored.magic.arts[0].initialLimit).toBe(5);
+  expect(
+    stored.rulings.some(
+      (r) =>
+        r.field === "Первоначальный Предел Напряжения" &&
+        r.reason === "Решение Рефери по журналу кампании",
+    ),
+  ).toBe(true);
+  await promotion.fill("Завершённая подготовка в академии");
+  await expect(promote).toBeEnabled();
+  await promote.click();
+  await waitForSaved(page);
+  stored = await saved(page);
+  expect(stored.magic.increases).toHaveLength(1);
+  expect(stored.magic.increases[0]).toMatchObject({ amount: 3, effective: false });
+  await expect(
+    page.getByLabel(
+      "Вступило в силу после полноценного отдыха (вручную)",
+      { exact: true },
+    ),
+  ).toBeVisible();
 });

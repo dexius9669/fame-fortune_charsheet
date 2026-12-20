@@ -5,7 +5,7 @@ import { setCreationStage } from "../src/engine/character";
 
 import type { Character } from "../src/model/character";
 import { creationStages } from "../src/model/character";
-import { person } from "../tests/helpers";
+import { person, formula } from "../tests/helpers";
 import { caster } from "../tests/viii-1-helpers";
 import { addMagicEffect } from "../src/engine/magic";
 import { uxCharacter } from "../tests/ux-fixtures";
@@ -210,31 +210,69 @@ test("UX-04 каталог образования: карточка курса �
   await expect(row).not.toContainText("Средний срок: по виду оружия");
 });
 
-test("UX-06 магия: текущая подготовка и воздействия раньше каталога формул", async ({
+test("UX-06 магия: изученные формулы первыми, воздействия только на листе, каталог в Образовании", async ({
   page,
 }) => {
   const c = caster(40);
+  const wind = formula("Ветер", "special");
+  c.magic.known = [wind.id];
   addMagicEffect(c, "Зрение Мага");
   await load(page, c);
-  await page.getByRole("button", { name: "Магия", exact: true }).click();
   const main = page.locator("main");
-  await expect(main).toContainText("Изученные формулы");
+  // The only effects list lives on the main sheet and is compact until chosen.
   await expect(main).toContainText("Действующие воздействия");
+  const effects = main.locator("[data-effect]");
+  await expect(effects).toHaveCount(1);
+  await expect(effects.locator("input, textarea, select")).toHaveCount(0);
+  await expect(main.locator("[data-magic-item]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Магия", exact: true }).click();
+  await expect(main).toContainText("Изученные формулы");
+  await expect(main).toContainText("12 Напр.");
   const text = await main.innerText();
-  expect(text.indexOf("Действующие воздействия")).toBeLessThan(
-    text.indexOf("Каталог Чар"),
+  expect(text.indexOf("Изученные формулы")).toBeLessThan(
+    text.indexOf("Покровители животных"),
   );
-  const catalog = page
-    .locator("details")
-    .filter({ has: page.getByText("Каталог Чар, Песен и Рун · обучение") });
-  await expect(catalog).not.toHaveAttribute("open", "");
+  expect(text.indexOf("Изученные формулы")).toBeLessThan(
+    text.indexOf("Повышения"),
+  );
+  // The magic tab has neither the effects list nor the catalog nor strain.
+  await expect(main).not.toContainText("Действующие воздействия");
+  await expect(main.locator("[data-effect]")).toHaveCount(0);
+  await expect(main.getByLabel("Текущее Напряжение", { exact: true })).toHaveCount(0);
+  await expect(main).not.toContainText("Каталог Чар, Песен и Рун · обучение");
   await expect(
     page.getByLabel("Группа магических формул", { exact: true }),
-  ).not.toBeVisible();
+  ).toHaveCount(0);
   const marks = page
     .locator("details")
     .filter({ has: page.getByText("Начертания и постоянные зачарования") });
   await expect(marks).not.toHaveAttribute("open", "");
+  const rare = page
+    .locator("details")
+    .filter({ has: page.getByText("Редкое исправление листа · решение Рефери") });
+  await expect(rare).not.toHaveAttribute("open", "");
+  const research = page
+    .locator("details")
+    .filter({ has: page.getByText("Магические исследования · учёт прогресса") });
+  await expect(research).not.toHaveAttribute("open", "");
+  // "Обучение" switches to Education, where the formula catalog now lives.
+  await main.getByRole("button", { name: "Обучение", exact: true }).click();
+  const tabBar = page.locator(".tab-bar");
+  await expect(
+    tabBar.getByRole("button", { name: "Образование", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await page
+    .getByRole("button", { name: "Сверхъестественное обучение", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", {
+      name: "Каталог Чар, Песен и Рун · обучение",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByLabel("Группа магических формул", { exact: true }),
+  ).toBeVisible();
 });
 
 test("UX-06 магический предмет не показывает нулевые и неприменимые поля", async ({
@@ -247,6 +285,13 @@ test("UX-06 магический предмет не показывает нул
   dagger.magic.M = 0;
   c.items.push(dagger);
   await load(page, c);
+  // Full item cards stay in inventory; the main sheet shows no card for them.
+  await expect(page.locator("main [data-magic-item]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Имущество", exact: true }).click();
+  const row = page.locator(`[data-item="${dagger.id}"]`);
+  await row
+    .getByRole("button", { name: "Подробнее: Кинжал", exact: true })
+    .click();
   const card = page.locator(`[data-magic-item="${dagger.id}"]`);
   await expect(card).toBeVisible();
   await expect(card).not.toContainText("Б / М");

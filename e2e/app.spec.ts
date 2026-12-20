@@ -26,7 +26,7 @@ async function assertNoOverflow(page: Page) {
   ).toBe(true);
 }
 
-test("ручное Напряжение и простой список воздействий сохраняются", async ({
+test("ручное Напряжение в сводке и список воздействий сохраняются", async ({
   page,
 }) => {
   await page.goto("./");
@@ -37,33 +37,63 @@ test("ручное Напряжение и простой список возд�
   const special = catalogs.spells.find((x) => x.name === "Беззаботность")!;
   c.magic.known.push(special.id);
   await importCharacter(page, c, "character.json");
-  await page.getByRole("button", { name: "Магия", exact: true }).click();
-  await page
-    .getByLabel("Текущее Напряжение (изменяется вручную)", { exact: true })
-    .fill("4");
-  await expect(page.locator(".summary-strip")).toContainText("4 / 6");
+  const strain = page.getByLabel("Текущее Напряжение", { exact: true });
+  await expect(strain).toBeVisible();
+  await strain.fill("4");
+  await strain.blur();
+  await expect(strain).toHaveValue("4");
+  await expect(page.locator(".summary-strip")).toContainText("/ 6");
   await page
     .getByRole("button", { name: "Добавить воздействие", exact: true })
     .click();
-  await page
+  const draft = page.locator(".active-effect-draft");
+  await draft
     .getByLabel("Название воздействия", { exact: true })
     .fill("Управление мёртвыми");
-  await page
-    .getByLabel("Цель", { exact: true })
-    .fill("Кладбище");
-  await page
+  await draft.getByLabel("Цель", { exact: true }).fill("Кладбище");
+  await draft
     .getByLabel(
       "Сведения: условия, срок, поддержание и напоминания",
       { exact: true },
     )
-    .fill("Подчинено 5 мертвецов. Следующая оплата 17 марта в 14:00. Поддержание — 5 Напряжения в сутки.");
+    .fill(
+      "Подчинено 5 мертвецов. Следующая оплата 17 марта в 14:00. Поддержание — 5 Напряжения в сутки.",
+    );
+  await draft
+    .getByRole("button", { name: "Сохранить воздействие", exact: true })
+    .click();
+  const record = page.locator("[data-effect]");
+  await expect(record).toHaveCount(1);
+  await expect(record).toContainText("Управление мёртвыми");
+  await expect(record).toContainText("Цель: Кладбище");
+  await expect(record).toContainText("Следующая оплата 17 марта");
+  await expect(draft).toHaveCount(0);
   await waitForSaved(page);
   await page.reload();
-  await expect(page.locator(".summary-strip")).toContainText("4 / 6");
+  const reloadedStrain = page.getByLabel("Текущее Напряжение", {
+    exact: true,
+  });
+  await expect(reloadedStrain).toHaveValue("4");
+  await expect(page.locator(".summary-strip")).toContainText("/ 6");
+  const reloaded = page.locator("[data-effect]");
+  await expect(reloaded).toHaveCount(1);
+  await expect(reloaded).toContainText("Управление мёртвыми");
+  await expect(reloaded).toContainText("Цель: Кладбище");
   await page.getByRole("button", { name: "Магия", exact: true }).click();
+  const magicMain = page.locator("main");
+  await expect(magicMain).not.toContainText("Действующие воздействия");
+  await expect(magicMain.locator("[data-effect]")).toHaveCount(0);
   await expect(
-    page.getByLabel("Название воздействия", { exact: true }),
-  ).toHaveValue("Управление мёртвыми");
+    magicMain.getByLabel("Текущее Напряжение", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByLabel("Текущее Напряжение", { exact: true }),
+  ).toHaveCount(1);
+  await page.getByRole("button", { name: "Персонаж", exact: true }).click();
+  await page
+    .locator("[data-effect]")
+    .getByRole("button", { name: "Изменить", exact: true })
+    .click();
   await expect(
     page.getByLabel(/^Сведения: условия, срок, поддержание и напоминания/),
   ).toHaveValue(/Следующая оплата 17 марта/);

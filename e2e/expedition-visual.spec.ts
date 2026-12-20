@@ -144,14 +144,17 @@ test("VII: фактические снимки, обе темы и все зад
       await load(page, maguss, theme);
       if (phase !== "before") {
         await page
-          .getByRole("button", { name: "Магия", exact: true })
-          .click();
-        await page
           .getByRole("button", { name: "Добавить воздействие", exact: true })
           .click();
         await page
           .getByLabel("Название воздействия", { exact: true })
           .fill("Зрение Мага");
+        await page
+          .getByRole("button", {
+            name: "Сохранить воздействие",
+            exact: true,
+          })
+          .click();
         await page
           .getByRole("button", { name: "Персонаж", exact: true })
           .click();

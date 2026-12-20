@@ -239,7 +239,7 @@ test("длинная история отображается порциями и
     .click();
   await expect(page.locator("[data-effect]")).toHaveCount(50);
   await page
-    .getByRole("button", { name: "Показать ещё 50 воздействий", exact: true })
+    .getByRole("button", { name: "Показать ещё 50", exact: true })
     .click();
   await expect(page.locator("[data-effect]")).toHaveCount(100);
   await page.getByRole("button", { name: "Журнал", exact: true }).click();

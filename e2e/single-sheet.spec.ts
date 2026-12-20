@@ -7,6 +7,8 @@ import {
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { person } from "../tests/helpers";
+import { caster } from "../tests/viii-1-helpers";
+import { catalogs } from "../src/data";
 import {
   BACKUP_KEY,
   DAMAGED_KEY,
@@ -240,4 +242,137 @@ test("погибший лист остаётся до явной замены и
       [BACKUP_KEY, DAMAGED_KEY],
     ),
   ).toEqual([null, null]);
+});
+
+test("M01: старое локальное сохранение с рисковыми данными переносится только после подтверждения", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const spell = (name: string) => catalogs.spells.find((x) => x.name === name)!;
+  const wind = spell("Ветер");
+  const control = spell("Управление мёртвыми");
+  const animation = spell("Оживление мёртвых");
+  const c = caster(12);
+  c.identity.name = "Старое сохранение";
+  const raw = c as unknown as { magic: Record<string, unknown> };
+  raw.magic.effects = [
+    {
+      id: "anim-a",
+      name: "Оживление мёртвых",
+      formulaId: animation.id,
+      active: true,
+      notes: "",
+      target: "А",
+      status: "active",
+    },
+    {
+      id: "anim-b",
+      name: "Оживление мёртвых",
+      formulaId: animation.id,
+      active: true,
+      notes: "",
+      target: "Б",
+      status: "active",
+    },
+    {
+      id: "control",
+      name: "Управление мёртвыми",
+      formulaId: control.id,
+      nextDueHour: 24,
+      active: false,
+      notes: "",
+      target: "Отряд",
+      status: "due",
+      result: "Приказ охранять вход",
+      maintenance: { cost: 2, intervalHours: 24, pending: true },
+      undeadTargets: [
+        { id: "t1", animationEffectId: "anim-a", nextDueHour: 24 },
+        { id: "t2", animationEffectId: "anim-b", nextDueHour: 24 },
+      ],
+      targetCount: 2,
+    },
+  ];
+  raw.magic.preparation = {
+    formulaId: wind.id,
+    baseCost: 6,
+    actualCost: 12,
+    ownCost: 12,
+    rounds: 5,
+    remaining: 3,
+    target: "Паруса „Совы“",
+    state: "preparing",
+    kind: "formula",
+  };
+  const legacy = JSON.stringify({
+    version: 1,
+    revision: 4,
+    activeId: c.id,
+    characters: [c],
+  });
+  await page.goto("./");
+  await page.evaluate(
+    ({ key, legacy }) => localStorage.setItem(key, legacy),
+    { key: STORAGE_KEY, legacy },
+  );
+  await page.reload();
+  const dialog = page.getByRole("dialog", {
+    name: "Перенос старого сохранения",
+    exact: true,
+  });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("В старом сохранении найдено 1 персонаж");
+  expect(await downloadJson(page, "Скачать исходные данные")).toBe(legacy);
+  // Cancelling leaves the original bytes untouched.
+  await dialog.getByRole("button", { name: "Отмена", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY),
+  ).toBe(legacy);
+  await page
+    .getByRole("button", {
+      name: "Перенести старое сохранение",
+      exact: true,
+    })
+    .click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Персонаж для загрузки")).toHaveValue(c.id);
+  await dialog
+    .getByRole("button", { name: "Перенести выбранного", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Старое сохранение", exact: true }),
+  ).toBeVisible();
+  await waitForSaved(page);
+  const document = await savedDocument(page);
+  expect(document.version).toBe(2);
+  expect(document.character?.id).toBe(c.id);
+  const effects = document.character!.magic.effects;
+  expect(effects).toHaveLength(4);
+  const controlEffect = effects.find((e) => e.name === "Управление мёртвыми")!;
+  expect(controlEffect.active).toBe(true);
+  expect(controlEffect.notes).toContain("Подчинённые мертвецы: А, Б (2).");
+  expect(controlEffect.notes).toContain(
+    "На 24-м часу ожидалась оплата за двоих.",
+  );
+  expect(controlEffect.notes).toContain("Приказ охранять вход");
+  expect(
+    effects.some((e) => e.notes.includes("Незаконченная подготовка: Ветер.")),
+  ).toBe(true);
+  expect(JSON.stringify(document)).not.toContain('"preparation"');
+  // Repeated reloads neither duplicate notes nor rewrite the migrated record.
+  const migrated = JSON.stringify(effects);
+  await page.reload();
+  await waitForSaved(page);
+  const reloaded = await savedDocument(page);
+  expect(reloaded.character?.magic.effects).toHaveLength(4);
+  expect(JSON.stringify(reloaded.character?.magic.effects)).toBe(migrated);
+  await expect(page.locator("[data-effect]")).toHaveCount(4);
+  await expect(
+    page.locator("[data-effect]").filter({ hasText: "Управление мёртвыми" }),
+  ).toContainText("Приказ охранять вход");
+  await expect(
+    page
+      .locator("[data-effect]")
+      .filter({ hasText: "Незаконченная подготовка: Ветер." }),
+  ).toContainText("Паруса „Совы“");
 });

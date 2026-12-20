@@ -8,7 +8,8 @@ import type { Character } from "../src/model/character";
 import { equip, makeItem, buyItem } from "../src/engine/equipment";
 import { followupCharacter, followupMage } from "../tests/ux-followup-fixtures";
 import { catalogs } from "../src/data";
-import { charm } from "../tests/viii-1-helpers";
+import { addMagicEffect } from "../src/engine/magic";
+import { caster, charm } from "../tests/viii-1-helpers";
 
 async function load(page: Page, c: Character) {
   await page.goto("./");
@@ -151,22 +152,24 @@ test("IX.1 Колокольчики: старый флаг после импор
   c.combat.attackerHasMagic = true;
   await load(page, c);
   await expect(section(page, "Защита")).toContainText("Базовый БЗ +2");
+  await expect(page.locator("main [data-magic-item]")).toHaveCount(0);
+  // The full item card stays in inventory.
+  await page.getByRole("button", { name: "Имущество", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Подробнее: Колокольчики", exact: true })
+    .click();
   const card = page.locator("[data-magic-item]");
   await expect(card).toContainText(
     "+1 к спасброскам против Чар и +2 к БЗ против физических атак существ, владеющих магией",
   );
   await expand(card);
   await expect(card.getByText("Полное описание", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Персонаж", exact: true }).click();
   await page.locator(".checks > summary").click();
   const row = page
     .locator(".memo-table--numeric tr")
     .filter({ hasText: "Против Чар" });
   await expect(row.locator("td").last()).toHaveText("+1");
-  await page.getByRole("button", { name: "Имущество", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Подробнее: Колокольчики", exact: true })
-    .click();
-  await expand(page.locator("main"));
   await clean(page);
 });
 
@@ -243,32 +246,35 @@ test("IX.1 состояния: один источник, нормативные
   await expect(section(page, "Защита")).toContainText("Базовый БЗ +3");
 });
 
-test("IX.1 ручной список воздействий доступен и на листе, и в магии", async ({
+test("IX.1 ручной список воздействий: один список на листе, вкладка Магии его не дублирует", async ({
   page,
 }) => {
   const c = followupMage();
   await load(page, c);
   const effects = section(page, "Действующие воздействия");
   await expect(effects.locator("[data-effect]")).toHaveCount(1);
-  await expand(effects);
-  await effects
+  await page
     .getByRole("button", { name: "Добавить воздействие", exact: true })
     .click();
-  await expect(effects.locator("[data-effect]")).toHaveCount(2);
-  const second = effects.locator("[data-effect]").nth(1);
-  await second
+  const draft = page.locator(".active-effect-draft");
+  await draft
     .getByLabel("Название воздействия", { exact: true })
     .fill("Управление мёртвыми");
-  await second
+  await draft.getByLabel("Цель", { exact: true }).fill("Кладбище");
+  await draft
     .getByLabel("Сведения: условия, срок, поддержание и напоминания", {
       exact: true,
     })
     .fill("Подчинено 5 мертвецов. Следующая оплата 17 марта в 14:00.");
-  // Completing an effect moves it out of the active list; click rather than
-  // wait for the moved checkbox, then assert the resulting state.
-  await second
-    .getByLabel("Воздействие действует", { exact: true })
+  await draft
+    .getByRole("button", { name: "Сохранить воздействие", exact: true })
     .click();
+  await expect(effects.locator("[data-effect]")).toHaveCount(2);
+  const second = effects.locator("[data-effect]").nth(1);
+  await expect(second).toContainText("Управление мёртвыми");
+  await expect(second).toContainText("Цель: Кладбище");
+  await expect(second.locator("input, textarea, select")).toHaveCount(0);
+  await second.getByRole("button", { name: "Завершить", exact: true }).click();
   await expect(
     effects.getByText("Завершённые воздействия · 1", { exact: true }),
   ).toBeVisible();
@@ -281,11 +287,300 @@ test("IX.1 ручной список воздействий доступен и 
   await page.getByRole("button", { name: "Магия", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Действующие воздействия", exact: true }),
-  ).toHaveCount(1);
+  ).toHaveCount(0);
+  await expect(page.locator("main [data-effect]")).toHaveCount(0);
   await expect(
     page.getByText("Завершённые воздействия · 1", { exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Персонаж", exact: true }).click();
+  await expect(
+    effects.getByText("Завершённые воздействия · 1", { exact: true }),
   ).toBeVisible();
   await clean(page);
+});
+
+test("IX.1 воздействия: пять компактных строк, редактор выбранной, история и черновик", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const c = caster(40);
+  c.identity.name = "Пять воздействий";
+  const longNote =
+    "Первая строка заметки.\n" +
+    "Полный текст воздействия. ".repeat(30) +
+    "Конец.";
+  const ids: string[] = [];
+  for (let i = 1; i <= 5; i++) {
+    const id = addMagicEffect(c, `Воздействие ${i}`);
+    const effect = c.magic.effects.find((x) => x.id === id)!;
+    effect.target = `Цель ${i}`;
+    effect.notes = i === 1 ? longNote : `Короткая заметка ${i}`;
+    ids.push(id);
+  }
+  await load(page, c);
+  const effects = section(page, "Действующие воздействия");
+  const rows = effects.locator("[data-effect]");
+  await expect(rows).toHaveCount(5);
+  // Compact rows: nothing is editable until a row is explicitly chosen.
+  await expect(effects.locator("input, textarea, select")).toHaveCount(0);
+  await expect(effects.getByLabel("Название воздействия", { exact: true })).toHaveCount(0);
+  await expect(effects.getByLabel("Цель", { exact: true })).toHaveCount(0);
+  await expect(
+    effects.getByLabel(/^Сведения: условия, срок, поддержание и напоминания/),
+  ).toHaveCount(0);
+  await expect(rows.nth(0)).toContainText("Воздействие 1");
+  await expect(rows.nth(0)).toContainText("Цель: Цель 1");
+  await expect(rows.nth(0)).toContainText("Конец.");
+  // "Изменить" opens the editor of the chosen row only; the full note is there.
+  await rows
+    .nth(0)
+    .getByRole("button", { name: "Изменить", exact: true })
+    .click();
+  await expect(
+    rows.nth(0).getByLabel("Название воздействия", { exact: true }),
+  ).toHaveValue("Воздействие 1");
+  await expect(
+    rows
+      .nth(0)
+      .getByLabel(/^Сведения: условия, срок, поддержание и напоминания/),
+  ).toHaveValue(longNote);
+  await expect(rows.nth(0).locator("input, textarea")).toHaveCount(3);
+  for (let i = 1; i < 5; i++)
+    await expect(rows.nth(i).locator("input, textarea, select")).toHaveCount(0);
+  await rows
+    .nth(0)
+    .getByRole("button", { name: "Готово", exact: true })
+    .click();
+  await expect(rows.nth(0).locator("input, textarea")).toHaveCount(0);
+  // "Добавить воздействие" → "Отмена" leaves no record behind.
+  await page
+    .getByRole("button", { name: "Добавить воздействие", exact: true })
+    .click();
+  const draft = page.locator(".active-effect-draft");
+  await draft
+    .getByLabel("Название воздействия", { exact: true })
+    .fill("Не сохранять");
+  await draft.getByRole("button", { name: "Отмена", exact: true }).click();
+  await expect(draft).toHaveCount(0);
+  await expect(rows).toHaveCount(5);
+  await waitForSaved(page);
+  expect((await saved(page)).magic.effects).toHaveLength(5);
+  // An empty name is rejected without creating a record.
+  await page
+    .getByRole("button", { name: "Добавить воздействие", exact: true })
+    .click();
+  await expect(draft).toBeVisible();
+  await draft
+    .getByRole("button", { name: "Сохранить воздействие", exact: true })
+    .click();
+  await expect(draft.getByRole("alert")).toContainText(
+    "Укажите название воздействия.",
+  );
+  await expect(rows).toHaveCount(5);
+  expect((await saved(page)).magic.effects).toHaveLength(5);
+  await draft.getByRole("button", { name: "Отмена", exact: true }).click();
+  // "Завершить" moves the row to collapsed history, which survives reload.
+  await rows
+    .nth(1)
+    .getByRole("button", { name: "Завершить", exact: true })
+    .click();
+  await expect(rows).toHaveCount(4);
+  const history = effects.locator("details").filter({
+    has: page.getByText("Завершённые воздействия · 1", { exact: true }),
+  });
+  await expect(history).not.toHaveAttribute("open", "");
+  await expect(page.locator(`[data-effect="${ids[1]}"]`)).toHaveCount(0);
+  await waitForSaved(page);
+  await page.reload();
+  const reloadedEffects = section(page, "Действующие воздействия");
+  await expect(reloadedEffects.locator("[data-effect]")).toHaveCount(4);
+  await expect(
+    reloadedEffects.getByText("Завершённые воздействия · 1", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(`[data-effect="${ids[1]}"]`)).toHaveCount(0);
+  await reloadedEffects
+    .getByText("Завершённые воздействия · 1", { exact: true })
+    .click();
+  await expect(page.locator(`[data-effect="${ids[1]}"]`)).toContainText(
+    "Воздействие 2",
+  );
+  await expect(page.locator(`[data-effect="${ids[1]}"]`)).toContainText(
+    "Цель: Цель 2",
+  );
+  // The Magic tab exposes none of the effects and does not grow with them.
+  await page.getByRole("button", { name: "Магия", exact: true }).click();
+  await expect(page.locator("main [data-effect]")).toHaveCount(0);
+  await expect(
+    page.getByText("Завершённые воздействия · 1", { exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Персонаж", exact: true }).click();
+  // A new record saves trimmed fields and the full multiline note.
+  await page
+    .getByRole("button", { name: "Добавить воздействие", exact: true })
+    .click();
+  const draft2 = page.locator(".active-effect-draft");
+  await draft2
+    .getByLabel("Название воздействия", { exact: true })
+    .fill("  Длинная заметка  ");
+  await draft2.getByLabel("Цель", { exact: true }).fill("Стража");
+  await draft2
+    .getByLabel("Сведения: условия, срок, поддержание и напоминания", {
+      exact: true,
+    })
+    .fill(longNote);
+  await draft2
+    .getByRole("button", { name: "Сохранить воздействие", exact: true })
+    .click();
+  const created = page.locator("[data-effect]").filter({
+    hasText: "Длинная заметка",
+  });
+  await expect(created).toHaveCount(1);
+  await waitForSaved(page);
+  let stored = await saved(page);
+  const record = stored.magic.effects.find(
+    (e) => e.name === "Длинная заметка",
+  )!;
+  expect(record.notes).toBe(longNote);
+  expect(record.target).toBe("Стража");
+  await page.reload();
+  const createdReloaded = page.locator(`[data-effect="${record.id}"]`);
+  await expect(createdReloaded).toContainText("Длинная заметка");
+  await expect(createdReloaded).toContainText("Конец.");
+  await createdReloaded
+    .getByRole("button", { name: "Изменить", exact: true })
+    .click();
+  await expect(
+    createdReloaded.getByLabel(
+      /^Сведения: условия, срок, поддержание и напоминания/,
+    ),
+  ).toHaveValue(longNote);
+});
+
+test("IX.1 персонаж без искусств: Магия скрыта, первое обучение доступно в Образовании", async ({
+  page,
+}) => {
+  const c = followupCharacter();
+  c.identity.name = "Обычный ученик";
+  c.traits.base.mind = 10;
+  await load(page, c);
+  const nav = page.getByRole("navigation", { name: "Разделы листа" });
+  await expect(
+    nav.getByRole("button", { name: "Магия", exact: true }),
+  ).toHaveCount(0);
+  await nav.getByRole("button", { name: "Образование", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Сверхъестественное обучение", exact: true })
+    .click();
+  const tabBar = page.locator(".tab-bar");
+  await expect(
+    tabBar.getByRole("button", { name: "Образование", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(
+    tabBar.getByRole("button", { name: "Магия", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", {
+      name: "Сверхъестественное обучение",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/Сверхъестественные искусства ещё не освоены/),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Изученные формулы", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByLabel("Текущее Напряжение", { exact: true }),
+  ).toHaveCount(0);
+  const start = page.getByRole("button", {
+    name: "Перейти к курсу «Заклинатель»",
+    exact: true,
+  });
+  await expect(start).toBeEnabled();
+  await start.click();
+  await waitForSaved(page);
+  const stored = await saved(page);
+  expect(
+    stored.education.some((e) => e.courseId === "sorcery" && !e.completed),
+  ).toBe(true);
+  expect(stored.magic.arts).toHaveLength(0);
+  await expect(
+    nav.getByRole("button", { name: "Магия", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText(/Курс «Заклинатель» уже начат/),
+  ).toBeVisible();
+});
+
+test("IX.1 каталог формул в Образовании: «Начать изучение» и ручное основание", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const c = caster(40);
+  const known = new Set(c.magic.known);
+  const common = catalogs.spells.filter(
+    (s) => s.group === "common" && !known.has(s.id),
+  );
+  const study = common[0];
+  const manualTarget = common[1];
+  await load(page, c);
+  await page.getByRole("button", { name: "Образование", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Сверхъестественное обучение", exact: true })
+    .click();
+  const tabBar = page.locator(".tab-bar");
+  await expect(
+    tabBar.getByRole("button", { name: "Образование", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await page.getByLabel("Поиск магической формулы").fill(study.name);
+  const studyCard = page
+    .locator(".spell-list > details.spell")
+    .filter({ has: page.locator("summary", { hasText: study.name }) });
+  await expect(studyCard).toHaveCount(1);
+  await studyCard.locator(":scope > summary").click();
+  await studyCard
+    .getByRole("button", { name: "Начать изучение · 14 дней", exact: true })
+    .click();
+  await expect(
+    studyCard.locator(".badge", { hasText: "обучение" }),
+  ).toBeVisible();
+  await waitForSaved(page);
+  let stored = await saved(page);
+  expect(
+    stored.education.some(
+      (e) => e.courseId === `formula:${study.id}` && !e.completed,
+    ),
+  ).toBe(true);
+  // Manual transfer into the known list requires its own reason.
+  await page.getByLabel("Поиск магической формулы").fill(manualTarget.name);
+  const manualCard = page
+    .locator(".spell-list > details.spell")
+    .filter({ has: page.locator("summary", { hasText: manualTarget.name }) });
+  await expect(manualCard).toHaveCount(1);
+  await manualCard.locator(":scope > summary").click();
+  const reason = manualCard.getByLabel(
+    `Основание внесения: ${manualTarget.name}`,
+    { exact: true },
+  );
+  const add = manualCard.getByRole("button", {
+    name: "Внести изученную ранее",
+    exact: true,
+  });
+  await expect(add).toBeDisabled();
+  await reason.fill("Перенос из бумажного листа");
+  await expect(add).toBeEnabled();
+  await add.click();
+  await waitForSaved(page);
+  stored = await saved(page);
+  expect(stored.magic.known).toContain(manualTarget.id);
+  expect(
+    stored.rulings.some(
+      (r) =>
+        r.field === `Изученная формула: ${manualTarget.name}` &&
+        r.reason === "Перенос из бумажного листа",
+    ),
+  ).toBe(true);
 });
 
 test("IX.1 полный обход вложенных редакторов: имущество, логистика, магазин, образование и магия", async ({
@@ -459,11 +754,32 @@ test("IX.1 Заклинатель с нуля: пять этапов, покуп
   await expect(
     page
       .locator(".tab-bar")
-      .getByRole("button", { name: "Магия", exact: true }),
+      .getByRole("button", { name: "Образование", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await expect(
+    page
+      .locator(".tab-bar")
+      .getByRole("button", { name: "Магия", exact: true }),
+  ).not.toHaveAttribute("aria-current", "page");
+  await expect(
+    page.getByRole("heading", {
+      name: "Сверхъестественное обучение",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", {
+      name: "Каталог Чар, Песен и Рун · обучение",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByLabel("Группа магических формул", { exact: true }),
+  ).toBeVisible();
+  await expect(
     page.getByRole("heading", { name: "Изученные формулы", exact: true }),
-  ).toHaveCount(1);
+  ).toHaveCount(0);
+  await clean(page);
 });
 
 test("IX.1 редактор выбранного состояния: изменения и прекращение отражаются в показателях", async ({
