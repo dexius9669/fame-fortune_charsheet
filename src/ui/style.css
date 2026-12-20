@@ -2469,6 +2469,7 @@ progress {
 
 .spell > summary {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--s2);
@@ -2477,6 +2478,7 @@ progress {
 }
 
 .spell > summary > span {
+  flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
   font-weight: 700;
@@ -2493,7 +2495,11 @@ progress {
 }
 
 .spell > summary > small {
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: right;
   font-size: var(--text-sm);
 }
 
