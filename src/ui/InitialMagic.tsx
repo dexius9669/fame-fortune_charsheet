@@ -1,5 +1,10 @@
 import { catalogs, groupNames, spellById } from "../data";
-import { fmtDays, permanentScores } from "../engine/core";
+import {
+  creationEducationReady,
+  educationReadinessHint,
+  fmtDays,
+  permanentScores,
+} from "../engine/core";
 import { educationResult, languageList, makeStudy } from "../engine/education";
 import {
   arts,
@@ -28,6 +33,7 @@ export function InitialMagic({
     known = knownSpells(c);
   if (c.mode !== "creation") return null;
   if (!sorcery && !showFae) return null;
+  const ready = creationEducationReady(c);
   if (permanentScores(c).mind < 10)
     return (
       <Section title="Сверхъестественное обучение">
@@ -201,7 +207,8 @@ export function InitialMagic({
             if (!next) return null;
             const errors = formulaLearningErrors(c, next),
               entry = makeStudy(c, "formula:" + next.id),
-              enough = entry.assignedDays <= educationResult(c).remaining;
+              enough =
+                ready && entry.assignedDays <= educationResult(c).remaining;
             return (
               <div key={group} className="fae-next">
                 <h4>
@@ -210,13 +217,19 @@ export function InitialMagic({
                 <FormulaCard spell={next} c={c} personal defaultOpen>
                   <p>
                     {fmtDays(entry.assignedDays)} непрерывно.{" "}
-                    {enough ? "" : "Недостаточно начального образования."}
+                    {!ready
+                      ? "Начальное образование пока недоступно."
+                      : enough
+                        ? ""
+                        : "Недостаточно начального образования."}
                   </p>
                   <Errors errors={errors} title="Условия обучения" />
                   <button
                     disabled={errors.length > 0 || !enough}
                     onClick={() =>
                       change((d) => {
+                        if (!creationEducationReady(d))
+                          throw new Error(educationReadinessHint);
                         const errors = formulaLearningErrors(d, next);
                         if (errors.length) throw new Error(errors[0]);
                         const e = makeStudy(d, "formula:" + next.id);

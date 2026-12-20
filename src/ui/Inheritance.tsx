@@ -5,12 +5,8 @@ import {
   inheritanceMoney,
   rollInheritance,
 } from "../engine/inheritance";
-import {
-  ageDetermined,
-  ageLossRequired,
-  sum,
-} from "../engine/core";
-import { physicalTraits, type Item } from "../model/character";
+import { ageDetermined, ageLossAllocationValid } from "../engine/core";
+import type { Item } from "../model/character";
 import { itemDefinition } from "../engine/equipment/items";
 import { Field, Section, type ScreenProps } from "./shared";
 
@@ -28,13 +24,7 @@ function inheritedItemText(item: Item) {
 
 export function Inheritance(props: ScreenProps) {
   const { c, change } = props;
-  const required = ageLossRequired(c),
-    allocated = sum(physicalTraits.map((t) => c.traits.ageLoss[t]));
-  if (
-    !c.generation.doubled ||
-    !ageDetermined(c) ||
-    allocated !== required
-  )
+  if (!c.generation.doubled || !ageDetermined(c) || !ageLossAllocationValid(c))
     return null;
   const inheritance = c.generation.inheritance;
   const waiting = !!inheritance.pending && !inheritance.resolution.trim();

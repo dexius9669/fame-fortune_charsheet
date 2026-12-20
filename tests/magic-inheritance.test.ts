@@ -147,6 +147,7 @@ describe("Наследство", () => {
     expect(() => rollInheritance(c)).toThrow();
     c.generation.doubled = true;
     c.age = 46;
+    c.traits.ageLoss.strength = 1;
     rollInheritance(c, randomDice(1, 1));
     expect(c.generation.inheritance.received).toBe(false);
     expect(() => rollInheritance(c)).toThrow();
@@ -173,6 +174,7 @@ describe("Наследство", () => {
       const c = magician();
       c.generation.doubled = true;
       c.age = 46;
+      c.traits.ageLoss.strength = 1;
       const a = Math.max(1, category - 6),
         b = category - a;
       rollInheritance(c, randomDice(4, 4, a, b));
@@ -186,6 +188,7 @@ describe("Наследство", () => {
     const c = person();
     c.generation.doubled = true;
     c.age = 46;
+    c.traits.ageLoss.strength = 1;
     rollInheritance(c, randomDice(4, 4, 6, 6, 1, 1, 1, 1, 1));
     expect(c.generation.inheritance.pending).toBe("");
     expect(c.items).toHaveLength(3);

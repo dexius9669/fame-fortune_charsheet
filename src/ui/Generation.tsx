@@ -11,17 +11,24 @@ import {
 } from "../model/character";
 import {
   ageDetermined,
+  ageLockedHint,
+  ageLossAllocationValid,
   ageLossRequired,
+  creationAgeLocked,
   doubleAge,
   educationTerm,
   initialStrainLimit,
+  inheritanceAgeMismatch,
+  inheritanceAgeMismatchMessage,
   missingTraits,
   originDetermined,
   quality,
+  restoreInheritanceAge,
   rollAge,
   rollOrigin,
   rollTraits,
   rolledTraits,
+  setCreationAge,
   strengthCategory,
   strengthNames,
   sum,
@@ -107,9 +114,13 @@ export function TraitStep(props: ScreenProps) {
                           ) : roll ? (
                             <>
                               {`${roll.join(" + ")} = ${sum(roll)}`}
-                              {current[t] !== sum(roll) && (
-                                <small>Принято {current[t]}</small>
-                              )}
+                              {c.traits.base[t] !== current[t] ? (
+                                <small>
+                                  Принято {c.traits.base[t]} → {current[t]}
+                                </small>
+                              ) : c.traits.base[t] !== sum(roll) ? (
+                                <small>Принято {c.traits.base[t]}</small>
+                              ) : null}
                             </>
                           ) : (
                             "—"
@@ -190,6 +201,9 @@ export function OriginStep(props: ScreenProps) {
   const ready = ageDetermined(c) && originDetermined(c);
   const required = ageLossRequired(c),
     allocated = sum(physicalTraits.map((t) => c.traits.ageLoss[t]));
+  const validLosses = ageLossAllocationValid(c),
+    ageLocked = creationAgeLocked(c),
+    ageMismatch = inheritanceAgeMismatch(c);
   const term = educationTerm(c);
   const formatTerm = (x: { months: number; restDays: number }) =>
     monthText(x.months) + (x.restDays ? " " + dayText(x.restDays) : "");
@@ -292,17 +306,36 @@ export function OriginStep(props: ScreenProps) {
         )}
         {c.generation.manual && (
           <Num
-            label="Возраст, лет"
+            label={
+              c.generation.doubled
+                ? "Возраст до удвоения, лет"
+                : "Возраст, лет"
+            }
             value={c.generation.baseAge}
             min={0}
             step="any"
+            disabled={ageLocked}
             onChange={(n) =>
               change((d) => {
-                d.generation.baseAge = n;
-                d.age = d.generation.doubled ? n * 2 : n;
+                setCreationAge(d, n);
               })
             }
           />
+        )}
+        {ageLocked && <p className="hint">{ageLockedHint}</p>}
+        {ageMismatch && (
+          <div className="warning">
+            <p>{inheritanceAgeMismatchMessage(c)}</p>
+            <button
+              onClick={() =>
+                change((d) => {
+                  restoreInheritanceAge(d);
+                })
+              }
+            >
+              Вернуть возраст проверки
+            </button>
+          </div>
         )}
         {ageDetermined(c) && (required > 0 || allocated > 0) && (
           <div className="age-loss">
@@ -355,7 +388,7 @@ export function OriginStep(props: ScreenProps) {
             ))}
           </div>
         )}
-        {c.generation.doubled && ageDetermined(c) && allocated !== required && (
+        {c.generation.doubled && ageDetermined(c) && !validLosses && (
           <p className="warning">
             Наследство проверяется после распределения потерь.
           </p>
@@ -363,7 +396,7 @@ export function OriginStep(props: ScreenProps) {
       </Section>
       {c.generation.doubled &&
         ageDetermined(c) &&
-        allocated === required && <Inheritance {...props} />}
+        validLosses && <Inheritance {...props} />}
     </>
   );
 }

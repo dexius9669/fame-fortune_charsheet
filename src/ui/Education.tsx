@@ -2,7 +2,13 @@ import { dayText } from "./text";
 import { useState } from "react";
 import { catalogs, type Course } from "../data";
 import { newId } from "../model/character";
-import { fmtDays, permanentScores, traitTrainingDays } from "../engine/core";
+import {
+  creationEducationReady,
+  educationReadinessHint,
+  fmtDays,
+  permanentScores,
+  traitTrainingDays,
+} from "../engine/core";
 import {
   addStudyBreak,
   completeStudy,
@@ -37,11 +43,19 @@ export function Education({ c, change, notice }: ScreenProps) {
     [customInt, setCustomInt] = useState(false);
   const [expanded, setExpanded] = useState<string>("");
   const education = educationResult(c);
+  const ready = creationEducationReady(c);
   return (
     <>
       <Section
         title="Условия и прогресс обучения"
-        aside={<button onClick={() => setCustom(true)}>Свой курс</button>}
+        aside={
+          <button
+            disabled={c.mode === "creation" && !ready}
+            onClick={() => setCustom(true)}
+          >
+            Свой курс
+          </button>
+        }
       >
         {c.education.length > 0 && (
           <div className="education-list">
@@ -372,7 +386,7 @@ export function Education({ c, change, notice }: ScreenProps) {
         )}
         <Errors
           errors={
-            education.remaining < 0
+            ready && education.remaining < 0
               ? ["Бюджет начального образования превышен."]
               : []
           }
@@ -492,7 +506,7 @@ export function Education({ c, change, notice }: ScreenProps) {
           </div>
           <button
             className="primary"
-            disabled={!customName.trim() || !customBody.trim()}
+            disabled={!customName.trim() || !customBody.trim() || !ready}
             onClick={() => {
               const definition: Course = {
                 id: "custom:" + newId(),
@@ -506,6 +520,8 @@ export function Education({ c, change, notice }: ScreenProps) {
                 category: "Своя подготовка",
               };
               change((d) => {
+                if (d.mode === "creation" && !creationEducationReady(d))
+                  throw new Error(educationReadinessHint);
                 const entry = makeStudy(d, definition.id, "", definition);
                 entry.requirementsConfirmed = true;
                 entry.reason = customBody;

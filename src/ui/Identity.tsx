@@ -15,6 +15,7 @@ import {
   quality,
   rolledTraits,
   rollTraits,
+  setCreationAge,
   strengthTrainingDays,
   sum,
 } from "../engine/core";
@@ -217,6 +218,16 @@ export function OriginScreen({ c, change }: ScreenProps) {
   const row = ageRow(c.age),
     required = ageLossRequired(c),
     allocated = sum(physicalTraits.map((t) => c.traits.ageLoss[t]));
+  const ageHistory = c.generation.ageRoll
+    ? (() => {
+        const rollBase = sum(c.generation.ageRoll) + 18;
+        const edit =
+          c.generation.baseAge !== rollBase
+            ? `; правка Рефери: ${c.generation.baseAge}`
+            : "";
+        return `Возраст: ${c.generation.ageRoll.join(" + ")} + 18 = ${rollBase}${edit}; ${c.generation.doubled ? "возраст удвоен." : "без удвоения."}`;
+      })()
+    : "";
   return (
     <Section title="Происхождение и возраст">
       <div className="fields two">
@@ -240,9 +251,9 @@ export function OriginScreen({ c, change }: ScreenProps) {
           step="any"
           onChange={(n) =>
             change((d) => {
-              d.age = n;
               if (d.mode === "creation")
-                d.generation.baseAge = d.generation.doubled ? n / 2 : n;
+                setCreationAge(d, d.generation.doubled ? n / 2 : n);
+              else d.age = n;
             })
           }
         />
@@ -251,13 +262,7 @@ export function OriginScreen({ c, change }: ScreenProps) {
         {c.generation.originRoll && (
           <>Происхождение: {c.generation.originRoll.join(" + ")}. </>
         )}
-        {c.generation.ageRoll && (
-          <>
-            Возраст: {c.generation.ageRoll.join(" + ")} + 18 ={" "}
-            {c.generation.baseAge};{" "}
-            {c.generation.doubled ? "возраст удвоен." : "без удвоения."}
-          </>
-        )}
+        {ageHistory}
       </p>
       {!row && (
         <p className="warning">

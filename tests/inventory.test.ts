@@ -726,6 +726,7 @@ describe("INV-11 Ержан и миграция", () => {
     const c = person();
     c.age = 40;
     c.generation.doubled = true;
+    c.traits.ageLoss.strength = 1;
     rollInheritance(c, randomDice(4, 4, 6, 6, 1, 1, 1, 1, 1));
     const sword = c.items.find((x) => x.magic.gift === "Меч заклинаний")!;
     expect(sword).toBeDefined();

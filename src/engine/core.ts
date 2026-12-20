@@ -86,6 +86,55 @@ export function originDetermined(c: Character) {
     c.generation.manual
   );
 }
+export const educationReadinessHint =
+  "Сначала определите происхождение и возраст на шаге 2.";
+/**
+ * Creation education budget may be spent only when age and origin are known:
+ * manual referee mode, or determined by roll/choice. Campaign education is unaffected.
+ */
+export function creationEducationReady(c: Character) {
+  return (
+    c.mode !== "creation" ||
+    c.generation.manual ||
+    (ageDetermined(c) && originDetermined(c))
+  );
+}
+/** Creation age is fixed once the inheritance check has recorded its result. */
+export function creationAgeLocked(c: Character) {
+  return c.mode === "creation" && c.generation.inheritance.checked;
+}
+export const ageLockedHint = "Возраст зафиксирован после проверки наследства.";
+/** Manual creation age edits baseAge and derives current age from doubling. */
+export function setCreationAge(c: Character, baseAge: number) {
+  if (c.mode !== "creation")
+    throw new Error(
+      "Ручная правка возраста в генераторе доступна только при создании.",
+    );
+  if (creationAgeLocked(c)) throw new Error(ageLockedHint);
+  if (!Number.isFinite(baseAge) || baseAge < 0)
+    throw new Error("Укажите неотрицательный возраст.");
+  c.generation.baseAge = baseAge;
+  c.age = c.generation.doubled ? baseAge * 2 : baseAge;
+}
+export function inheritanceAgeMismatch(c: Character) {
+  return (
+    c.mode === "creation" &&
+    c.generation.doubled &&
+    c.generation.inheritance.checked &&
+    c.age !== c.generation.inheritance.age
+  );
+}
+export function inheritanceAgeMismatchMessage(c: Character) {
+  return `Возраст при проверке наследства: ${c.generation.inheritance.age}; текущий возраст: ${c.age}.`;
+}
+/** Restore the age recorded by the inheritance check without touching rewards. */
+export function restoreInheritanceAge(c: Character) {
+  if (!c.generation.inheritance.checked)
+    throw new Error("Наследство ещё не проверено.");
+  const age = c.generation.inheritance.age;
+  c.age = age;
+  c.generation.baseAge = c.generation.doubled ? age / 2 : age;
+}
 export function rollAge(c: Character, random: Random = Math.random) {
   if (c.generation.ageRoll) throw new Error("Возраст уже определён.");
   if (c.generation.doubled)
@@ -164,6 +213,18 @@ export function ageLossRequired(c: Character) {
   return Math.min(
     row?.loss ?? sum(physicalTraits.map((t) => c.traits.ageLoss[t])),
     possible,
+  );
+}
+/** Valid age-loss allocation for the one-time inheritance check and its guards. */
+export function ageLossAllocationValid(c: Character) {
+  return (
+    sum(physicalTraits.map((t) => c.traits.ageLoss[t])) ===
+      ageLossRequired(c) &&
+    physicalTraits.every(
+      (t) =>
+        c.traits.ageLoss[t] >= 0 &&
+        c.traits.base[t] + c.traits.permanent[t] - c.traits.ageLoss[t] >= 2,
+    )
   );
 }
 export function educationBudget(c: Character) {

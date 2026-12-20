@@ -1,5 +1,6 @@
 import { catalogs, courseById, type Course } from "../data";
 import type { Character } from "../model/character";
+import { creationEducationReady } from "../engine/core";
 import {
   courseNeedsTopic,
   educationResult,
@@ -90,6 +91,7 @@ export function educationOffer(
   partial = false,
 ) {
   const education = educationResult(c);
+  const ready = creationEducationReady(c);
   // A trained military archer learns another bow via the existing weapon
   // course, rather than repeating military service and the dagger training.
   const target =
@@ -139,15 +141,17 @@ export function educationOffer(
     ? "Уже выбрано"
     : plan.duplicate
       ? "Входит в освоенную подготовку"
-      : errors.length
-        ? errors.join(" ")
-        : topicRequired
-          ? "Укажите тему, язык, область или специальность курса."
-          : budgetError
-            ? "Недостаточно времени"
-            : plan.days < plan.fullDays
-              ? plan.reason
-              : "Доступно";
+      : !ready
+        ? "Сначала определите происхождение и возраст."
+        : errors.length
+          ? errors.join(" ")
+          : topicRequired
+            ? "Укажите тему, язык, область или специальность курса."
+            : budgetError
+              ? "Недостаточно времени"
+              : plan.days < plan.fullDays
+                ? plan.reason
+                : "Доступно";
   return {
     entry,
     plan,
@@ -161,12 +165,14 @@ export function educationOffer(
     gains: acquired.grants.filter((id) => !education.known.has(id)),
     weaponModifiers: acquired.weaponModifiers,
     configurable:
+      ready &&
       topicRequired &&
       !same &&
       !plan.duplicate &&
       !topicErrors.length &&
       !budgetError,
     available:
+      ready &&
       !topicRequired &&
       !same &&
       !plan.duplicate &&

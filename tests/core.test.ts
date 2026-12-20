@@ -419,6 +419,7 @@ describe("Шаг 2: происхождение, возраст и срок об�
     c.traits.ageLoss.strength = 1;
     c.traits.ageLoss.dexterity = 1;
     c.generation.inheritance.checked = true;
+    c.generation.inheritance.age = c.age;
     rollCapital(c, () => 0.5);
     expect(() => finishCreation(c)).not.toThrow();
     expect(c.generation.unavailableDays).toBe(5520);

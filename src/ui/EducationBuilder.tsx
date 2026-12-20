@@ -2,7 +2,12 @@ import { useEffect, useState } from "react";
 import { catalogs } from "../data";
 import type { Course } from "../data";
 import type { Character } from "../model/character";
-import { fmtDays, plus } from "../engine/core";
+import {
+  creationEducationReady,
+  educationReadinessHint,
+  fmtDays,
+  plus,
+} from "../engine/core";
 import { educationResult, languageList } from "../engine/education";
 import {
   courseSummary,
@@ -73,7 +78,8 @@ export function Education(props: ScreenProps & { openMagic?: () => void }) {
     return () => media.removeEventListener("change", update);
   }, []);
   const education = educationResult(c),
-    creation = c.mode === "creation";
+    creation = c.mode === "creation",
+    ready = creationEducationReady(c);
   const approve = (d: Character, v: boolean) => {
     d.generation.educationApproved = v;
     for (const e of d.education) if (e.initial) e.requirementsConfirmed = v;
@@ -160,11 +166,16 @@ export function Education(props: ScreenProps & { openMagic?: () => void }) {
             : " перед началом курса"}
           .
         </p>
+        {creation && !ready && (
+          <p className="hint">{educationReadinessHint}</p>
+        )}
         {creation && (
           <div className="mobile-education-budget">
-            <span>
-              Осталось <b>{fmtDays(education.remaining)}</b>
-            </span>
+            {ready && (
+              <span>
+                Осталось <b>{fmtDays(education.remaining)}</b>
+              </span>
+            )}
             <a href="#selected-education">
               Выбрано: {education.entries.length}
             </a>
@@ -301,22 +312,33 @@ export function Education(props: ScreenProps & { openMagic?: () => void }) {
               <div className="budget-sticky">
                 {creation && (
                   <>
-                    <div className="budget-values">
-                      <span>
-                        Всего <b>{fmtDays(education.budget.total)}</b>
-                      </span>
-                      <span>
-                        Использовано <b>{fmtDays(education.spent)}</b>
-                      </span>
-                      <span className={education.remaining < 0 ? "danger" : ""}>
-                        Осталось <b>{fmtDays(education.remaining)}</b>
-                      </span>
-                    </div>
-                    <progress
-                      aria-label="Использование начального образования"
-                      value={Math.min(education.budget.total, education.spent)}
-                      max={education.budget.total || 1}
-                    />
+                    {ready && (
+                      <>
+                        <div className="budget-values">
+                          <span>
+                            Всего <b>{fmtDays(education.budget.total)}</b>
+                          </span>
+                          <span>
+                            Использовано <b>{fmtDays(education.spent)}</b>
+                          </span>
+                          <span
+                            className={
+                              education.remaining < 0 ? "danger" : ""
+                            }
+                          >
+                            Осталось <b>{fmtDays(education.remaining)}</b>
+                          </span>
+                        </div>
+                        <progress
+                          aria-label="Использование начального образования"
+                          value={Math.min(
+                            education.budget.total,
+                            education.spent,
+                          )}
+                          max={education.budget.total || 1}
+                        />
+                      </>
+                    )}
                     <StrengthTraining {...props} compact />
                   </>
                 )}
@@ -331,11 +353,13 @@ export function Education(props: ScreenProps & { openMagic?: () => void }) {
                 </div>
                 {creation && (
                   <>
-                    <p className="micro">
-                      {remaining > 0
-                        ? `Остаток ${fmtDays(remaining)} при завершении создания теряется. Расходовать всё не обязательно.`
-                        : "Всё доступное время распределено."}
-                    </p>
+                    {ready && (
+                      <p className="micro">
+                        {remaining > 0
+                          ? `Остаток ${fmtDays(remaining)} при завершении создания теряется. Расходовать всё не обязательно.`
+                          : "Всё доступное время распределено."}
+                      </p>
+                    )}
                     <Check
                       label="Начальное образование согласовано с Рефери"
                       value={c.generation.educationApproved}
@@ -434,7 +458,7 @@ export function Education(props: ScreenProps & { openMagic?: () => void }) {
             </p>
           )}
           <p>{configuredOffer!.reason}</p>
-          {creation && (
+          {creation && ready && (
             <p>
               Останется начального образования:{" "}
               {fmtDays(education.remaining - configuredOffer!.time)}.

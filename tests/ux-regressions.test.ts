@@ -74,6 +74,7 @@ describe("Меч заклинаний: свойства текущего вла�
     const c = person();
     c.generation.doubled = true;
     c.age = 46;
+    c.traits.ageLoss.strength = 1;
     rollInheritance(c, randomDice(4, 4, 6, 6, 1, 1, 1, 1, 1));
     expect(c.generation.inheritance.pending).toBe("");
     expect(c.items.some((x) => x.magic.gift === "Меч заклинаний")).toBe(true);

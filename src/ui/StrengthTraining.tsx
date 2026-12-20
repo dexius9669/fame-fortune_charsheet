@@ -1,4 +1,5 @@
 import {
+  creationEducationReady,
   fmtDays,
   strengthTrainingDays,
   strengthTrainingLevels,
@@ -28,6 +29,7 @@ export function StrengthTraining({
   const spent = strengthTrainingDays(c);
   const next = current < 12 ? traitTrainingDays(current) : null;
   const doubled = c.generation.doubled;
+  const ready = creationEducationReady(c);
   return (
     <div className={`strength-training${compact ? " compact" : ""}`}>
       <h3>Повышение Силы за счёт начального образования</h3>
@@ -67,7 +69,7 @@ export function StrengthTraining({
               <span>{levels}</span>
               <button
                 aria-label="Повысить Силу за счёт образования"
-                disabled={levels >= 12 - base || !!doubled}
+                disabled={levels >= 12 - base || !!doubled || !ready}
                 onClick={() => change((d) => changeStrengthTraining(d, 1))}
               >
                 +
@@ -82,7 +84,12 @@ export function StrengthTraining({
               </button>
             )}
           </div>
-          {doubled ? (
+          {!ready ? (
+            <p className="hint">
+              Пока происхождение и возраст не определены, повышение Силы
+              недоступно.
+            </p>
+          ) : doubled ? (
             <p className="hint">
               Возраст удвоен: начальное образование на повышение Силы не
               расходуется.

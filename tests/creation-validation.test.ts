@@ -519,6 +519,7 @@ describe("Шаг 2: происхождение, возраст и удвоени
     c.traits.ageLoss.dexterity = 1;
     expect(codes(c, "origin")).toEqual(["inheritance_check_required"]);
     c.generation.inheritance.checked = true;
+    c.generation.inheritance.age = c.age;
     expect(codes(c, "origin")).toEqual([]);
     expect(c.generation.ageChoiceMade).toBe(false);
     expect(creationStepStatus(c)).toEqual([true, true, true, true, true]);
@@ -580,6 +581,7 @@ describe("Шаг 2: происхождение, возраст и удвоени
     expect(ageLossRequired(c)).toBe(1);
     expect(permanentScores(c).health).toBe(2);
     c.generation.inheritance.checked = true;
+    c.generation.inheritance.age = c.age;
     rollCapital(c, () => 0.5);
     expect(codes(c, "origin")).toEqual([]);
     expect(creationStepStatus(c)).toEqual([true, true, true, true, true]);
@@ -590,6 +592,7 @@ describe("Шаг 2: происхождение, возраст и удвоени
     const c = readyCharacter();
     doubleAge(c);
     c.generation.inheritance.checked = true;
+    c.generation.inheritance.age = c.age;
     c.traits.ageLoss.strength = 2;
     c.traits.ageLoss.health = 1;
     const before = structuredClone(c);

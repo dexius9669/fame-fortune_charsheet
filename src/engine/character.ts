@@ -12,6 +12,10 @@ import {
   ageDetermined,
   ageLossRequired,
   ageRow,
+  creationEducationReady,
+  educationReadinessHint,
+  inheritanceAgeMismatch,
+  inheritanceAgeMismatchMessage,
   missingTraits,
   originDetermined,
   permanentScores,
@@ -43,6 +47,7 @@ export type CreationIssueCode =
   | "education_approval_required"
   | "capital_roll_required"
   | "inheritance_check_required"
+  | "inheritance_age_mismatch"
   | "inheritance_resolution_required"
   | "initial_formulas_required"
   | "item_definition_missing"
@@ -170,6 +175,12 @@ export function creationIssues(c: Character): CreationIssue[] {
       "origin",
       "Проведите однократную проверку наследства.",
     );
+  if (inheritanceAgeMismatch(c))
+    add(
+      "inheritance_age_mismatch",
+      "origin",
+      inheritanceAgeMismatchMessage(c),
+    );
   const inheritance = c.generation.inheritance;
   if (
     !inheritance.received &&
@@ -213,6 +224,11 @@ export function setStrengthTraining(c: Character, levels: number) {
     delete c.generation.strengthTraining;
     return;
   }
+  if (
+    !creationEducationReady(c) &&
+    levels > (c.generation.strengthTraining?.levels ?? 0)
+  )
+    throw new Error(educationReadinessHint);
   if (c.generation.doubled)
     throw new Error(
       "При удвоенном возрасте начальное образование нельзя тратить на повышение Силы.",

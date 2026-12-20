@@ -5,7 +5,14 @@ import {
   type Character,
   type Item,
 } from "../model/character";
-import { die, roll2d6, sum, type Random } from "./core";
+import {
+  ageDetermined,
+  ageLossAllocationValid,
+  die,
+  roll2d6,
+  sum,
+  type Random,
+} from "./core";
 import { makeItem } from "./equipment/items";
 
 export function inheritanceSeven(age: number): number | null {
@@ -324,6 +331,10 @@ export function rollInheritance(c: Character, random: Random = Math.random) {
   const beforeItems = new Set(c.items.map((x) => x.id));
   const record = c.generation.inheritance;
   if (record.checked) throw new Error("Проверка наследства уже проведена.");
+  if (!ageDetermined(c))
+    throw new Error("Сначала определите возраст персонажа.");
+  if (!ageLossAllocationValid(c))
+    throw new Error("Сначала корректно распределите возрастные потери.");
   record.checked = true;
   record.age = c.age;
   const log: Log = (label, dice) => record.rolls.push({ label, dice });
