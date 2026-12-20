@@ -106,6 +106,9 @@ export function logistics(c: Character) {
   );
   // XVIII: «не менее половины» удваивает сроки ухудшения, но не суточные
   // потребности. Коэффициенты foodFactor/waterFactor читает только fatigueState.
+  // Норма «ничего» намеренно считается по той же базовой потребности отряда:
+  // лист показывает физический остаток и базовую норму, а сроки лишения и
+  // наступление Усталости по выбранной норме считает fatigueState.
   const personalFood = 1,
     personalWater = 1;
   const consumers = [
@@ -290,9 +293,11 @@ export function logisticsRecommendations(c: Character): Recommendation[] {
   if (personal.rank)
     add(
       "burden:self",
-      personal.rank === 2
-        ? "Персонаж перегружен: перераспределите груз."
-        : "Персонаж обременён: можно перераспределить груз.",
+      personal.speedLimit.cause === "armor"
+        ? "Персонаж обременён из-за доспеха: скорость не выше половины."
+        : personal.rank === 2
+          ? "Персонаж перегружен: перераспределите груз."
+          : "Персонаж обременён: можно перераспределить груз.",
     );
   for (const a of carrierLoads(c))
     if (a.unsafe || a.rank)

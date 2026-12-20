@@ -60,7 +60,12 @@ export {
   recoverAmmunition,
   assignFeed,
 } from "./equipment/supplies";
-export { inventoryLoad, encumbrance, movement } from "./equipment/load";
+export {
+  inventoryLoad,
+  encumbrance,
+  movement,
+  type SpeedLimit,
+} from "./equipment/load";
 export {
   type DefenseContext,
   type DefenseAgainstOptions,

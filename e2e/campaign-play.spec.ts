@@ -9,7 +9,12 @@ import {
 import { test, expect, type Page, type Browser } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { STORAGE_KEY, parseCharacterJson } from "../src/storage";
-import { equip, makeItem, movement } from "../src/engine/equipment";
+import {
+  equip,
+  makeItem,
+  movement,
+  waterAmount,
+} from "../src/engine/equipment";
 import { moneyValue } from "../src/engine/core";
 import { gearById } from "../src/data";
 import { person } from "../tests/helpers";
@@ -357,19 +362,45 @@ test("B/C/E: Ержан — запасы, обучение и журнал с к
   const moved = await saved(page);
   expect(movement(moved).load).toBeGreaterThan(movement(paid).load);
   await tab(page, "Персонаж");
-  await page
-    .getByRole("button", { name: "Наполнить бурдюк", exact: true })
-    .click();
+  // На листе остаётся только расход; пополнение воды живёт в имуществе.
+  await expect(
+    page.getByRole("button", { name: "Наполнить бурдюк", exact: true }),
+  ).toHaveCount(0);
+  const water = (state: typeof original) =>
+    state.items
+      .filter((x) => x.catalogId === "waterskin")
+      .reduce((n, x) => n + waterAmount(x), 0);
+  expect(water(await saved(page))).toBe(1);
   await page
     .getByRole("button", { name: "Выпить воду из бурдюка", exact: true })
     .click();
+  expect(water(await saved(page))).toBe(0);
+  await expect(
+    page.locator(".supply-row").filter({ hasText: "Вода" }),
+  ).toContainText("1 пустой бурдюк при себе · запас 0 из 1 дневной нормы");
+  await expect(
+    page.getByRole("button", { name: "Выпить воду из бурдюка", exact: true }),
+  ).toBeDisabled();
   await page
-    .getByRole("button", { name: "Наполнить бурдюк", exact: true })
+    .getByRole("button", { name: "Израсходовать: рацион", exact: true })
+    .click();
+  expect(
+    (await saved(page)).items
+      .filter((x) => x.catalogId === "ration")
+      .reduce((n, x) => n + x.quantity, 0),
+  ).toBe(13);
+  // Наполнение — поштучно, в имуществе.
+  await tab(page, "Имущество");
+  await page
+    .locator('[data-catalog="waterskin"]')
+    .getByRole("button", { name: "Вода", exact: true })
     .click();
   await page
-    .getByRole("button", { name: /^Израсходовать: Обычный рацион/ })
-    .first()
+    .getByRole("dialog")
+    .getByRole("button", { name: "Наполнить один", exact: true })
     .click();
+  expect(water(await saved(page))).toBe(1);
+  await tab(page, "Персонаж");
   await page
     .getByRole("button", { name: "Отдых и усталость", exact: true })
     .click();

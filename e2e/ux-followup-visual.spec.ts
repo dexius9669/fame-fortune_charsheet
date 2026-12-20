@@ -39,7 +39,10 @@ for (const theme of ["dark", "light"]) {
         await page.getByLabel("Закрыть диалог").click();
       }
       await page.locator(".checks > summary").click();
-      await page.getByText("Формы Безумия · к6", { exact: true }).click();
+      if (phase === "after")
+        await expect(page.locator(".checks")).not.toContainText(
+          "Формы Безумия",
+        );
       await page.locator(".checks").screenshot({ path: `${path}-checks.png` });
       for (const name of ["Добавить состояние", "Отдых и усталость"]) {
         await page.getByRole("button", { name, exact: true }).click();

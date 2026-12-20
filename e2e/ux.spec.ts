@@ -106,7 +106,7 @@ test("A и D: создание без ручных полей, припасы и
   await page.getByRole("button", { name: "Ранение +1", exact: true }).click();
   expect((await saved(page)).vitals.wounds).toBe(before.vitals.wounds + 1);
   await page
-    .getByRole("button", { name: "Израсходовать: Факелы, 6 шт.", exact: true })
+    .getByRole("button", { name: "Израсходовать: факел", exact: true })
     .click();
   expect(
     (await saved(page)).items.find(

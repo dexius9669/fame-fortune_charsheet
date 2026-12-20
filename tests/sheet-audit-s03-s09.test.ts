@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { person, trained } from "./helpers";
@@ -8,9 +9,9 @@ import {
   inventoryLoad,
   makeItem,
   movement,
-  removeCarrier,
   sellItem,
 } from "../src/engine/equipment";
+import { sellCarrier } from "../src/engine/equipment/transactions";
 import {
   berserkActive,
   coinCount,
@@ -69,8 +70,7 @@ describe("S03: обе продажи зачисляют введённые бр�
     const { c, horse, scrap } = seller();
     sellItem(c, scrap.id, 300);
     expect(c.money).toEqual({ gold: 0, silver: 0, bronze: 300 });
-    removeCarrier(c, horse.id, "stashed", false);
-    creditBronze(c.money, 300);
+    sellCarrier(c, horse.id, "stashed", false, 300);
     expect(c.money).toEqual({ gold: 0, silver: 0, bronze: 600 });
     expect(coinCount(c.money)).toBe(600);
     expect(moneyValue(c.money)).toBe(600);
@@ -82,8 +82,7 @@ describe("S03: обе продажи зачисляют введённые бр�
     const byItem = seller();
     sellItem(byItem.c, byItem.scrap.id, 300);
     const byCarrier = seller();
-    removeCarrier(byCarrier.c, byCarrier.horse.id, "stashed", false);
-    creditBronze(byCarrier.c.money, 300);
+    sellCarrier(byCarrier.c, byCarrier.horse.id, "stashed", false, 300);
     expect(byItem.c.money).toEqual(byCarrier.c.money);
     expect(coinCount(byItem.c.money)).toBe(coinCount(byCarrier.c.money));
   });
@@ -141,6 +140,74 @@ describe("S03: обе продажи зачисляют введённые бр�
     );
     expect(itemHtml).toContain("Фактически получено бронзовых");
     expect(carrierHtml).toContain("Фактически получено бронзовых");
+    expect(itemHtml).toContain("без автоматического размена");
+    expect(carrierHtml).toContain("без автоматического размена");
+  });
+  it("продажа носильщика переносит груз и его монеты, затем удаляет его", () => {
+    const { c, horse } = seller();
+    const cargo = makeItem("rope");
+    cargo.location = horse.id;
+    c.items.push(cargo);
+    horse.coins.bronze = 7;
+    sellCarrier(c, horse.id, "self", false, 300);
+    expect(c.companions.some((x) => x.id === horse.id)).toBe(false);
+    expect(cargo.location).toBe("self");
+    expect(c.money).toEqual({ gold: 0, silver: 0, bronze: 300 });
+    // Монеты носильщика перенесены отдельной стопкой, а не смешаны с кошельком.
+    expect(
+      (c.coinPiles ?? []).some(
+        (x) => x.location === "self" && x.coins.bronze === 7,
+      ),
+    ).toBe(true);
+  });
+  it("нецелая или отрицательная сумма за носильщика не меняет лист", () => {
+    for (const price of [-1, 12.5, Number.NaN]) {
+      const { c, horse } = seller();
+      const cargo = makeItem("rope");
+      cargo.location = horse.id;
+      c.items.push(cargo);
+      horse.coins.bronze = 7;
+      const before = structuredClone(c);
+      expect(
+        () => sellCarrier(c, horse.id, "self", false, price),
+        String(price),
+      ).toThrow();
+      expect(c).toEqual(before);
+      expect(c.companions.some((x) => x.id === horse.id)).toBe(true);
+      expect(cargo.location).toBe(horse.id);
+      expect(c.money).toEqual({ gold: 0, silver: 0, bronze: 0 });
+    }
+  });
+  it("носильщика по-прежнему можно передать без оплаты", () => {
+    const { c, horse } = seller();
+    sellCarrier(c, horse.id, "stashed", false, 0);
+    expect(c.money).toEqual({ gold: 0, silver: 0, bronze: 0 });
+    expect(c.companions.some((x) => x.id === horse.id)).toBe(false);
+  });
+  it("диалог носильщика не считает деньги сам: только команда движка", () => {
+    const source = readFileSync(
+      new URL("../src/ui/inventory/CarrierRemovalDialog.tsx", import.meta.url),
+      "utf8",
+    );
+    // Кнопка вызывает ровно ту команду, которую проверяют тесты выше.
+    expect(source.replace(/\s+/g, " ")).toContain(
+      "sellCarrier(d, removing, cargoTarget, lostCargo, salePrice)",
+    );
+    // Никакой арифметики денег и прямого зачисления в UI.
+    expect(source).not.toMatch(/money\.(gold|silver|bronze)/);
+    expect(source).not.toContain("creditBronze");
+    expect(source).not.toContain("+=");
+  });
+  it("диалог вещи продаёт через sellItem и не считает деньги сам", () => {
+    const source = readFileSync(
+      new URL("../src/ui/inventory/ItemSaleDialog.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(source.replace(/\s+/g, " ")).toContain(
+      "sellItem(d, sale, salePrice)",
+    );
+    expect(source).not.toMatch(/money\.(gold|silver|bronze)/);
+    expect(source).not.toContain("creditBronze");
   });
 });
 

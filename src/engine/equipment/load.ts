@@ -246,9 +246,9 @@ export function encumbrance(load: number, capacity: number) {
 export interface SpeedLimit {
   /** Действующий множитель скорости: совпадает с movement().factor. */
   factor: number;
-  /** Степень для подписи рядом с Нагрузкой: 0 обычное, 1 обременён, 2 перегрузка. */
+  /** Действующая степень: 0 обычное, 1 обременён, 2 перегрузка. */
   rank: number;
-  /** Подпись степени: «Обычное», «Обременение», «Перегрузка», «Обременение из-за доспеха». */
+  /** Подпись действующей степени: «Обычное», «Обременение», «Перегрузка», «Обременён из-за доспеха». */
   name: string;
   /** Что ограничивает скорость сильнее всего. */
   cause: "none" | "burden" | "armor" | "condition";
@@ -266,7 +266,9 @@ export function movement(c: Character) {
   const condition = modifiers(c).speed,
     armor = tooHeavyArmor ? 0.5 : 1;
   const factor = Math.min(burden.factor, condition, armor);
-  // Одна и та же подпись для сводок: перегрузка строже половины, доспех называет причину.
+  // S06: единственный писатель состояния. rank/name — действующая степень и её
+  // подпись (перегрузка строже половины доспеха, доспех называет причину);
+  // степень по одному переносимому грузу остаётся в burdenRank/burdenName.
   const speedLimit: SpeedLimit =
     burden.factor < 1
       ? { factor, rank: burden.rank, name: burden.name, cause: "burden" }
@@ -274,7 +276,7 @@ export function movement(c: Character) {
         ? {
             factor,
             rank: 1,
-            name: "Обременение из-за доспеха",
+            name: "Обременён из-за доспеха",
             cause: "armor",
           }
         : {
@@ -286,7 +288,10 @@ export function movement(c: Character) {
   return {
     ...inv,
     capacity,
-    ...burden,
+    burdenRank: burden.rank,
+    burdenName: burden.name,
+    rank: speedLimit.rank,
+    name: speedLimit.name,
     factor,
     round: 12 * factor,
     run: factor <= 0.25 ? null : 24 * factor,

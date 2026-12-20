@@ -337,3 +337,20 @@ export function sellItem(c: Character, id: string, price: number) {
   item.equipped = false;
   item.primary = false;
 }
+/**
+ * Продажа носильщика: груз и монеты переносятся к новому месту, введённые
+ * бронзовые зачисляются как есть. Сумма проверяется до любых изменений листа.
+ * Единственный путь для диалога удаления носильщика.
+ */
+export function sellCarrier(
+  c: Character,
+  id: string,
+  destination: string,
+  lost = false,
+  price = 0,
+) {
+  if (!Number.isSafeInteger(price) || price < 0)
+    throw new Error("Укажите фактическую неотрицательную цену.");
+  removeCarrier(c, id, destination, lost);
+  creditBronze(c.money, price);
+}

@@ -13,7 +13,7 @@ import {
   transferItem,
   waterAmount,
 } from "../src/engine/equipment";
-import { logistics } from "../src/engine/logistics";
+import { logistics, logisticsRecommendations } from "../src/engine/logistics";
 import { loadView, setWaterStock, waterStock } from "../src/engine/expedition";
 import { fatigueState, modifiers } from "../src/engine/core";
 import { makeNaturalMaterialItem } from "../src/engine/natural-materials";
@@ -282,11 +282,15 @@ describe("S06: причина ограничения скорости видна
   it("тяжёлый доспех при Силе 7: 4/11 · Обременён из-за доспеха, 6 м за раунд", () => {
     const c = armored();
     const pace = movement(c);
+    // Один писатель состояния: rank/name — действующая степень и подпись,
+    // степень по одному грузу остаётся в burdenRank/burdenName.
     expect(pace).toMatchObject({
       load: 4,
       capacity: 11,
-      rank: 0,
-      name: "Обычное",
+      rank: 1,
+      name: "Обременён из-за доспеха",
+      burdenRank: 0,
+      burdenName: "Обычное",
       factor: 0.5,
       round: 6,
       day: 1,
@@ -296,12 +300,40 @@ describe("S06: причина ограничения скорости видна
     expect(pace.speedLimit).toEqual({
       factor: 0.5,
       rank: 1,
-      name: "Обременение из-за доспеха",
+      name: "Обременён из-за доспеха",
       cause: "armor",
     });
     expect(modifiers(c).action).toBe(0);
     expect(modifiers(c).physical).toBe(0);
-    expect(movement(roundtrip(c)).speedLimit).toEqual(pace.speedLimit);
+    const restored = movement(roundtrip(c));
+    expect(restored.speedLimit).toEqual(pace.speedLimit);
+    expect(restored).toMatchObject({
+      rank: pace.rank,
+      name: pace.name,
+      burdenRank: pace.burdenRank,
+      burdenName: pace.burdenName,
+    });
+  });
+  it("рекомендация о собственной Нагрузке срабатывает и при одном доспехе", () => {
+    const c = armored();
+    expect(
+      logisticsRecommendations(c).find((x) => x.id === "burden:self")?.text,
+    ).toBe("Персонаж обременён из-за доспеха: скорость не выше половины.");
+    skins(c, 20, 1);
+    expect(
+      logisticsRecommendations(c).find((x) => x.id === "burden:self")?.text,
+    ).toBe("Персонаж перегружен: перераспределите груз.");
+    const burdened = paid(strong());
+    skins(burdened, 12, 1);
+    expect(
+      logisticsRecommendations(burdened).find((x) => x.id === "burden:self")
+        ?.text,
+    ).toBe("Персонаж обременён: можно перераспределить груз.");
+    const normal = paid(strong());
+    skins(normal, 5, 1);
+    expect(
+      logisticsRecommendations(normal).some((x) => x.id === "burden:self"),
+    ).toBe(false);
   });
   it("перегрузка строже половины и остаётся «Перегрузка»", () => {
     const c = armored();
@@ -311,6 +343,8 @@ describe("S06: причина ограничения скорости видна
       load: 24,
       rank: 2,
       name: "Перегрузка",
+      burdenRank: 2,
+      burdenName: "Перегрузка",
       factor: 0.25,
       round: 3,
       run: null,
@@ -330,6 +364,12 @@ describe("S06: причина ограничения скорости видна
       rank: 1,
       name: "Обременение",
       cause: "burden",
+    });
+    expect(movement(burdened)).toMatchObject({
+      rank: 1,
+      name: "Обременение",
+      burdenRank: 1,
+      burdenName: "Обременение",
     });
     const normal = paid(strong());
     skins(normal, 5, 1);

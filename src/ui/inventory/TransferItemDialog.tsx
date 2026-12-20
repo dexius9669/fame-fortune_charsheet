@@ -81,12 +81,15 @@ export function TransferItemDialog({
               );
               preview = [...new Set([movingItem.location, target.value])]
                 .map((id) => {
-                  const personal =
-                    id === "self"
-                      ? movement(copy)
-                      : carrierLoads(copy).find((x) => x.id === id);
-                  return personal
-                    ? `${carriers.find((x) => x.value === id)?.label}: ${personal.load}/${personal.capacity} · ${"rank" in personal && personal.rank ? (personal.rank === 2 ? "Перегрузка" : "Обременение") : "Обычное"}`
+                  const label = carriers.find((x) => x.value === id)?.label;
+                  // Степень и подпись приходят из движка: один писатель состояния.
+                  if (id === "self") {
+                    const personal = movement(copy);
+                    return `${label}: ${personal.load}/${personal.capacity} · ${personal.name}`;
+                  }
+                  const carrier = carrierLoads(copy).find((x) => x.id === id);
+                  return carrier
+                    ? `${label}: ${carrier.load}/${carrier.capacity} · ${carrier.encumbranceName}`
                     : `Хранилище: ${inventoryLoad(copy, id).load}`;
                 })
                 .join("; ");

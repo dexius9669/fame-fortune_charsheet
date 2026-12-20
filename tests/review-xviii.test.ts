@@ -364,11 +364,27 @@ describe("повторное ревью 3.3.22 XVIII: RR06 и RR08 источн�
     expect(savingBonus(c, "hatred")).toEqual({ bonus: 0, immune: true });
     expect(saveContextSources(c, "hatred")).toEqual(["Бирюза"]);
   });
-  it("RR06 UI: доступен выбор источника, отдельная частная защита сохраняется", () => {
+  it("RR06 UI: одна строка на проверку с источником, выбора обстоятельств нет", () => {
     const c = patronCaster();
     const html = renderToStaticMarkup(createElement(Checks, { c }));
-    expect(html).toContain("Источник воздействия");
-    expect(html).toContain("Чары");
-    expect(html).toContain("Иной источник");
+    // Общая защита от Чар выводится один раз и со своим источником.
+    expect(html).toContain("Против Чар +1 · Покровитель: Волк");
+    expect(html.match(/Покровитель/g)).toHaveLength(1);
+    // Частная прибавка против телепатии без своего источника не выводится.
+    expect(html).not.toContain("Против очарования и телепатии");
+    // Внешних обстоятельств броска и справочных таблиц в памятке нет.
+    expect(html).not.toContain("Ситуативный спасбросок");
+    expect(html).not.toContain("Источник воздействия");
+    expect(html).not.toContain("Хуже не представить");
+    expect(html).not.toContain("Формы Безумия");
+    expect(html).not.toContain("Восстановление");
+    const pelt = makeNaturalMaterialItem("лисья-шкура", 1, true);
+    c.items.push(pelt);
+    setNaturalMaterialActive(c, pelt.id, true);
+    const withPelt = renderToStaticMarkup(createElement(Checks, { c }));
+    expect(withPelt).toContain(
+      "Против очарования и телепатии +2 · Лисья шкура",
+    );
+    expect(withPelt).toContain("Против Чар +1 · Покровитель: Волк");
   });
 });

@@ -47,6 +47,27 @@ import { undoPurchasePack } from "../engine/equipment";
 export function travelRecommendations(c: ScreenProps["c"]) {
   return recommendations(c).map((x) => x.text);
 }
+/**
+ * S06: предпросмотр Нагрузки после массовой закупки. Степень и подпись берутся
+ * из движка, поэтому при одном тяжёлом доспехе видна причина ограничения.
+ */
+export function purchasePreview(
+  c: ScreenProps["c"],
+  destination: string,
+  goodId: string,
+  count: number,
+) {
+  const draft = structuredClone(c);
+  buyItem(draft, goodId, count, destination);
+  const next = movement(draft),
+    carrier = carrierLoads(draft).find((x) => x.id === destination);
+  return (
+    `После покупки: при себе ${next.load}/${next.capacity} · ${next.rank ? next.name : "Не обременён"}` +
+    (carrier
+      ? ` · ${carrier.name} ${carrier.load}/${carrier.capacity} · ${carrier.rank ? carrier.encumbranceName : "Не обременён"}${carrier.unsafe ? " · Превышена безопасная вместимость транспорта" : ""}`
+      : "")
+  );
+}
 function ShopContent({
   c,
   change,
@@ -106,15 +127,7 @@ function ShopContent({
     bulkCount > 0
   ) {
     try {
-      const draft = structuredClone(c);
-      buyItem(draft, selectedGood.id, bulkCount, destination);
-      const next = movement(draft),
-        carrier = carrierLoads(draft).find((x) => x.id === destination);
-      projected =
-        `После покупки: при себе ${next.load}/${next.capacity} · ${next.rank ? next.name : "Не обременён"}` +
-        (carrier
-          ? ` · ${carrier.name} ${carrier.load}/${carrier.capacity} · ${carrier.rank ? carrier.encumbranceName : "Не обременён"}${carrier.unsafe ? " · Превышена безопасная вместимость транспорта" : ""}`
-          : "");
+      projected = purchasePreview(c, destination, selectedGood.id, bulkCount);
     } catch {
       /* The purchase command validates the input. */
     }

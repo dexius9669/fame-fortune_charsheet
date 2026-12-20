@@ -98,6 +98,11 @@ test("UX-02 защита: только БЗ, источники и фактич�
     page.getByText(/оружие противника|свой топор|магия 0/),
   ).toHaveCount(0);
   await expect(page.getByText(/Класс[а-я]* брони/)).toHaveCount(0);
+  // Списка из пяти видов входящей атаки и расшифровки компонентов нет.
+  await expect(defense).not.toContainText("Ситуативные варианты защиты");
+  await expect(page.getByLabel("Контекст защиты", { exact: true })).toHaveCount(
+    0,
+  );
 
   const table = page.getByRole("table", { name: "Вооружение" });
   const axe = c.items.find((x) => x.catalogId === "greataxe")!;
@@ -109,9 +114,13 @@ test("UX-02 защита: только БЗ, источники и фактич�
   await expect(defense).toContainText("Двуручный топор в руках");
   await expect(defense).toContainText("Выбранное оружие требует двух рук");
   await expect(defense).not.toContainText("Щит +1");
+  // Исключение надетого комплекта остаётся короткой строкой, а не выбором.
+  await expect(defense).toContainText(
+    "Против бронебойного выстрела вблизи: Средний доспех не даёт БЗ.",
+  );
 });
 
-test("UX-02 контекст посвящения и доспеха цели привязан к своей строке оружия", async ({
+test("UX-02 свойство оружия — подпись, а не выбор обстоятельств броска", async ({
   page,
 }) => {
   const c = person();
@@ -136,34 +145,34 @@ test("UX-02 контекст посвящения и доспеха цели п�
   ).toHaveCount(0);
   await swordRow.getByRole("button").click();
   const details = page.locator("#selected-weapon");
-  const dedication = details.getByLabel(`Посвящение оружия: ${sword.name}`, {
-    exact: true,
-  });
-  await expect(dedication).toBeVisible();
-  await expect(details.getByText("Б +4")).toBeVisible();
-  await expect(details.getByText("Б +1")).toBeVisible();
-  await dedication.selectOption("favored");
+  // Свойство предмета остаётся краткой подписью, противника выбирать негде.
+  await expect(details).toContainText(
+    "посвящение против «Тролли»: Б +4; против остальных: Б +1",
+  );
+  await expect(
+    details.getByLabel(`Посвящение оружия: ${sword.name}`, { exact: true }),
+  ).toHaveCount(0);
+  await expect(details.locator("select")).toHaveCount(0);
   await expect(maceRow.locator(".weapon-wounds")).toHaveText(maceWounds ?? "");
   await maceRow.getByRole("button").click();
-  const armorTarget = page
-    .locator("#selected-weapon")
-    .getByLabel(`Доспех цели: ${mace.name}`, { exact: true });
-  await expect(armorTarget).toBeVisible();
+  const maceDetails = page.locator("#selected-weapon");
+  // Условие пробития булавы видно надписью свойства.
+  await expect(maceDetails).toContainText(
+    "Против сверхтяжёлого доспеха считается тяжёлой",
+  );
   await expect(
-    page
-      .locator("#selected-weapon")
-      .getByLabel(`Посвящение оружия: ${mace.name}`, { exact: true }),
+    maceDetails.getByLabel(`Посвящение оружия: ${mace.name}`, { exact: true }),
   ).toHaveCount(0);
-  await expect(page.locator("#selected-weapon")).toContainText(
-    "оружие не считается тяжёлым",
-  );
-  await armorTarget.selectOption("superheavy");
-  await expect(page.locator("#selected-weapon")).toContainText(
-    "оружие считается тяжёлым",
-  );
+  await expect(
+    maceDetails.getByLabel(`Доспех цели: ${mace.name}`, { exact: true }),
+  ).toHaveCount(0);
+  await expect(maceDetails.locator("select")).toHaveCount(0);
+  // Фразы о тяжести оружия и защите цели больше не выводятся.
+  await expect(page.getByText("Контекст атаки")).toHaveCount(0);
+  await expect(page.getByText("Защита цели")).toHaveCount(0);
 });
 
-test("UX-03 проверки: компактная памятка с Моралью, Паникой, Рассудком и Безумием", async ({
+test("UX-03 проверки: значения и особые защиты без списков выбора и таблиц", async ({
   page,
 }) => {
   await load(page, uxCharacter());
@@ -173,11 +182,21 @@ test("UX-03 проверки: компактная памятка с Морал�
   await expect(checks).toContainText("Яды и болезни");
   await expect(checks).toContainText("Против Чар");
   await expect(checks).toContainText("Мораль");
-  await expect(checks).toContainText("Паника");
   await expect(checks).toContainText("Рассудок");
-  await expect(checks).toContainText("Бегство");
-  await expect(checks).toContainText("Ярость берсерка");
-  await expect(checks).toContainText("Формы Безумия");
+  // Осталась одна числовая таблица: списков выбора и таблиц исходов нет.
+  await expect(checks.locator("table")).toHaveCount(1);
+  await expect(checks.locator("select")).toHaveCount(0);
+  for (const gone of [
+    "Ситуативный спасбросок",
+    "Источник воздействия",
+    "Паника",
+    "Бегство",
+    "Ярость берсерка",
+    "Формы Безумия",
+    "Восстановление",
+    "Хуже не представить",
+  ])
+    await expect(checks).not.toContainText(gone);
   await expect(checks).not.toContainText("Правила спасброска");
   await expect(checks).not.toContainText("Правила Морали");
   await expect(checks).not.toContainText("Правила Рассудка");

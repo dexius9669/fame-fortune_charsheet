@@ -245,34 +245,39 @@ test("POL: одинаковая вместимость в имуществе и 
   const quiver = c.items.find((x) => x.catalogId === "quiver")!,
     arrows = c.items.find((x) => x.catalogId === "arrows")!;
   await load(page, c);
-  const supplies = page.locator(".supply-row").filter({
-    has: page.getByRole("button", {
-      name: "Записать полученное: Стрелы, 20 шт.",
-      exact: true,
-    }),
-  });
+  // Ёмкость колчана на листе та же, что в имуществе: 20/20 в колчане.
+  const supplies = page.locator(".supply-row").filter({ hasText: "Стрелы" });
+  await expect(supplies).toContainText("20/20 в колчане");
+  await expect(supplies).not.toContainText("в запасе");
+  // Запись полученного и пополнение колчана остались только в имуществе.
   await expect(
-    supplies.getByRole("button", {
-      name: "Записать полученное: Стрелы, 20 шт.",
-      exact: true,
-    }),
-  ).toBeDisabled();
+    supplies.getByRole("button", { name: /Записать полученное/ }),
+  ).toHaveCount(0);
+  await expect(
+    supplies.getByRole("button", { name: "Наполнить", exact: true }),
+  ).toHaveCount(0);
   await page.setViewportSize({ width: 320, height: 900 });
-  await supplies.locator(".stock-limit > summary").click();
-  const reasonBox = await supplies.locator(".stock-limit > p").boundingBox();
-  expect(reasonBox!.x).toBeGreaterThanOrEqual(0);
-  expect(reasonBox!.x + reasonBox!.width).toBeLessThanOrEqual(320);
-  await supplies.locator(".stock-limit > summary").click();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).toBe(true);
   await supplies
     .getByRole("button", { name: "Израсходовать: стрела", exact: true })
     .click();
-  await supplies
+  await expect(supplies).toContainText("19/20 в колчане");
+  expect(containerCount(await saved(page), quiver.id)).toBe(19);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  // Пополнение колчана до предела — поштучно, в имуществе.
+  await page.getByRole("button", { name: "Имущество", exact: true }).click();
+  await page
+    .locator('.container-contents [data-catalog="arrows"]')
     .getByRole("button", {
       name: "Записать полученное: Стрелы, 20 шт.",
       exact: true,
     })
     .click();
   expect(containerCount(await saved(page), quiver.id)).toBe(20);
+  await page.getByRole("button", { name: "Персонаж", exact: true }).click();
+  await expect(supplies).toContainText("20/20 в колчане");
   await page
     .locator(".weapon-row")
     .filter({ hasText: "Лук, короткий" })
@@ -309,6 +314,7 @@ test("POL: одинаковая вместимость в имуществе и 
       exact: true,
     }),
   ).toBeDisabled();
+  await page.setViewportSize({ width: 320, height: 900 });
   await inside.locator(".stock-limit > summary").click();
   const inventoryReason = await inside
     .locator(".stock-limit > p")
@@ -392,7 +398,7 @@ test("POL: специализации, частичный курс и защит
   ).toBe(true);
 });
 
-test("POL: особый шаблон боеприпасов доступен в основном листе", async ({
+test("POL: особый шаблон боеприпасов записывают в имуществе", async ({
   page,
 }) => {
   const c = rich();
@@ -412,6 +418,14 @@ test("POL: особый шаблон боеприпасов доступен в 
   arrow.magic.enchanted = true;
   arrow.magic.B = 2;
   await load(page, c);
+  // На листе остаётся только расход: запись полученного живёт в имуществе.
+  await expect(
+    page.getByRole("button", {
+      name: "Записать полученное: Серебряные стрелы",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Имущество", exact: true }).click();
   const control = page.getByRole("button", {
     name: "Записать полученное: Серебряные стрелы",
     exact: true,

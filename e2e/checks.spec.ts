@@ -1,6 +1,10 @@
 import { importCharacter } from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { makeItem } from "../src/engine/equipment";
+import {
+  makeNaturalMaterialItem,
+  setNaturalMaterialActive,
+} from "../src/engine/natural-materials";
 
 import { person, trained } from "../tests/helpers";
 import { caster } from "../tests/viii-1-helpers";
@@ -22,29 +26,54 @@ function campaign() {
   return c;
 }
 
-test("Проверки: панель и штрафы за дистанцию", async ({ page }) => {
+test("Проверки: панель, базовый БА и три дистанции лука", async ({ page }) => {
   await load(page, campaign());
-  await expect(page.locator(".checks")).toBeVisible();
-  await page.locator(".checks > summary").click();
-  await expect(page.locator(".checks")).toContainText("Спасбросок");
-  await expect(page.locator(".checks")).toContainText("Мораль");
-  await expect(page.locator(".checks")).toContainText("Рассудок");
+  const checks = page.locator(".checks");
+  await expect(checks).toBeVisible();
+  await checks.locator(":scope > summary").click();
+  await expect(checks).toContainText("Спасбросок");
+  await expect(checks).toContainText("Мораль");
+  await expect(checks).toContainText("Рассудок");
+  // Внешних обстоятельств броска в памятке нет: списков выбора не осталось.
+  await expect(checks.locator("select")).toHaveCount(0);
 
   const row = page.locator(".weapon-row").filter({ hasText: "Лук, короткий" });
   const ba = row.locator(".weapon-ba");
+  // Строка показывает базовый БА, а не результат сохранённой дистанции.
   await expect(ba).toHaveText("+1");
   await row.getByRole("button").click();
-  await page
-    .getByLabel("Дистанция: Лук, короткий", { exact: true })
-    .selectOption("far");
-  await expect(ba).toHaveText("-1");
+  const details = page.locator("#selected-weapon");
+  await expect(details.getByLabel(/Дистанция/)).toHaveCount(0);
+  // У лука сразу три значения с дальностями в метрах.
+  await expect(details.locator('[data-zone="close"]')).toHaveText(
+    "Ближняя 30 м +1",
+  );
+  await expect(details.locator('[data-zone="medium"]')).toHaveText(
+    "Средняя 60 м 0",
+  );
+  await expect(details.locator('[data-zone="far"]')).toHaveText(
+    "Предельная 120 м -1",
+  );
+  await expect(ba).toHaveText("+1");
 });
 
-test("RR06: источник воздействия меняет защиту от Чар для Молнии", async ({
+test("S04: сохранённая в JSON дистанция не меняет базовый БА и строку", async ({
   page,
 }) => {
-  const c = caster();
-  c.magic.animalPatron = {
+  const c = campaign();
+  const bow = c.items[0];
+  const twin = makeItem("shortbow");
+  c.items.push(twin);
+  c.combat.weaponRanges = { [bow.id]: "close", [twin.id]: "far" };
+  await load(page, c);
+  const rows = page.locator(".weapon-row").filter({ hasText: "Лук, короткий" });
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("×2");
+  await expect(rows.locator(".weapon-ba")).toHaveText("+1");
+});
+
+function patron(character: ReturnType<typeof caster>) {
+  character.magic.animalPatron = {
     species: "Волк",
     active: true,
     activity: "",
@@ -55,24 +84,50 @@ test("RR06: источник воздействия меняет защиту о
     notes: "",
     refereeException: "",
   };
+  return character;
+}
+
+test("RR06: общая защита от Чар — одна строка со своим источником", async ({
+  page,
+}) => {
+  await load(page, patron(caster()));
+  const checks = page.locator(".checks");
+  await checks.locator(":scope > summary").click();
+  // Списков выбора обстоятельств больше нет: источник виден в самой строке.
+  await expect(checks.locator("select")).toHaveCount(0);
+  await expect(checks.getByLabel("Ситуативный спасбросок")).toHaveCount(0);
+  await expect(checks.getByLabel("Источник воздействия")).toHaveCount(0);
+  const magic = checks.locator('[data-save="magic"]');
+  await expect(magic).toHaveCount(1);
+  await expect(magic).toHaveText("Против Чар +1 · Покровитель: Волк");
+  // Частные проверки без собственного источника не выводятся.
+  await expect(checks.locator('[data-save="lightning"]')).toHaveCount(0);
+  await expect(checks.locator('[data-save="madness"]')).toHaveCount(0);
+  await expect(checks).not.toContainText("Против очарования и телепатии");
+  const row = checks
+    .locator(".memo-table--numeric tr")
+    .filter({ hasText: "Против Чар" });
+  await expect(row.locator("td").last()).toHaveText("+1");
+});
+
+test("S07: частная прибавка выводится со своим источником", async ({
+  page,
+}) => {
+  const c = patron(caster());
+  const pelt = makeNaturalMaterialItem("лисья-шкура", 1, true);
+  c.items.push(pelt);
+  setNaturalMaterialActive(c, pelt.id, true);
   await load(page, c);
-  await page.locator(".checks > summary").click();
-  await page
-    .getByLabel("Ситуативный спасбросок", { exact: true })
-    .selectOption("lightning");
-  const status = page
-    .locator('[role="status"]')
-    .filter({ hasText: "Ситуативный спасбросок" });
-  await expect(status).toContainText("поправка 0");
-  await page
-    .getByLabel("Источник воздействия", { exact: true })
-    .selectOption("charm");
-  await expect(status).toContainText("поправка +1");
-  await expect(status).toContainText("Покровитель: Волк");
-  await page
-    .getByLabel("Источник воздействия", { exact: true })
-    .selectOption("other");
-  await expect(status).toContainText("поправка 0");
+  const checks = page.locator(".checks");
+  await checks.locator(":scope > summary").click();
+  await expect(checks.locator('[data-save="enchantment"]')).toHaveText(
+    "Против очарования и телепатии +2 · Лисья шкура",
+  );
+  await expect(checks.locator('[data-save="magic"]')).toHaveText(
+    "Против Чар +1 · Покровитель: Волк",
+  );
+  // Сочетания не суммируются повторно: у каждой строки свой источник.
+  await expect(checks.getByText("Покровитель: Волк")).toHaveCount(1);
 });
 
 test("Магазин: доспех показывает БЗ, а не «Обычную вещь»", async ({ page }) => {

@@ -165,7 +165,23 @@ describe("код-ревью 3.3.22: оружие и магия", () => {
     expect(html).not.toContain("Контекст посвящения оружия");
     expect(html).not.toContain("Посвящение оружия для этой строки");
     expect(html).not.toContain("Доспех цели для условного тяжёлого пробития");
-    expect(html).toContain("Ситуативные варианты защиты");
+    // Внешних обстоятельств броска в листе нет: список видов атаки убран.
+    expect(html).not.toContain("Ситуативные варианты защиты");
+    expect(html).not.toContain("Контекст защиты");
+    expect(html).not.toContain("Обычная ближняя атака");
+    expect(html).not.toContain("defense-exceptions");
+  });
+  it("UI: защита показывает исключения только для надетого комплекта", () => {
+    const c = person();
+    const armor = makeItem("armor-light");
+    c.items.push(armor);
+    equip(c, armor.id, true);
+    const html = renderToStaticMarkup(
+      createElement(Armament, { c, change: () => {}, notice: () => {} }),
+    );
+    expect(html).toContain("Против дальней атаки: Лёгкий доспех не даёт БЗ.");
+    expect(html).not.toContain("Контекст защиты");
+    expect(html).not.toContain("Обычная ближняя атака");
   });
   it("UI R08: персонаж с одним искусством фэйри может внести исключение Рефери", () => {
     const c = person();

@@ -2,9 +2,6 @@ import { Fragment, useState } from "react";
 import {
   weaponUse,
   setWeaponMode,
-  setWeaponRange,
-  type AttackProfileOptions,
-  type DedicationContext,
   type DefenseContext,
   type RangeZone,
 } from "../engine/combat";
@@ -54,11 +51,11 @@ function groupedWeapons(c: ScreenProps["c"], weapons: Item[]) {
       delete properties[key];
     const { id, quantity, primary, equipped } = item;
     const use = weaponUse(c, item);
+    // Сохранённая дистанция — предпочтение, а не свойство оружия: в ключ не входит.
     const key = JSON.stringify([
       properties,
       item.magic.enchanted && equipped,
       use.mode,
-      use.ranged ? use.range : null,
     ]);
     const held =
       c.combat.activeWeaponId === undefined
@@ -74,42 +71,43 @@ function groupedWeapons(c: ScreenProps["c"], weapons: Item[]) {
   return [...groups.values()];
 }
 
-const armorOptions = [
-  { value: "", label: "Без особого доспеха" },
-  { value: "light", label: "Лёгкий доспех" },
-  { value: "medium", label: "Средний доспех" },
-  { value: "heavy", label: "Тяжёлый доспех" },
-  { value: "superheavy", label: "Сверхтяжёлый доспех" },
-] as const;
-const dedicationOptions = [
-  { value: "base", label: "Обычная Б" },
-  { value: "favored", label: "Против избранного противника" },
-  { value: "other", label: "Против остальных" },
-] as const;
-const defenseOptions: { value: DefenseContext; label: string }[] = [
-  { value: "melee", label: "Обычная ближняя атака" },
-  { value: "heavy", label: "Тяжёлое оружие (−1)" },
-  { value: "ranged", label: "Дальняя атака" },
-  { value: "piercing-close", label: "Бронебойный выстрел вблизи" },
-  { value: "special-piercing", label: "Особое пробитие (только М)" },
+const rangeZones: { zone: RangeZone; label: string }[] = [
+  { zone: "close", label: "Ближняя" },
+  { zone: "medium", label: "Средняя" },
+  { zone: "far", label: "Предельная" },
 ];
-const defenseContextLabel = (context: DefenseContext) =>
-  defenseOptions.find((x) => x.value === context)?.label ?? context;
+const attackKinds: { context: DefenseContext; title: string }[] = [
+  { context: "heavy", title: "Против тяжёлого оружия" },
+  { context: "ranged", title: "Против дальней атаки" },
+  { context: "piercing-close", title: "Против бронебойного выстрела вблизи" },
+];
+/**
+ * Показываем только исключения надетого комплекта: что перестаёт давать БЗ
+ * против других видов входящей атаки. Расчёт полностью из движка защиты.
+ */
+function kitExceptions(c: ScreenProps["c"]) {
+  const base = defense(c, "melee");
+  const worn = base.components.filter((part) => part.id && part.modifier > 0);
+  const rows: string[] = [];
+  for (const { context, title } of attackKinds) {
+    const other = defense(c, context);
+    const lost = worn.filter(
+      (part) =>
+        !other.components.some(
+          (item) => item.id === part.id && item.name === part.name,
+        ),
+    );
+    if (lost.length)
+      rows.push(
+        `${title}: ${lost.map((part) => part.name).join(", ")} ${lost.length > 1 ? "не дают" : "не даёт"} БЗ.`,
+      );
+  }
+  return rows;
+}
 
 export function Armament(props: ScreenProps) {
   const { c, change } = props;
   const [selected, setSelected] = useState("");
-  const [attackContexts, setAttackContexts] = useState<
-    Record<string, AttackProfileOptions>
-  >({});
-  const [defenseContext, setDefenseContext] = useState<DefenseContext>("melee");
-  const contextFor = (id: string): AttackProfileOptions =>
-    attackContexts[id] ?? {};
-  const updateContext = (id: string, patch: AttackProfileOptions) =>
-    setAttackContexts((current) => ({
-      ...current,
-      [id]: { ...(current[id] ?? {}), ...patch },
-    }));
   const weapons = owned(c).filter(
     (x) => x.location === "self" && itemDefinition(x).category === "weapon",
   );
@@ -118,7 +116,7 @@ export function Armament(props: ScreenProps) {
   );
   const groups = groupedWeapons(c, weapons);
   const protection = defense(c, "melee");
-  const situational = defense(c, defenseContext);
+  const exceptions = kitExceptions(c);
   const armor = activeItems(c).find(
     (x) => itemDefinition(x).category === "armor",
   );
@@ -138,7 +136,7 @@ export function Armament(props: ScreenProps) {
             </thead>
             <tbody>
               {groups.map(({ item, quantity, held }) => {
-                const { profile } = weaponUse(c, item, contextFor(item.id));
+                const { profile } = weaponUse(c, item);
                 const def = itemDefinition(item);
                 const open = selected === item.id;
                 const grip =
@@ -185,13 +183,7 @@ export function Armament(props: ScreenProps) {
                     {open && (
                       <tr className="weapon-detail-row">
                         <td colSpan={3}>
-                          <WeaponActions
-                            {...props}
-                            item={item}
-                            held={held}
-                            context={contextFor(item.id)}
-                            onContext={(patch) => updateContext(item.id, patch)}
-                          />
+                          <WeaponActions {...props} item={item} held={held} />
                         </td>
                       </tr>
                     )}
@@ -285,55 +277,33 @@ export function Armament(props: ScreenProps) {
             </button>
           </p>
         )}
-        <details>
-          <summary>Ситуативные варианты защиты</summary>
-          <Select
-            label="Контекст защиты"
-            value={defenseContext}
-            options={defenseOptions}
-            onChange={(v) => setDefenseContext(v as DefenseContext)}
-          />
-          <p role="status">
-            {defenseContextLabel(defenseContext)}:{" "}
-            {situational.right
-              ? `БЗ ${plus(situational.modifier)} · 2к6 на 9+`
-              : "нет применимого БЗ"}
-            .
-          </p>
-          <ul className="defense-sources defense-sources-situational">
-            {situational.components
-              .filter((part) => part.modifier !== 0)
-              .map((part, index) => (
-                <li key={part.name + index}>
-                  {part.name}{" "}
-                  <b className="no-wrap">{plus(part.modifier)}</b>
-                </li>
-              ))}
+        {exceptions.length > 0 && (
+          <ul className="defense-sources defense-exceptions">
+            {exceptions.map((text) => (
+              <li key={text}>{text}</li>
+            ))}
           </ul>
-        </details>
+        )}
       </Section>
     </>
   );
 }
 
-function WeaponActions({
+/** Строка раскрытого оружия: подписи свойств, дистанции и быстрые действия. */
+export function WeaponActions({
   c,
   change,
   notice,
   item,
   held,
-  context,
-  onContext,
 }: ScreenProps & {
   item: Item;
   held: boolean;
-  context: AttackProfileOptions;
-  onContext: (patch: AttackProfileOptions) => void;
 }) {
   const [received, setReceived] = useState(false);
   const [spend, setSpend] = useState(false);
   const def = itemDefinition(item);
-  const use = weaponUse(c, item, context);
+  const use = weaponUse(c, item);
   const dedication = weaponDedicationSummary(item);
   const kind = !def.ranged
     ? null
@@ -368,41 +338,20 @@ function WeaponActions({
           .
         </p>
       )}
-      {use.ranged && def.ranges && (
-        <p>
-          {def.ranges.join(" / ")} м{def.rate ? ` · ${def.rate}` : ""}
+      {use.ranged && (
+        <p className="weapon-ranges">
+          {use.rangeProfiles.map((profile, index) => (
+            <Fragment key={profile.zone}>
+              {index > 0 && " · "}
+              <span className="no-wrap" data-zone={profile.zone}>
+                {rangeZones.find((x) => x.zone === profile.zone)?.label}{" "}
+                {profile.meters !== null && `${profile.meters} м `}
+                <b>{plus(profile.modifier)}</b>
+              </span>
+            </Fragment>
+          ))}
+          {def.rate && <> · {def.rate}</>}
         </p>
-      )}
-      <p className="hint">
-        Контекст атаки:{" "}
-        {use.profile.heavy
-          ? "оружие считается тяжёлым для пробития/тяжести."
-          : "оружие не считается тяжёлым."}{" "}
-        Защита цели: {defenseContextLabel(use.profile.defenseContext)}.
-      </p>
-      {use.profile.dedication.dedicated && (
-        <Select
-          label="Посвящение оружия для этой строки"
-          ariaLabel={`Посвящение оружия: ${item.name}`}
-          value={context.dedication ?? "base"}
-          options={[...dedicationOptions]}
-          onChange={(v) => onContext({ dedication: v as DedicationContext })}
-        />
-      )}
-      {def.heavyVsArmor === "superheavy" && (
-        <Select
-          label="Доспех цели для условного тяжёлого пробития"
-          ariaLabel={`Доспех цели: ${item.name}`}
-          value={context.targetArmor ?? ""}
-          options={[...armorOptions]}
-          onChange={(v) =>
-            onContext({
-              targetArmor:
-                (v as "" | "light" | "medium" | "heavy" | "superheavy") ||
-                null,
-            })
-          }
-        />
       )}
       {limit && <p className="hint">{limit}</p>}
       <div className="toolbar weapon-actions">
@@ -441,21 +390,6 @@ function WeaponActions({
               change((d) =>
                 setWeaponMode(d, item.id, value as "melee" | "throw"),
               )
-            }
-          />
-        )}
-        {use.ranged && (
-          <Select
-            label="Дистанция"
-            ariaLabel={`Дистанция: ${item.name}`}
-            value={use.range}
-            options={[
-              { value: "close", label: "Ближняя" },
-              { value: "medium", label: "Средняя −1" },
-              { value: "far", label: "Предельная −2" },
-            ]}
-            onChange={(value) =>
-              change((d) => setWeaponRange(d, item.id, value as RangeZone))
             }
           />
         )}

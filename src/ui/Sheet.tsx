@@ -3,11 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { newId, recordRuling, type Character } from "../model/character";
 import {
   canRaiseWounds,
-  fatigueState,
-  modifiers,
-  plus,
   raiseNaturalWounds,
-  weakened,
+  weakenedActive,
   woundLimit,
 } from "../engine/core";
 import { healthStatus, movement } from "../engine/equipment";
@@ -94,7 +91,7 @@ export function Summary({
         </strong>
         <small>
           {state}
-          {weakened(c) && state !== "Погиб" ? " · Ослаблен" : ""}
+          {weakenedActive(c) && state !== "Погиб" ? " · Ослаблен" : ""}
         </small>
       </div>
       <div>
@@ -228,7 +225,6 @@ export function Health({
   conditionId?: string;
 }) {
   const [condition, setCondition] = useState("injury");
-  const state = modifiers(c);
   const selectedCondition = combatConditions.some(
     (x) => x.key === condition && c.combat[x.key],
   )
@@ -264,22 +260,8 @@ export function Health({
                 }
               />
             </div>
-            <p>
-              Итоговая Усталость:{" "}
-              {["отдохнувший", "утомлённый", "изнурённый"][fatigueState(c)]}.
-              Поправка к физическим действиям с Ослаблением:{" "}
-              {plus(state.physical)}. БЗ от Усталости и Ослабления не
-              уменьшается.
-            </p>
           </Section>
           <Section title="Отдых и припасы">
-            <p className="hint">
-              Полноценный отдых (не менее 8 часов в безопасности, не чаще раза в
-              24 часа) и естественное заживление: уменьшайте ранения кнопкой
-              «Лечение −1» на листе и меняйте Напряжение в строке сводки. Уход
-              лекаря и свойство «Спаситель жизни» дают
-              однократное ×2 заживление за сутки и не сочетаются.
-            </p>
             <div className="fields two">
               <Select
                 label="Получаемая суточная норма пищи"
@@ -335,9 +317,11 @@ export function Health({
               />
             </div>
             <p className="hint">
-              Человеку нужны 1 рацион и 1 бурдюк в день; в жару вода
-              удваивается. Расход переносимых запасов отмечают в имуществе.
-              Неполная норма не обнуляет срок лишения.
+              Базовая потребность человека: 1 рацион и 1 бурдюк воды в сутки; в
+              жару вода удваивается. Норма «Не менее половины» удваивает сроки
+              наступления Усталости, но не суточную потребность. Расход
+              переносимых запасов отмечают в имуществе; неполная норма не
+              обнуляет срок лишения.
             </p>
           </Section>
         </>
