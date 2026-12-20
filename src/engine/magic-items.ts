@@ -1,6 +1,7 @@
 import { catalogs } from "../data";
 import { recordRuling, type Character, type Item } from "../model/character";
 import { naturalMaterialSavingEffect } from "./natural-materials";
+import { affectingItemMode } from "./magic/item-properties";
 export type DurationKind =
   | "rounds"
   | "minutes"
@@ -17,8 +18,6 @@ export interface ItemProperty {
   duration: DurationKind;
   amount?: number;
   casterOnly?: boolean;
-  resolution?: boolean;
-  maintain?: number;
   contact?: boolean;
   description?: string;
   generalDuration?: boolean;
@@ -34,45 +33,30 @@ const property = (
 /** Executable modes. Every condition and exception remains available in the source body. */
 export const talismanProperties: Record<string, ItemProperty[]> = {
   Жемчужина: [
-    property("trance", "Транс", "rounds", { amount: 10, resolution: true }),
+    property("trance", "Транс", "rounds", { amount: 10 }),
     property("reserve", "Запас для одной известной формулы", "condition", {
       casterOnly: true,
     }),
   ],
-  Ящерица: [
-    property("heat", "Нестерпимый жар", "instant", { resolution: true }),
-  ],
+  Ящерица: [property("heat", "Нестерпимый жар", "instant")],
   Красный: [
     property("force", "Конус сокрушительной силы", "instant", {
       casterOnly: true,
-      resolution: true,
     }),
   ],
   Зелёный: [
     property("peace", "Область покоя", "rounds", {
       amount: 12,
       casterOnly: true,
-      resolution: true,
     }),
   ],
   Петух: [
-    property("dispel", "Рассеивание постоянных Чар Тьмы", "instant", {
-      resolution: true,
-    }),
-    property("basilisk", "Воздействие на василиска", "instant", {
-      resolution: true,
-    }),
+    property("dispel", "Рассеивание постоянных Чар Тьмы", "instant"),
+    property("basilisk", "Воздействие на василиска", "instant"),
   ],
-  Железо: [
-    property("iron", "Воздействие на уязвимых к железу", "instant", {
-      resolution: true,
-    }),
-  ],
+  Железо: [property("iron", "Воздействие на уязвимых к железу", "instant")],
   Луна: [
-    property("water", "Подчинение водных существ", "concentration", {
-      resolution: true,
-      maintain: 2,
-    }),
+    property("water", "Подчинение водных существ", "concentration"),
     property(
       "discount",
       "Уменьшение стоимости одной известной формулы",
@@ -82,27 +66,18 @@ export const talismanProperties: Record<string, ItemProperty[]> = {
   Кристалл: [
     property("future", "Знание будущего", "hours", {
       amount: 24,
-      resolution: true,
       formulaName: "Знание будущего",
     }),
   ],
   Алмаз: [
-    property("poison", "Яд", "condition", {
-      resolution: true,
-      formulaName: "Яд",
-    }),
+    property("poison", "Яд", "condition", { formulaName: "Яд" }),
     property("protection", "Защитное воздействие"),
   ],
   Аметист: [
-    property("reaction", "Реакция собеседника и Красноречие", "encounter", {
-      resolution: true,
-    }),
+    property("reaction", "Реакция собеседника и Красноречие", "encounter"),
   ],
   Синий: [
-    property("madness", "Безумие", "permanent", {
-      resolution: true,
-      formulaName: "Безумие",
-    }),
+    property("madness", "Безумие", "permanent", { formulaName: "Безумие" }),
   ],
   Жёлтый: [
     property("yellow", "Усиление Заклинателя", "encounter", {
@@ -110,37 +85,26 @@ export const talismanProperties: Record<string, ItemProperty[]> = {
       generalDuration: false,
     }),
     property("hatred", "Ненависть", "condition", {
-      resolution: true,
       formulaName: "Ненависть",
     }),
   ],
   Кабан: [
-    property("death", "Смертельное воздействие", "instant", {
-      resolution: true,
-    }),
+    property("death", "Смертельное воздействие", "instant"),
     property("destruction", "Разрушение", "instant", {
-      resolution: true,
       formulaName: "Разрушение",
     }),
   ],
   Бык: [property("strength", "Удвоение Силы", "rounds", { amount: 3 })],
-  Свинец: [
-    property("death", "Смертельное воздействие", "instant", {
-      resolution: true,
-    }),
-  ],
+  Свинец: [property("death", "Смертельное воздействие", "instant")],
   Изумруд: [
     property("languages", "Языки", "minutes", { amount: 2 }),
-    property("profit", "Прибыль", "instant", { resolution: true }),
+    property("profit", "Прибыль", "instant"),
     property("mind", "Разум", "rounds", { amount: 3 }),
   ],
-  Турмалин: [property("darkness", "Поглощение света", "rounds", { amount: 3 })],
-  Змеевик: [
-    property("rot", "Гниение", "condition", {
-      resolution: true,
-      contact: false,
-    }),
+  Турмалин: [
+    property("darkness", "Поглощение света", "rounds", { amount: 3 }),
   ],
+  Змеевик: [property("rot", "Гниение", "condition", { contact: false })],
 };
 export function hasSorcery(c: Character) {
   return (
@@ -179,7 +143,7 @@ export function releaseGreenTalisman(c: Character, id: string, reason: string) {
 export function setItemEnchanted(item: Item, enchanted: boolean) {
   if (!enchanted || !item.magic.enchanted) {
     item.magic.activeMode = "";
-    item.magic.remainingRounds = 0;
+    delete item.magic.remainingRounds;
   }
   item.magic.enchanted = enchanted;
 }
@@ -190,7 +154,7 @@ export function normalizeEnchantedItems(c: Character) {
     if (!item?.magic) continue;
     if (!item.magic.enchanted) {
       item.magic.activeMode = "";
-      item.magic.remainingRounds = 0;
+      delete item.magic.remainingRounds;
     }
   }
   return c;
@@ -205,11 +169,7 @@ export function itemProperties(c: Character, item: Item) {
     definition = magicDefinition(item);
   let choices = talismanProperties[name] ?? [];
   if (!definition && item.magic.useKind === "talisman")
-    choices = [
-      property("custom", "Свойство по решению Рефери", "condition", {
-        resolution: true,
-      }),
-    ];
+    choices = [property("custom", "Свойство по решению Рефери", "condition")];
   return choices.filter((x) => !x.casterOnly || hasSorcery(c));
 }
 export function passiveDescription(c: Character, item: Item) {
@@ -285,7 +245,9 @@ function itemSaveContribution(
 ): { bonus: number; immune: boolean } {
   const id = x.magic.effectId,
     save = x.magic.save,
-    activeMode = x.magic.enchanted ? x.magic.activeMode : "";
+    activeMode = x.magic.enchanted
+      ? (affectingItemMode(id, x.magic.activeMode)?.mode ?? "")
+      : "";
   const immune =
     (id === "Агат" && context === "poison") ||
     (id === "Жабий камень" && context === "curse") ||
@@ -305,13 +267,11 @@ function itemSaveContribution(
     bonus = context === "lightning" ? Math.max(3, save) : save;
   else if (id === "Агат" && ["weather", "lightning"].includes(context))
     bonus = Math.max(2, save);
-  else if (id === "Бык" && !activeMode) bonus = 0;
-  else if (
-    id === "Бык" &&
-    activeMode &&
-    ["weather", "lightning"].includes(context)
-  )
-    bonus = Math.max(1, save);
+  else if (id === "Бык")
+    bonus =
+      activeMode === "strength" && ["weather", "lightning"].includes(context)
+        ? Math.max(1, save)
+        : 0;
   else if (x.magic.gift === "Меч заклинаний")
     bonus = context === "magic" && !hasSorcery(c) ? 1 : 0;
   else bonus = Math.max(save, context === "magic" ? x.magic.M : 0);
@@ -397,46 +357,31 @@ export const amuletProperties: Record<string, ItemProperty[]> = {
   Мандрагора: [
     property("light", "Свет", "minutes", { amount: 12, formulaName: "Свет" }),
     property("unlock", "Отпирание темницы и замка", "instant", {
-      resolution: true,
       contact: false,
       formulaName: "Отпирание темницы и замка",
     }),
   ],
-  Кошка: [
-    property("weather", "Предсказание местной погоды", "instant", {
-      resolution: true,
-    }),
-  ],
+  Кошка: [property("weather", "Предсказание местной погоды", "instant")],
   Ворон: [
-    property("direction", "Направление к искомому предмету", "condition", {
-      resolution: true,
-    }),
+    property("direction", "Направление к искомому предмету", "condition"),
   ],
-  Чеснок: [
-    property("dispel", "Рассеивание враждебных Чар", "instant", {
-      resolution: true,
-    }),
-  ],
+  Чеснок: [property("dispel", "Рассеивание враждебных Чар", "instant")],
   Агат: [
     property("antidote", "Обряд обезвреживания яда · 2 минуты", "instant", {
       casterOnly: true,
-      resolution: true,
       contact: false,
     }),
   ],
   Воздух: [
     property("flight", "Перелёт · раз в семь дней", "condition", {
       casterOnly: true,
-      resolution: true,
     }),
   ],
   Топаз: [
     property("animal", "Повелевать одним животным", "condition", {
       casterOnly: true,
-      resolution: true,
     }),
     property("sanity", "Обряд исцеления Безумия · 2 минуты", "instant", {
-      resolution: true,
       contact: false,
     }),
   ],

@@ -1,4 +1,4 @@
-import { MagicItems } from "./MagicItems";
+import { AppliedItemProperties } from "./AppliedItemProperties";
 import { ActiveEffects } from "./MagicEffects";
 import { useState } from "react";
 import { traits, traitNames } from "../model/character";
@@ -45,6 +45,7 @@ export function Overview(props: ScreenProps & { openInventory: () => void }) {
   const { c, change, openInventory } = props;
   const [editor, setEditor] = useState("");
   const [conditionId, setConditionId] = useState("");
+  const [creatingEffect, setCreatingEffect] = useState(false);
   const values = scores(c);
   const stock = c.items.filter(
     (x) =>
@@ -82,18 +83,28 @@ export function Overview(props: ScreenProps & { openInventory: () => void }) {
         </dl>
       </section>
 
+      <AppliedItemProperties {...props} />
+
       <Section
         title="Состояние"
         aside={
-          <button
-            className="text-button"
-            onClick={() => {
-              setConditionId("");
-              setEditor("conditions");
-            }}
-          >
-            Добавить состояние
-          </button>
+          <div className="section-actions">
+            <button
+              className="text-button"
+              onClick={() => {
+                setConditionId("");
+                setEditor("conditions");
+              }}
+            >
+              Добавить состояние
+            </button>
+            <button
+              className="text-button"
+              onClick={() => setCreatingEffect(true)}
+            >
+              Добавить воздействие
+            </button>
+          </div>
         }
       >
         <div className="state-row">
@@ -300,8 +311,11 @@ export function Overview(props: ScreenProps & { openInventory: () => void }) {
       <LogisticsSummary c={c} />
       <Errors errors={characterWarnings(c)} title="Условия снаряжения" />
 
-      <MagicItems {...props} />
-      <ActiveEffects {...props} showWhenEmpty />
+      <ActiveEffects
+        {...props}
+        creating={creatingEffect}
+        onCreatingChange={setCreatingEffect}
+      />
       <details className="section details">
         <summary>Биография и заметки</summary>
         <p>{c.identity.background || "Предыстория пока не записана."}</p>

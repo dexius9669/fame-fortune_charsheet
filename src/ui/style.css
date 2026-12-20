@@ -637,6 +637,26 @@ details > summary::-webkit-details-marker {
   font-weight: 400;
 }
 
+.summary-strain-input {
+  display: inline-block;
+  width: 2.6ch;
+  min-width: 2ch;
+  padding: 0;
+  border: 0;
+  border-bottom: var(--border-w) dotted var(--text-2);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.summary-strain-input:focus {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .summary-strip small {
   margin-top: 0.15rem;
   color: var(--text-2);
@@ -710,6 +730,17 @@ main {
 
 .section-heading > button,
 .section-heading > .text-button {
+  font-size: var(--text-sm);
+  flex-shrink: 0;
+}
+
+.section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.section-actions .text-button {
   font-size: var(--text-sm);
   flex-shrink: 0;
 }
@@ -3232,6 +3263,75 @@ dialog::backdrop {
 .magic-item-card > h3,
 .active-effect > h3 {
   margin-top: 0;
+}
+.active-effect-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s3);
+}
+.active-effect-summary h3 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+.active-effect-summary .effect-target {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+.effect-note {
+  display: -webkit-box;
+  flex-basis: 100%;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: var(--text-2);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.effect-note.ended-note {
+  display: block;
+  -webkit-line-clamp: unset;
+}
+.effect-actions {
+  margin-top: var(--s1);
+}
+.active-effect-draft {
+  padding-block: var(--s2);
+}
+.active-effect-draft .toolbar {
+  margin-top: var(--s1);
+}
+.applied-items {
+  display: grid;
+  gap: var(--s2);
+}
+.applied-item {
+  min-width: 0;
+  padding: var(--s2) var(--s3);
+  border: var(--border-w) solid var(--border);
+  background: var(--surface-2);
+}
+.applied-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s1) var(--s3);
+}
+.applied-item-resource {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--s1) var(--s3);
+  margin-top: var(--s1);
+}
+.applied-item-resource p {
+  margin: 0;
+}
+.applied-item-resource .field {
+  max-width: 12rem;
+  margin: 0;
 }
 .magic-item-card details {
   margin-block: var(--s2);

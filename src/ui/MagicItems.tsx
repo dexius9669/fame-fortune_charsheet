@@ -6,30 +6,21 @@ import {
   canEquip,
   equip,
   itemDefinition,
-  owned,
 } from "../engine/equipment";
 import {
-  amuletActions,
   itemProperties,
   magicDefinition,
   passiveDescription,
   refusesVoluntaryRemoval,
   releaseGreenTalisman,
-  linkedItemDescription,
 } from "../engine/magic-items";
 import {
-  addMagicEffect,
   assistanceAvailable,
   itemPool,
   weaponDedicationSummary,
 } from "../engine/magic";
-import {
-  Field,
-  Rule,
-  Section,
-  Select,
-  type ScreenProps,
-} from "./shared";
+import { affectingModesForItem } from "../engine/magic/item-properties";
+import { Field, Rule, Select, type ScreenProps } from "./shared";
 
 export function MagicItemCard({
   c,
@@ -37,15 +28,12 @@ export function MagicItemCard({
   item,
   edit,
 }: ScreenProps & { item: Item; edit?: React.ReactNode }) {
-  const [chosen, setChosen] = useState(""),
-    [target, setTarget] = useState(""),
-    [releaseReason, setReleaseReason] = useState("");
+  const [releaseReason, setReleaseReason] = useState("");
   const definition = magicDefinition(item),
-    properties = itemProperties(c, item),
-    amuletChoices = amuletActions(c, item),
-    choices = properties.length ? properties : amuletChoices,
-    chosenProperty =
-      choices.find((x) => x.id === chosen) ?? choices[0],
+    availableProperties = itemProperties(c, item),
+    modes = affectingModesForItem(item).filter((x) =>
+      availableProperties.some((property) => property.id === x.mode),
+    ),
     p = item.magic,
     type = definition?.category ?? itemDefinition(item).category,
     available =
@@ -275,57 +263,20 @@ export function MagicItemCard({
           )}
         </details>
       )}
-      {c.mode === "campaign" && choices.length > 0 && (
-        <details>
-          <summary>Свойства и применение · вручную</summary>
-          <Select
-            label="Активное свойство предмета (вручную)"
-            value={
-              choices.some((x) => x.id === p.activeMode) ? p.activeMode : ""
-            }
-            onChange={(v) =>
-              change((d) => {
-                d.items.find((x) => x.id === item.id)!.magic.activeMode = v;
-              })
-            }
-            options={[
-              { value: "", label: "Не отмечено" },
-              ...choices.map((x) => ({
-                value: x.id,
-                label: x.name,
-              })),
-            ]}
-          />
-          <Select
-            label="Свойство для записи воздействия"
-            ariaLabel={`Свойство предмета: ${item.name}`}
-            value={chosenProperty?.id ?? ""}
-            onChange={setChosen}
-            options={choices.map((x) => ({ value: x.id, label: x.name }))}
-          />
-          <Field label="Цель свойства" value={target} onChange={setTarget} />
-          <p className="hint">
-            Условия, время применения, сопротивление и окончание определяет
-            Рефери. Запись ниже добавляет воздействие в простой список.
-          </p>
-          <button
-            disabled={!available || !worn || !chosenProperty}
-            onClick={() =>
-              change((d) => {
-                if (!chosenProperty) return;
-                const id = addMagicEffect(
-                  d,
-                  item.name + " · " + chosenProperty.name,
-                );
-                const effect = d.magic.effects.find((x) => x.id === id)!;
-                effect.target = target || "Не указана";
-                effect.notes = linkedItemDescription(item, chosenProperty);
-              })
-            }
-          >
-            Записать воздействие вручную
-          </button>
-        </details>
+      {c.mode === "campaign" && modes.length > 0 && (
+        <Select
+          label="Активное свойство предмета"
+          value={modes.some((x) => x.mode === p.activeMode) ? p.activeMode : ""}
+          onChange={(v) =>
+            change((d) => {
+              d.items.find((x) => x.id === item.id)!.magic.activeMode = v;
+            })
+          }
+          options={[
+            { value: "", label: "Не отмечено" },
+            ...modes.map((x) => ({ value: x.mode, label: x.name })),
+          ]}
+        />
       )}
       {edit && (
         <details className="magic-advanced">
@@ -334,16 +285,5 @@ export function MagicItemCard({
         </details>
       )}
     </article>
-  );
-}
-export function MagicItems(props: ScreenProps) {
-  const items = owned(props.c).filter((x) => x.magic.enchanted);
-  if (!items.length) return null;
-  return (
-    <Section title="Магические предметы">
-      {items.map((item) => (
-        <MagicItemCard key={item.id} {...props} item={item} />
-      ))}
-    </Section>
   );
 }

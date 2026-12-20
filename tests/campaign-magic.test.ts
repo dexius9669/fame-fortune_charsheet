@@ -184,7 +184,7 @@ describe("журнал зачарований", () => {
 });
 
 describe("интерфейс магии", () => {
-  it("показывает ручное Напряжение, справочное поддержание, исследования и простой список воздействий", () => {
+  it("показывает изученные формулы, путь, справочное поддержание и исследования без счётчика Напряжения", () => {
     const c = caster();
     c.magic.known = [formula("Управление мёртвыми", "dark").id];
     c.magic.strain = 2;
@@ -192,30 +192,53 @@ describe("интерфейс магии", () => {
     const html = renderToStaticMarkup(
       createElement(Magic, { c, change: () => {}, notice: () => {} }),
     );
-    expect(html).toContain("Текущее Напряжение (изменяется вручную)");
+    expect(html).toContain("Изученные формулы");
+    expect(html).toContain("Колдовской путь: Свет");
+    expect(html).toContain("Обучение");
     expect(html).toContain("Стоимость поддержания (справочно)");
     expect(html).toContain("1 единица Напряжения каждые 24 часа");
     expect(html).toContain("Магические исследования");
-    expect(html).toContain("Действующие воздействия");
+    expect(html).not.toContain("Текущее Напряжение (изменяется вручную)");
+    expect(html).not.toContain("Известно ");
+    expect(html).not.toContain("Действующие воздействия");
     expect(html).not.toContain("Начать подготовку и накопить Напряжение");
     expect(html).not.toContain("Подготовка магии");
     expect(html).not.toContain("Учёт игрового времени");
     expect(html).not.toContain("Очередность оплаты");
   });
-  it("редактируемый список воздействий доступен без проверки времени", () => {
+  it("компактный список воздействий раскрывает поля только по выбору и по draft", () => {
     const c = caster();
     const id = addMagicEffect(c, "Управление мёртвыми");
-    const html = renderToStaticMarkup(
+    const compact = renderToStaticMarkup(
       createElement(ActiveEffects, {
         c,
         change: () => {},
         notice: () => {},
-        showWhenEmpty: true,
       }),
     );
-    expect(html).toContain("Добавить воздействие");
-    expect(html).toContain("Название воздействия");
-    expect(html).toContain(`data-effect="${id}"`);
-    expect(html).toContain("Удалить запись воздействия");
+    expect(compact).toContain(`data-effect="${id}"`);
+    expect(compact).toContain("Изменить");
+    expect(compact).toContain("Завершить");
+    expect(compact).not.toContain("Название воздействия");
+    expect(compact).not.toContain("<textarea");
+    const draft = renderToStaticMarkup(
+      createElement(ActiveEffects, {
+        c,
+        change: () => {},
+        notice: () => {},
+        creating: true,
+      }),
+    );
+    expect(draft).toContain("Название воздействия");
+    expect(draft).toContain("Сохранить воздействие");
+    expect(draft).toContain("Отмена");
+    const empty = renderToStaticMarkup(
+      createElement(ActiveEffects, {
+        c: caster(),
+        change: () => {},
+        notice: () => {},
+      }),
+    );
+    expect(empty).toBe("");
   });
 });

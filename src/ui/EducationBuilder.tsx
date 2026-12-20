@@ -19,6 +19,7 @@ import {
 import { CourseDetails, LearnedEducation } from "./EducationDetails";
 import { Education as EducationEditor } from "./Education";
 import { InitialMagic } from "./InitialMagic";
+import { MagicLearning } from "./MagicLearning";
 import { StrengthTraining } from "./StrengthTraining";
 import {
   Check,
@@ -60,6 +61,7 @@ export function Education(props: ScreenProps & { openMagic?: () => void }) {
     [topic, setTopic] = useState(""),
     [partial, setPartial] = useState(false),
     [fae, setFae] = useState(false),
+    [magicLearning, setMagicLearning] = useState(false),
     [advanced, setAdvanced] = useState(false);
   const [compact, setCompact] = useState(
     () => matchMedia("(max-width: 900px)").matches,
@@ -135,6 +137,12 @@ export function Education(props: ScreenProps & { openMagic?: () => void }) {
   const configuredOffer = configure
     ? offerFor(configure, topic, partial)
     : null;
+  const sorceryCourse = catalogs.courses.find((x) => x.id === "sorcery")!;
+  const sorceryAvailability = availability.get("sorcery");
+  const startSorcery = () => {
+    if (c.education.some((x) => x.courseId === "sorcery")) return;
+    choose(sorceryCourse);
+  };
   return (
     <>
       <Section
@@ -268,8 +276,8 @@ export function Education(props: ScreenProps & { openMagic?: () => void }) {
               )}
             </div>
             <button
-              onClick={() => (creation ? setFae(!fae) : props.openMagic?.())}
-              aria-expanded={creation ? fae : undefined}
+              onClick={() => (creation ? setFae(!fae) : setMagicLearning(!magicLearning))}
+              aria-expanded={creation ? fae : magicLearning}
             >
               {creation
                 ? "Начальное искусство фэйри"
@@ -365,6 +373,13 @@ export function Education(props: ScreenProps & { openMagic?: () => void }) {
           </aside>
         </div>
       </Section>
+      {!creation && magicLearning && (
+        <MagicLearning
+          {...props}
+          onStartSorcery={startSorcery}
+          sorceryAvailable={sorceryAvailability?.available ?? false}
+        />
+      )}
       <InitialMagic {...props} showFae={fae} />
       <details
         className="section details"

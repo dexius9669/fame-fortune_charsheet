@@ -430,7 +430,9 @@ export function App() {
                 />
               </div>
             </div>
-            {c.mode === "campaign" && <Summary c={c} />}
+            {c.mode === "campaign" && (
+              <Summary c={c} change={change} />
+            )}
             {c.rulesVersion !== "3.3.22" && (
               <p className="warning">
                 Персонаж отмечен версией правил {c.rulesVersion}. Расчёты
@@ -578,7 +580,12 @@ export function App() {
                       </details>
                     </>
                   )}
-                  {tab === "magic" && <Magic {...props} />}
+                  {tab === "magic" && (
+                    <Magic
+                      {...props}
+                      openEducation={() => setTab("education")}
+                    />
+                  )}
                   {tab === "records" && <Records {...props} />}
                 </main>
               </>

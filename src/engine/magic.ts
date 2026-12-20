@@ -8,6 +8,10 @@ export {
   type PersonalFormulaMode,
   faeSequence,
   formulaLearningErrors,
+  formulaLearningDays,
+  formulaPending,
+  formulaLearningStatus,
+  startFormulaStudy,
   starterFormulas,
 } from "./magic/knowledge";
 export {

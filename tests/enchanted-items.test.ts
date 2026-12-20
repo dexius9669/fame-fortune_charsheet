@@ -35,10 +35,12 @@ describe("M02: снятие зачарования очищает временн
     item.magic.notes = "Полное описание свойства";
     expect(effectiveScores(c).strength).toBe(7);
     item.magic.activeMode = "strength";
+    item.magic.remainingRounds = 3;
     expect(effectiveScores(c).strength).toBe(14);
     setItemEnchanted(item, false);
     expect(item.magic.enchanted).toBe(false);
     expect(item.magic.activeMode).toBe("");
+    expect(item.magic).not.toHaveProperty("remainingRounds");
     expect(item.name).toBe("Бык");
     expect(item.notes).toBe("Заметка игрока");
     expect(item.magic.notes).toBe("Полное описание свойства");
@@ -88,12 +90,12 @@ describe("M02: снятие зачарования очищает временн
     expect(loadedItem.magic.enchanted).toBe(false);
     // Загрузка/валидация нормализует противоречивое состояние.
     expect(loadedItem.magic.activeMode).toBe("");
-    expect(loadedItem.magic.remainingRounds).toBe(0);
+    expect(loadedItem.magic).not.toHaveProperty("remainingRounds");
     expect(effectiveScores(loaded).strength).toBe(7);
     const normalized = normalizeEnchantedItems(loaded);
     const restored = normalized.items.find((x) => x.id === item.id)!;
     expect(restored.magic.activeMode).toBe("");
-    expect(restored.magic.remainingRounds).toBe(0);
+    expect(restored.magic).not.toHaveProperty("remainingRounds");
     expect(effectiveScores(normalized).strength).toBe(7);
     // Повторная установка отметки зачарования после старого JSON не оживляет режим.
     setItemEnchanted(restored, true);
@@ -120,7 +122,7 @@ describe("M02: снятие зачарования очищает временн
     const once = normalizeEnchantedItems(structuredClone(c));
     const [s, l] = once.items;
     expect(s.magic.activeMode).toBe("");
-    expect(s.magic.remainingRounds).toBe(0);
+    expect(s.magic).not.toHaveProperty("remainingRounds");
     expect(s.name).toBe("Бык");
     expect(s.notes).toBe("Заметка игрока");
     expect(s.magic.notes).toBe("Описание свойства");

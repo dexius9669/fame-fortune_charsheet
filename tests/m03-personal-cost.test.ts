@@ -10,6 +10,7 @@ import {
   traditionMultiplier,
 } from "../src/engine/magic";
 import { Magic } from "../src/ui/Magic";
+import { MagicLearning } from "../src/ui/MagicLearning";
 import type { Character } from "../src/model/character";
 
 function withPath(path: Character["magic"]["path"], additional = "") {
@@ -121,13 +122,21 @@ describe("M03: личная стоимость изученных формул",
       maintenanceCostNote(c, formula("Подчинение разума", "common")),
     ).toBe("");
   });
-  it("UI изученных формул показывает 12/2 и базовую подпись в каталоге", () => {
+  it("UI изученных формул показывает 12/2, а каталог обучения — базовую стоимость", () => {
     const c = caster(16);
     const wind = formula("Ветер", "special");
     c.magic.known = [wind.id];
     const html = renderToStaticMarkup(
-      createElement(Magic, { c, change: () => {}, notice: () => {} }),
+      createElement(Magic, {
+        c,
+        change: () => {},
+        notice: () => {},
+        openEducation: () => {},
+      }),
     );
+    expect(html).toContain("Изученные формулы");
+    expect(html).toContain("Колдовской путь: Свет");
+    expect(html).toContain("Обучение");
     expect(html).toContain("12 Напр.");
     expect(html).toContain("базовая 6 × 2");
     expect(html).toContain("5 раундов");
@@ -135,8 +144,20 @@ describe("M03: личная стоимость изученных формул",
     expect(html).toContain("Каждый последующий час поддержания требует 1");
     expect(html).toContain("Поправка колдовского пути (×2)");
     expect(html).toContain("2 Напряжения за следующий час поддержания парусов");
-    expect(html).toContain("Базовые стоимость и время сотворения");
-    expect(html).toContain("базовая: 6 Напр.");
     expect(html).not.toContain("Начать подготовку");
+    expect(html).not.toContain("Каталог Чар, Песен и Рун");
+    const learning = renderToStaticMarkup(
+      createElement(MagicLearning, {
+        c,
+        change: () => {},
+        notice: () => {},
+      }),
+    );
+    expect(learning).toContain("Каталог Чар, Песен и Рун · обучение");
+    expect(learning).toContain(
+      "базовая: 6 Напр. · 5 раундов · спасбросок 8+",
+    );
+    expect(learning).toContain("Колдовской путь");
+    expect(learning).toContain("Народная традиция фэйри");
   });
 });

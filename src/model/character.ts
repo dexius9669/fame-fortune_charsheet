@@ -130,7 +130,7 @@ export const magicPropertiesSchema = z
     formulaIds: z.array(string).default([]),
     formulaModes: z.record(nonnegative).default({}),
     activeMode: string.default(""),
-    remainingRounds: nonnegative.default(0),
+    remainingRounds: nonnegative.optional(),
     effectId: string.default(""),
     useKind: z
       .enum([
@@ -143,7 +143,7 @@ export const magicPropertiesSchema = z
         "ward",
       ])
       .default("passive"),
-    lastUsedHour: nonnegative.nullable().default(null),
+    lastUsedHour: nonnegative.nullable().optional(),
     profitHistory: z
       .array(z.object({ hour: nonnegative, silver: nonnegative }))
       .optional(),
@@ -459,11 +459,11 @@ export const characterSchema = z
           .object({
             species: string.default(""),
             active: z.boolean().default(false),
-            activity: string.default(""),
-            obligations: string.default(""),
-            abilities: string.default(""),
-            call: string.default(""),
-            loss: string.default(""),
+            activity: string.optional(),
+            obligations: string.optional(),
+            abilities: string.optional(),
+            call: string.optional(),
+            loss: string.optional(),
             notes: string.default(""),
             /** Explicit Referee exception allowing a patron without sorcery. */
             refereeException: string.default(""),
@@ -603,11 +603,6 @@ export function createCharacter(manual = false): Character {
       animalPatron: {
         species: "",
         active: false,
-        activity: "",
-        obligations: "",
-        abilities: "",
-        call: "",
-        loss: "",
         notes: "",
         refereeException: "",
       },

@@ -4,6 +4,13 @@ import { spellById } from "../../data";
 import { normalizeEnchantedItems } from "../magic-items";
 
 const PLAIN_EFFECT_KEYS = new Set(["id", "name", "target", "notes", "active"]);
+const PATRON_FIELDS: [string, string][] = [
+  ["activity", "Активность и обычаи вида"],
+  ["obligations", "Обязательства"],
+  ["abilities", "Способности"],
+  ["call", "Зов"],
+  ["loss", "Последствия нарушения"],
+];
 const isObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 const text = (value: unknown) => (typeof value === "string" ? value : "");
@@ -35,14 +42,36 @@ function appendLine(notes: string, line: string): string {
 export function hasLegacyMagicData(raw: unknown): boolean {
   if (!isObject(raw)) return false;
   const magic = raw.magic;
-  if (!isObject(magic)) return false;
-  if (isObject(magic.preparation)) return true;
-  if (!Array.isArray(magic.effects)) return false;
-  for (const effect of magic.effects) {
-    if (!isObject(effect)) continue;
-    if (Object.keys(effect).some((key) => !PLAIN_EFFECT_KEYS.has(key)))
-      return true;
+  if (isObject(magic)) {
+    if (isObject(magic.preparation)) return true;
+    if (Array.isArray(magic.effects))
+      for (const effect of magic.effects) {
+        if (!isObject(effect)) continue;
+        if (Object.keys(effect).some((key) => !PLAIN_EFFECT_KEYS.has(key)))
+          return true;
+      }
+    const patron = magic.animalPatron;
+    if (isObject(patron)) {
+      for (const [key] of PATRON_FIELDS)
+        if (text(patron[key]).trim() !== "") return true;
+    }
+    if (Array.isArray(magic.methods))
+      for (const record of magic.methods) {
+        if (!isObject(record) || record.kind !== "research") continue;
+        const description = text(record.description).trim();
+        const status = text(record.status).trim();
+        if (description || (status && status !== "В работе")) return true;
+      }
   }
+  if (Array.isArray(raw.items))
+    for (const item of raw.items) {
+      if (!isObject(item) || !isObject(item.magic)) continue;
+      const rounds = item.magic.remainingRounds;
+      if (typeof rounds === "number" && Number.isFinite(rounds) && rounds > 0)
+        return true;
+      const used = item.magic.lastUsedHour;
+      if (typeof used === "number" && Number.isFinite(used)) return true;
+    }
   return false;
 }
 
@@ -275,32 +304,126 @@ function convertEffect(
   };
 }
 
+const labelOnce = (label: string, value: string) =>
+  value.startsWith(`${label}:`) ? value : `${label}: ${value}`;
+
+/** Folds the former patron prose fields into the single notes field. */
+function normalizePatron(magic: Record<string, unknown>) {
+  const patron = magic.animalPatron;
+  if (!isObject(patron)) return;
+  const hasOldFields = PATRON_FIELDS.some(([key]) => Object.hasOwn(patron, key));
+  if (!hasOldFields) return;
+  const lines: string[] = [];
+  for (const [key, label] of PATRON_FIELDS) {
+    const value = text(patron[key]).trim();
+    if (value) lines.push(labelOnce(label, value));
+  }
+  const oldNotes = text(patron.notes).trim();
+  if (oldNotes) lines.push(labelOnce("Заметки", oldNotes));
+  patron.notes = lines.join("\n");
+  for (const [key] of PATRON_FIELDS) delete patron[key];
+}
+
+/**
+ * Collapses old research fields into the single "result" text. A default
+ * "В работе" status adds nothing; records already in the new shape stay plain.
+ */
+function normalizeResearch(magic: Record<string, unknown>) {
+  if (!Array.isArray(magic.methods)) return;
+  for (const raw of magic.methods) {
+    if (!isObject(raw) || raw.kind !== "research") continue;
+    const description = text(raw.description).trim();
+    const statusText = text(raw.status).trim();
+    const status = statusText && statusText !== "В работе" ? statusText : "";
+    const result = text(raw.result).trim();
+    // Old records always carried the description/status keys; a record
+    // created in the new shape has both empty and keeps a plain result.
+    if (description || statusText) {
+      const lines: string[] = [];
+      if (description) lines.push(labelOnce("Условия", description));
+      if (status) lines.push(labelOnce("Прогресс", status));
+      if (result)
+        lines.push(
+          /^(Условия|Прогресс|Результат):/.test(result)
+            ? result
+            : `Результат: ${result}`,
+        );
+      raw.result = lines.join("\n");
+    }
+    raw.description = "";
+    raw.status = "";
+  }
+}
+
+/** Moves non-empty old item counters into notes before clearing stale fields. */
+function normalizeItemResidue(c: Character) {
+  const holder = c as unknown as { items?: unknown };
+  if (!Array.isArray(holder.items)) return;
+  for (const raw of holder.items) {
+    if (!isObject(raw)) continue;
+    const magic = isObject(raw.magic) ? raw.magic : undefined;
+    if (!magic) continue;
+    let notes = text(raw.notes);
+    let changed = false;
+    if (Object.hasOwn(magic, "remainingRounds")) {
+      const value = magic.remainingRounds;
+      if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+        const next = appendLine(notes, `Осталось раундов: ${hours(value)}.`);
+        changed = changed || next !== notes;
+        notes = next;
+      }
+      delete magic.remainingRounds;
+    }
+    if (Object.hasOwn(magic, "lastUsedHour")) {
+      const value = magic.lastUsedHour;
+      if (typeof value === "number" && Number.isFinite(value)) {
+        const next = appendLine(
+          notes,
+          `Последнее использование: ${hours(value)}-й час.`,
+        );
+        changed = changed || next !== notes;
+        notes = next;
+      }
+      delete magic.lastUsedHour;
+    }
+    if (changed) raw.notes = notes;
+  }
+}
+
 /**
  * Converts the former mechanical journal into plain editable records.
  * User-facing name, target, notes, deadlines, expected payments, orders and
  * results are kept as text; timers, links and pending automation stay inert.
- * Repeated normalization is idempotent: converted records carry no legacy keys.
+ * Patron prose, old research fields and item counters are folded into the
+ * single editable text fields first. Repeated normalization is idempotent:
+ * converted records carry no legacy keys.
  */
 export function normalizeMagicEffects(c: Character) {
   if (!c || typeof c !== "object") return c;
   const magic = c.magic as unknown as Record<string, unknown> | undefined;
-  if (!magic || typeof magic !== "object") return c;
-  const effects: unknown[] = Array.isArray(magic.effects)
-    ? magic.effects
-    : [];
-  const effectsById = new Map<string, Record<string, unknown>>();
-  for (const raw of effects)
-    if (isObject(raw) && typeof raw.id === "string")
-      effectsById.set(raw.id, raw);
-  const converted = effects.map((raw) => convertEffect(raw, effectsById));
-  if (isObject(magic.preparation)) {
-    const preparation = convertPreparation(magic.preparation);
-    if (preparation) converted.push(preparation);
+  if (isObject(magic)) {
+    const effects: unknown[] = Array.isArray(magic.effects)
+      ? magic.effects
+      : [];
+    const effectsById = new Map<string, Record<string, unknown>>();
+    for (const raw of effects)
+      if (isObject(raw) && typeof raw.id === "string")
+        effectsById.set(raw.id, raw);
+    const converted = effects.map((raw) => convertEffect(raw, effectsById));
+    if (isObject(magic.preparation)) {
+      const preparation = convertPreparation(magic.preparation);
+      if (preparation) converted.push(preparation);
+    }
+    magic.effects = converted;
+    delete magic.preparation;
+    delete magic.timeHours;
+    delete magic.lastRestHour;
+    normalizePatron(magic);
+    normalizeResearch(magic);
   }
-  magic.effects = converted;
-  delete magic.preparation;
-  delete magic.timeHours;
-  delete magic.lastRestHour;
+  // Facts are transferred first; only then stale temporary item properties
+  // of unenchanted items are cleared.
+  normalizeItemResidue(c);
   normalizeEnchantedItems(c);
   return c;
 }

@@ -1,5 +1,5 @@
 import { numberText } from "./text";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { newId, recordRuling, type Character } from "../model/character";
 import {
   canRaiseWounds,
@@ -22,7 +22,63 @@ import {
   type ScreenProps,
 } from "./shared";
 
-export function Summary({ c }: { c: Character }) {
+function StrainInput({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (n: number) => void;
+}) {
+  const [raw, setRaw] = useState(String(value));
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focused.current) setRaw(String(value));
+  }, [value]);
+  return (
+    <input
+      className="summary-strain-input"
+      type="number"
+      inputMode="numeric"
+      min={0}
+      step={1}
+      aria-label="Текущее Напряжение"
+      value={raw}
+      onFocus={() => {
+        focused.current = true;
+      }}
+      onChange={(e) => {
+        setRaw(e.target.value);
+        if (
+          e.target.value !== "" &&
+          e.currentTarget.checkValidity() &&
+          Number.isFinite(Number(e.target.value))
+        )
+          onChange(Number(e.target.value));
+      }}
+      onBlur={(e) => {
+        focused.current = false;
+        if (
+          raw !== "" &&
+          e.currentTarget.checkValidity() &&
+          Number.isFinite(Number(raw))
+        )
+          onChange(Number(raw));
+        else {
+          setRaw(String(value));
+          e.currentTarget.reportValidity();
+        }
+      }}
+    />
+  );
+}
+export function Summary({
+  c,
+  change,
+}: {
+  c: Character;
+  change: (fn: (draft: Character) => void) => void;
+  notice?: (text: string) => void;
+}) {
   const pace = movement(c),
     state = healthStatus(c),
     limit = woundLimit(c),
@@ -67,7 +123,15 @@ export function Summary({ c }: { c: Character }) {
             освоенных искусств.
           </Help>
           <strong>
-            {c.magic.strain} <i>/ {strainLimit(c)}</i>
+            <StrainInput
+              value={c.magic.strain}
+              onChange={(n) =>
+                change((d) => {
+                  d.magic.strain = n;
+                })
+              }
+            />{" "}
+            <i>/ {strainLimit(c)}</i>
           </strong>
           <small>
             {c.magic.strain >= strainLimit(c)
@@ -211,9 +275,9 @@ export function Health({
           <Section title="Отдых и припасы">
             <p className="hint">
               Полноценный отдых (не менее 8 часов в безопасности, не чаще раза в
-              24 часа) и естественное заживление отмечайте вручную: уменьшайте
-              ранения кнопкой «Лечение −1» на листе и меняйте Напряжение в
-              разделе «Магия». Уход лекаря и свойство «Спаситель жизни» дают
+              24 часа) и естественное заживление: уменьшайте ранения кнопкой
+              «Лечение −1» на листе и меняйте Напряжение в строке сводки. Уход
+              лекаря и свойство «Спаситель жизни» дают
               однократное ×2 заживление за сутки и не сочетаются.
             </p>
             <div className="fields two">

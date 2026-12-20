@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { catalogs } from "../src/data";
 import { generateTrinket } from "../src/engine/inheritance";
-import { itemProperties, magicDefinition, savingBonus, talismanProperties } from "../src/engine/magic-items";
+import { amuletProperties, itemProperties, magicDefinition, savingBonus, talismanProperties } from "../src/engine/magic-items";
 import { defense, equip, makeItem, scores, transferItem } from "../src/engine/equipment";
 import { effectiveScores, woundLimit } from "../src/engine/core";
 import { magician, person, randomDice } from "./helpers";
@@ -170,4 +170,27 @@ it("перенос талисмана не стирает ручную отме�
   transferItem(c, item.id, 1, "stashed");
   expect(item.magic.activeMode).toBe("strength");
   expect(scores(c).strength).toBe(base);
+});
+it("невалидный activeMode не даёт скрытых бонусов спасбросков и Черт", () => {
+  const { c, item } = bearer("Бык");
+  equip(c, item.id, true);
+  item.magic.activeMode = "darkness";
+  expect(savingBonus(c, "weather").bonus).toBe(0);
+  expect(savingBonus(c, "lightning").bonus).toBe(0);
+  expect(effectiveScores(c).strength).toBe(c.traits.base.strength);
+  const diamond = bearer("Алмаз");
+  equip(diamond.c, diamond.item.id, true);
+  diamond.item.magic.activeMode = "poison";
+  expect(savingBonus(diamond.c, "madness").immune).toBe(false);
+  expect(savingBonus(diamond.c, "illusion").immune).toBe(false);
+});
+it("описания свойств не хранят технические поля resolution и maintain", () => {
+  for (const properties of [
+    ...Object.values(talismanProperties),
+    ...Object.values(amuletProperties),
+  ])
+    for (const property of properties) {
+      expect(property).not.toHaveProperty("resolution");
+      expect(property).not.toHaveProperty("maintain");
+    }
 });

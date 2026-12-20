@@ -204,6 +204,52 @@ describe("карточка магического предмета", () => {
     expect(html).toContain("Старый мастер");
     expect(html).toContain("Серебро");
   });
+  it("оставляет один переключатель влияющего свойства и не дублирует запись воздействий", () => {
+    const c = magician();
+    c.mode = "campaign";
+    c.magic.arts = [
+      { id: "sorcery", initialLimit: 3, acquiredMind: 10, at: "Тест" },
+    ];
+    const item = trinket("Бык");
+    c.items.push(item);
+    equip(c, item.id, true);
+    const html = renderToStaticMarkup(
+      createElement(MagicItemCard, {
+        c,
+        change: () => {},
+        notice: () => {},
+        item,
+      }),
+    );
+    expect(html).toContain("Активное свойство предмета");
+    expect(html).toMatch(/<option value="strength"[^>]*>Удвоение Силы<\/option>/);
+    expect(html.match(/<select/g)).toHaveLength(1);
+    expect(html).not.toContain("Свойства и применение");
+    expect(html).not.toContain("Записать воздействие вручную");
+    expect(html).not.toContain("Свойство для записи воздействия");
+    expect(html).not.toContain("Цель свойства");
+    expect(html).not.toContain("Свойство предмета:");
+  });
+  it("справочное свойство не получает переключатель активного режима", () => {
+    const c = magician();
+    c.mode = "campaign";
+    c.magic.arts = [
+      { id: "sorcery", initialLimit: 3, acquiredMind: 10, at: "Тест" },
+    ];
+    const item = trinket("Петух");
+    c.items.push(item);
+    equip(c, item.id, true);
+    const html = renderToStaticMarkup(
+      createElement(MagicItemCard, {
+        c,
+        change: () => {},
+        notice: () => {},
+        item,
+      }),
+    );
+    expect(html).not.toContain("Активное свойство предмета");
+    expect(html).not.toContain("<select");
+  });
   it("показывает отдельный запас Жёлтого в активном режиме", () => {
     const c = magician();
     c.mode = "campaign";

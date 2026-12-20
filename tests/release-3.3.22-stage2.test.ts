@@ -124,7 +124,27 @@ describe("3.3.22: покровители животных", () => {
     expect(savingBonus(c, "magic").bonus).toBe(1);
     expect(savingBonus(c, "general").bonus).toBe(0);
     const restored = roundtrip(c);
-    expect(restored.magic.animalPatron).toEqual(c.magic.animalPatron);
+    expect(restored.magic.animalPatron).toMatchObject({
+      species: "Волк",
+      active: true,
+      refereeException: "",
+    });
+    for (const field of [
+      "activity",
+      "obligations",
+      "abilities",
+      "call",
+      "loss",
+    ])
+      expect(restored.magic.animalPatron).not.toHaveProperty(field);
+    expect(restored.magic.animalPatron!.notes).toContain("Стаи лесных волков");
+    expect(restored.magic.animalPatron!.notes).toContain("Не нападать на волков");
+    expect(restored.magic.animalPatron!.notes).toContain(
+      "Облик волка без Напряжения",
+    );
+    expect(restored.magic.animalPatron!.notes).toContain("Зов стаи за 2 Напряжения");
+    expect(restored.magic.animalPatron!.notes).toContain("Союз разорван");
+    expect(restored.magic.animalPatron!.notes).toContain("Запись Рефери");
     restored.magic.animalPatron!.active = false;
     expect(savingBonus(restored, "magic").bonus).toBe(0);
     const fae = person();
