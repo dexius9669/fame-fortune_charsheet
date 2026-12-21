@@ -291,7 +291,8 @@ test("животное: preview всадника, лагерь, перенос �
     .locator(".carrier-card")
     .getByRole("button", { name: "Сесть верхом", exact: true })
     .click();
-  const expected = 10 + inventoryLoad(c, "self", true).load + 7;
+  const expected =
+    10 + inventoryLoad(c, "self", true).load + carrierLoads(c)[0].load;
   await expect(page.getByRole("dialog")).toContainText(`${expected}/18`);
   await page.getByRole("button", { name: "Подтвердить посадку" }).click();
   expect((await saved(page)).companions[0].rider).toBe(true);
