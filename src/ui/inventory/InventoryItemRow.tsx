@@ -465,8 +465,10 @@ export function InventoryItemRow({
           <details>
             <summary>Нагрузка и условия</summary>
             <p>
-              {def.loadText ??
-                `Нагрузка за комплект: ${def.load ?? "по перевозке"}`}
+              {def.loadDash
+                ? "— · 1 шт. — 0; 2–3 шт. — 1; 4–5 шт. — 2"
+                : (def.loadText ??
+                  `Нагрузка за комплект: ${def.load ?? "по перевозке"}`)}
             </p>
             <Check
               label="Нагрузка всей строки согласована с Рефери"

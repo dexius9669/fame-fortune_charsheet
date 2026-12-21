@@ -28,6 +28,7 @@ export function inventoryLoad(
       count: number;
       divisor: number;
       load: number;
+      round: "ceil" | "floor";
       ids: string[];
       portions: Record<string, number>;
     }
@@ -58,13 +59,15 @@ export function inventoryLoad(
     id: string,
     divisor: number,
     load: number,
+    round: "ceil" | "floor" = "ceil",
   ) => {
-    const groupKey = `${key}|${divisor}|${load}`;
+    const groupKey = `${key}|${divisor}|${load}|${round}`;
     const value = grouped.get(groupKey) ?? {
       name,
       count: 0,
       divisor,
       load,
+      round,
       ids: [],
       portions: {},
     };
@@ -85,9 +88,11 @@ export function inventoryLoad(
       const carriers = new Set([item.location, ...item.sharedWith]);
       const raw =
         item.loadOverride ??
-        (d.load === null
-          ? null
-          : Math.ceil(item.quantity / d.packSize) * d.load);
+        (d.loadDash
+          ? Math.floor(item.quantity / 2)
+          : d.load === null
+            ? null
+            : Math.ceil(item.quantity / d.packSize) * d.load);
       if (raw === null) {
         unknown.push(item.name);
         unknownIds.push(item.id);
@@ -169,13 +174,27 @@ export function inventoryLoad(
         item.quantity,
         item.id,
         ammo === "bolts" ? 30 : ammo === "javelins" ? 10 : 20,
-        1,
+        d.load ?? 1,
       );
       continue;
     }
     if (d.id === "waterskin") {
       if (waterAmount(item) > 0) add(item.name, item.quantity, [item.id]);
       else group("empty-skins", "Пустые бурдюки", item.quantity, item.id, 6, 1);
+      continue;
+    }
+    if (d.loadDash) {
+      // A dashed row counts per item name: one item is free; two or three
+      // occupy one item of load, four or five occupy two, and so on.
+      group(
+        "dash:" + d.id + "|" + item.name + JSON.stringify(item.magic),
+        item.name,
+        item.quantity,
+        item.id,
+        2,
+        1,
+        "floor",
+      );
       continue;
     }
     if (d.load === null) {
@@ -212,7 +231,9 @@ export function inventoryLoad(
   for (const value of grouped.values())
     add(
       value.name,
-      Math.ceil((value.count * value.load) / value.divisor),
+      value.round === "floor"
+        ? Math.floor((value.count * value.load) / value.divisor)
+        : Math.ceil((value.count * value.load) / value.divisor),
       value.ids,
       value.portions,
     );

@@ -40,7 +40,7 @@ const rich = () => {
 };
 it("Альберт: исходные данные и строки Нагрузки", () => {
   const c = albert();
-  expect(movement(c).load).toBe(24);
+  expect(movement(c).load).toBe(22);
   expect(carrierLoads(c)[0].load).toBe(9);
   expect(woundLimit(c)).toBe(3);
   expect(moneyValue(c.money)).toBe(1040);
@@ -84,7 +84,7 @@ it("неопределённая Нагрузка оберегов не стан
   for (const x of c.items.filter((x) => x.magic.enchanted))
     expect(loadView(c, [x.id]).unknown).toBe(true);
 });
-it("Альберт: единый перенос 24/11 → 10/11, 9/24 → 23/24 сохраняет деньги и квитанции", () => {
+it("Альберт: единый перенос 22/11 → 8/11, 9/24 → 23/24 сохраняет деньги и квитанции", () => {
   const c = albert(),
     ids = owned(c)
       .filter(
@@ -99,7 +99,7 @@ it("Альберт: единый перенос 24/11 → 10/11, 9/24 → 23/24 
   const before = structuredClone(c),
     horse = c.companions[0].id;
   transferBatch(c, ids, horse);
-  expect(movement(c).load).toBe(10);
+  expect(movement(c).load).toBe(8);
   expect(carrierLoads(c)[0].load).toBe(23);
   expect(c.money).toEqual(before.money);
   for (const x of before.items) {

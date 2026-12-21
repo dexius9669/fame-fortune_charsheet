@@ -205,11 +205,11 @@ describe("INV-13/14 основное оружие и фактическое ис
     expect(() => makePrimary(c, x.id)).toThrow();
     expect(
       inventoryLoad(c).details.find((v) => v.ids.includes(x.id))!.load,
-    ).toBe(1);
+    ).toBe(2);
     x.primary = true;
     expect(
       inventoryLoad(c).details.find((v) => v.ids.includes(x.id))!.load,
-    ).toBe(1);
+    ).toBe(2);
   });
   it("щит проверяется по используемому оружию; льгота основного не переключается", () => {
     const c = rich();
@@ -652,7 +652,7 @@ describe("INV-12 нагрузка и раздельная логистика", (
   });
 });
 describe("INV-11 Ержан и миграция", () => {
-  it("исходный JSON: 40 стрел, 10/11, 7/18, деньги, предел и экипировка", () => {
+  it("исходный JSON: 40 стрел, 9/11, 6/18, деньги, предел и экипировка", () => {
     const c = erzhan();
     expect(c.schemaVersion).toBe(3);
     expect(c.rulesVersion).toBe("3.3.15");
@@ -660,8 +660,8 @@ describe("INV-11 Ержан и миграция", () => {
     expect(woundLimit(c)).toBe(3);
     expect(c.money).toEqual({ gold: 0, silver: 2, bronze: 60 });
     expect(movement(c).capacity).toBe(11);
-    expect(movement(c).load).toBe(10);
-    expect(carrierLoads(c)[0].load).toBe(7);
+    expect(movement(c).load).toBe(9);
+    expect(carrierLoads(c)[0].load).toBe(6);
     expect(total(c, "arrows")).toBe(40);
     expect(stock(c, "arrows")[0].purchasePacks).toBe(3);
     expect(stock(c, "arrows")[0].paidBronze).toBe(900);
@@ -670,25 +670,25 @@ describe("INV-11 Ержан и миграция", () => {
     expect(stock(c, "backpack")[0].equipped).toBe(true);
     expect(containerCount(c, stock(c, "quiver")[0].id)).toBe(0);
   });
-  it("20 из 40 стрел в колчан: 10/11 и 6/18", () => {
+  it("20 из 40 стрел в колчан: 9/11 и 5/18", () => {
     const c = erzhan(),
       q = stock(c, "quiver")[0];
     transferItem(c, stock(c, "arrows")[0].id, 20, "self", q.id);
     expect(containerCount(c, q.id)).toBe(20);
     expect(total(c, "arrows")).toBe(40);
-    expect(inventoryLoad(c).load).toBe(10);
-    expect(carrierLoads(c)[0].load).toBe(6);
+    expect(inventoryLoad(c).load).toBe(9);
+    expect(carrierLoads(c)[0].load).toBe(5);
     validateCharacter(c);
   });
-  it("отдельная копия с 60: 11/11, 6/18, семь выстрелов и пополнение до 53", () => {
+  it("отдельная копия с 60: 10/11, 5/18, семь выстрелов и пополнение до 53", () => {
     const c = erzhan(),
       q = stock(c, "quiver")[0],
       a = stock(c, "arrows")[0];
     a.quantity = 60;
     transferItem(c, a.id, 20, "self", q.id);
     transferItem(c, a.id, 20, "self");
-    expect(inventoryLoad(c).load).toBe(11);
-    expect(carrierLoads(c)[0].load).toBe(6);
+    expect(inventoryLoad(c).load).toBe(10);
+    expect(carrierLoads(c)[0].load).toBe(5);
     for (let i = 0; i < 7; i++) spendAmmunition(c, "arrows");
     fillContainer(c, q.id);
     expect(containerCount(c, q.id)).toBe(20);
@@ -699,8 +699,8 @@ describe("INV-11 Ержан и миграция", () => {
     expect(total(c, "arrows")).toBe(53);
     const copy = parseCharacterJson(exportCharacter(c)).character;
     expect(total(copy, "arrows")).toBe(53);
-    expect(inventoryLoad(copy).load).toBe(11);
-    expect(carrierLoads(copy)[0].load).toBe(6);
+    expect(inventoryLoad(copy).load).toBe(10);
+    expect(carrierLoads(copy)[0].load).toBe(5);
     expect(copy.money).toEqual(c.money);
     expect(copy.items).toEqual(c.items);
     expect(total(erzhan(), "arrows")).toBe(40);
@@ -720,7 +720,7 @@ describe("INV-11 Ержан и миграция", () => {
       q = stock(c, "quiver")[0];
     transferItem(c, stock(c, "arrows")[0].id, 20, "self", q.id);
     const screen = renderToStaticMarkup(LoadSummary({ c }));
-    expect(screen).toContain("10/11");
+    expect(screen).toContain("9/11");
   });
   it("меч заклинаний без колдовства выдаётся немедленно и даёт спасбросок +1", () => {
     const c = person();

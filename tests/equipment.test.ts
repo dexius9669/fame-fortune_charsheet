@@ -236,10 +236,47 @@ describe("Нагрузка и скорости на границах", () => {
     expect(inventoryLoad(c).load).toBe(1);
     expect(inventoryLoad(c, "mule").load).toBe(1);
   });
-  it("не превращает неизвестную нагрузку напитка в нулевой определённый груз", () => {
+  it("прочерк в нагрузке: 1 шт. — 0, 2–3 шт. — 1, 4–5 шт. — 2", () => {
+    for (const [quantity, load] of [
+      [1, 0],
+      [2, 1],
+      [3, 1],
+      [4, 2],
+      [5, 2],
+      [6, 3],
+    ] as const) {
+      const c = person();
+      const item = makeItem("firesteel");
+      item.quantity = quantity;
+      c.items.push(item);
+      expect(inventoryLoad(c).load, String(quantity)).toBe(load);
+      expect(inventoryLoad(c).unknown).toEqual([]);
+    }
+  });
+  it("прочерк считается по каждому наименованию отдельно и не отменяет новых значений", () => {
     const c = person();
-    c.items.push(makeItem("beer"));
-    expect(inventoryLoad(c).unknown).toEqual(["Пиво, пинта"]);
+    const oil = makeItem("oil");
+    c.items.push(oil, makeItem("firesteel"));
+    expect(inventoryLoad(c).load).toBe(0);
+    expect(inventoryLoad(c).details.find((x) => x.ids.includes(oil.id))!.load).toBe(0);
+    oil.quantity = 2;
+    expect(inventoryLoad(c).load).toBe(1);
+    c.items.length = 0;
+    c.items.push(makeItem("beer"), makeItem("bread"), makeItem("meat"));
+    expect(inventoryLoad(c).load).toBe(0);
+    c.items.length = 0;
+    const beer = makeItem("beer");
+    beer.quantity = 2;
+    c.items.push(beer, makeItem("bread"));
+    expect(inventoryLoad(c).load).toBe(1);
+    c.items.length = 0;
+    c.items.push(makeItem("wine-diluted"));
+    expect(inventoryLoad(c).load).toBe(1);
+    c.items.length = 0;
+    const javelins = makeItem("javelins");
+    c.items.push(javelins, makeItem("tent"));
+    expect(javelins.quantity).toBe(10);
+    expect(inventoryLoad(c).load).toBe(4);
   });
 });
 describe("Применимость защиты и различие Б / М / БА", () => {

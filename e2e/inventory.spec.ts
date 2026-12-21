@@ -80,9 +80,9 @@ test("Ержан: оригинальный импорт 40 стрел, пере�
   expect(total(c)).toBe(40);
   const q = c.items.find((x) => x.catalogId === "quiver")!;
   expect(containerCount(c, q.id)).toBe(0);
-  await expectLoads(page, 10, 7);
+  await expectLoads(page, 9, 6);
   await fromMule(page, 20, true);
-  await expectLoads(page, 10, 6);
+  await expectLoads(page, 9, 5);
   c = await saved(page);
   expect(total(c)).toBe(40);
   expect(containerCount(c, q.id)).toBe(20);
@@ -91,7 +91,7 @@ test("Ержан: оригинальный импорт 40 стрел, пере�
   );
   await page.reload();
   await openInventory(page);
-  await expectLoads(page, 10, 6);
+  await expectLoads(page, 9, 5);
   expect(total(await saved(page))).toBe(40);
   expect(errors).toEqual([]);
 });
@@ -112,7 +112,7 @@ test("Ержан: отдельная копия 60 → 53, пополнение,
   await openInventory(page);
   await fromMule(page, 20, true);
   await fromMule(page, 20, false);
-  await expectLoads(page, 11, 6);
+  await expectLoads(page, 10, 5);
   for (let i = 0; i < 7; i++)
     await page
       .locator('[data-catalog="quiver"] .container-contents')
@@ -138,10 +138,10 @@ test("Ержан: отдельная копия 60 → 53, пополнение,
         x.catalogId === "arrows" && x.location === "self" && !x.containerId,
     )!.quantity,
   ).toBe(13);
-  await expectLoads(page, 11, 6);
+  await expectLoads(page, 10, 5);
   await page.reload();
   await openInventory(page);
-  await expectLoads(page, 11, 6);
+  await expectLoads(page, 10, 5);
   const download = page.waitForEvent("download");
   await openActions(page);
   await page.getByRole("button", { name: "Экспорт JSON", exact: true }).click();
@@ -160,7 +160,7 @@ test("Ержан: отдельная копия 60 → 53, пополнение,
     .getByRole("button", { name: "Заменить лист", exact: true })
     .click();
   await openInventory(page);
-  await expectLoads(page, 11, 6);
+  await expectLoads(page, 10, 5);
   expect(total(await saved(page))).toBe(53);
   const document = await savedDocument(page);
   expect(document.character?.identity.name).toBe("Ержан · 60 стрел, тест");

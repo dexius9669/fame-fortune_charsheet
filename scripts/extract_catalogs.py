@@ -252,7 +252,13 @@ provisions_ids = {
 service_ids = set(supply_ids[supply_ids.index('bed-common'):])
 for (line, row), identifier in zip(supply_rows, supply_ids):
     if identifier == 'javelins':
-        continue  # Same item appears in both source tables; one canonical identity.
+        # Same item appears in both source tables; one canonical identity.
+        assert len(row) == 3, (line, row)
+        load = row[2]
+        assert re.fullmatch(r'\d+', load), (line, load)
+        javelins = next(x for x in gear if x['id'] == 'javelins')
+        javelins.update(load=int(load), loadText=load, body=load)
+        continue
     assert len(row) == 3, (line, row)
     name, cost, load = row
     category = 'service' if identifier in service_ids else 'provisions' if identifier in provisions_ids else 'gear'
@@ -263,9 +269,19 @@ for (line, row), identifier in zip(supply_rows, supply_ids):
     sizes = {'torches':6,'arrows':20,'bolts':30,'stones':20,'spikes':12,'pitons':8,
              'kaltrops':12,'ration':7,'ration-tinned':7}
     entry['packSize'] = sizes.get(identifier, 1)
-    entry['load'] = 0 if category == 'service' else 2 if identifier in ['pole','tent'] else 1
-    if identifier in ['bread','stew','meat','beer','wine','wine-diluted']:
-        entry['load'] = None  # Actual transport container/ration conversion is a Referee decision.
+    # '—' on a carried item: one item is free, each started pair weighs one item.
+    # Services are not carried and keep zero load.
+    if category == 'service':
+        entry['load'] = 0
+    elif load == '—':
+        entry['load'] = None
+        entry['loadDash'] = True
+    elif re.fullmatch(r'\d+', load):
+        entry['load'] = int(load)
+    elif identifier in ['backpack', 'sack', 'waterskin', 'quiver', 'boltcase']:
+        entry['load'] = 1  # The "used" copy is free; the table describes the spare capacity.
+    else:
+        raise ValueError('Unknown load value: ' + load)
     groups = {'ration':'rations','ration-tinned':'rations','arrows':'arrows','quiver':'arrows',
               'bolts':'bolts','boltcase':'bolts','waterskin':'waterskin','sack':'sack'}
     entry['loadGroup'] = groups.get(identifier, identifier if entry['packSize'] > 1 else '')
@@ -273,7 +289,9 @@ for (line, row), identifier in zip(supply_rows, supply_ids):
         entry['name'] = 'Мясо солёное'
         add('meat-smoked', 'Мясо копчёное', 'provisions', '5 бронзы', line)
         gear[-1]['load'] = None
+        gear[-1]['loadDash'] = True
         gear[-1]['body'] = load
+        gear[-1]['loadText'] = load
 
 tool_ids = ['tools-healer','tools-smith','tools-jeweler','tools-carpenter','tools-locksmith',
             'tools-cartographer','hunting-kit','alchemy-kit','flute','lyre','drum']
@@ -326,6 +344,10 @@ assert by_id['bastard']['name'] == 'Меч, полуторный'
 assert by_id['ration-tinned']['name'].startswith('Сушёный паёк')
 assert by_id['kaltrops']['name'] == 'Кальтропы, 12 шт.' and by_id['kaltrops']['packSize'] == 12
 assert by_id['fodder']['name'] == 'Фураж, 1 предмет'
+assert by_id['javelins']['load'] == 2 and by_id['javelins']['packSize'] == 10
+assert by_id['wine']['load'] == 1 and by_id['wine-diluted']['load'] == 1
+assert by_id['beer']['loadDash'] and by_id['oil']['loadDash'] and by_id['meat-smoked']['loadDash']
+assert not by_id['bed-common'].get('loadDash') and by_id['bed-common']['load'] == 0
 assert all(x.get('availability') for x in gear)
 
 course_map = {

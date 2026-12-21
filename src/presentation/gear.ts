@@ -24,6 +24,8 @@ export function gearHelp(g: Gear): string {
     "ration-tinned": "Сушёный паёк на 7 дней.",
   };
   if (byId[g.id]) return byId[g.id];
+  if (g.loadDash)
+    return "Прочерк в Нагрузке: 1 шт. не считается; 2–3 шт. — 1 предмет; 4–5 шт. — 2 предмета.";
   if (/^\d+(?:[.,]\d+)?$/.test(g.body.trim()))
     return g.loadText ? `Нагрузка: ${g.loadText}` : "";
   return g.body || g.loadText || "";

@@ -32,6 +32,8 @@ export interface Gear {
   priceBronze: number | null;
   packSize: number;
   load: number | null;
+  /** Table dash: one item is free; each started pair occupies one load item. */
+  loadDash?: boolean;
   loadGroup: string;
   line: number;
   body: string;

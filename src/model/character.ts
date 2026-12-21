@@ -58,6 +58,7 @@ const gearSchema = z
     priceBronze: integer.nullable(),
     packSize: finite.positive(),
     load: nonnegative.nullable(),
+    loadDash: z.boolean().optional(),
     loadGroup: string,
     line: integer,
     body: string,
