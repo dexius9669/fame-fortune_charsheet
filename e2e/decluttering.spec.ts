@@ -53,6 +53,21 @@ test("UX-01 вооружение: одинаковые кинжалы в одн�
   ).toHaveCount(0);
 });
 
+test("Дротики сохраняют описание оружия при Нагрузке 2 за комплект", async ({
+  page,
+}) => {
+  const c = person();
+  c.mode = "campaign";
+  c.items.push(makeItem("javelins"));
+  await load(page, c);
+  await page.locator(".weapon-choice").filter({ hasText: "Дротики" }).click();
+  await expect(page.locator("#selected-weapon")).toContainText(
+    "Метательное. Можно подобрать.",
+  );
+  await page.getByRole("button", { name: "Имущество", exact: true }).click();
+  await expect(page.getByLabel("Нагрузка носильщиков")).toContainText("2/11");
+});
+
 test("UX-01 группировка не смешивает зачарованный кинжал с обычными", async ({
   page,
 }) => {

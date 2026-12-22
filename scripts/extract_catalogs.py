@@ -257,7 +257,7 @@ for (line, row), identifier in zip(supply_rows, supply_ids):
         load = row[2]
         assert re.fullmatch(r'\d+', load), (line, load)
         javelins = next(x for x in gear if x['id'] == 'javelins')
-        javelins.update(load=int(load), loadText=load, body=load)
+        javelins.update(load=int(load), loadText=load)
         continue
     assert len(row) == 3, (line, row)
     name, cost, load = row
