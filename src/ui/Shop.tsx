@@ -344,7 +344,12 @@ function ShopContent({
               </b>
               <div className="shop-meta">
                 <span>
-                  Нагрузка {g.load === null ? "по условиям перевозки" : g.load}
+                  Нагрузка{" "}
+                  {g.loadDash
+                    ? "—"
+                    : g.load === null
+                      ? "по условиям перевозки"
+                      : g.load}
                 </span>
                 <span>Доступность: {availabilityName(g)}</span>
                 {g.category === "weapon" && (

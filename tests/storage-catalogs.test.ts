@@ -299,6 +299,13 @@ describe("Полнота и нормативные значения катало
       priceBronze: 10,
     });
     expect(gearById.boat).toMatchObject({ capacity: 40, speed: 4 });
+    // Описание дротиков принадлежит таблице оружия; колонка Нагрузки
+    // из таблицы Снаряжения не должна его затирать.
+    expect(gearById.javelins).toMatchObject({
+      body: "Метательное. Можно подобрать.",
+      load: 2,
+      loadText: "2",
+    });
   });
   it("отражает оружие, доступность и природные материалы 3.3.22", () => {
     expect(gearById.poleaxe).toBeUndefined();

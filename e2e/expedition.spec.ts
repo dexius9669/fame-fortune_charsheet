@@ -78,7 +78,7 @@ test("VII Альберт: один атомарный перенос, прогн
   await dialog
     .getByLabel("Куда переложить выбранное")
     .selectOption(c.companions[0].id);
-  await expect(dialog.locator("table")).toContainText("10/11");
+  await expect(dialog.locator("table")).toContainText("8/11");
   await expect(dialog.locator("table")).toContainText("23/24");
   await dialog
     .getByRole("button", { name: "Переложить выбранное", exact: true })
