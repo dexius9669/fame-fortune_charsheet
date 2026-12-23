@@ -256,8 +256,8 @@ export function logisticsRecommendations(c: Character): Recommendation[] {
     add(
       "food",
       items.some((x) => itemDefinition(x).loadGroup === "rations")
-        ? "Дорожная пища находится у отсутствующего носильщика."
-        : "Нет доступной дорожной пищи.",
+        ? "Запас еды находится у отсутствующего носильщика."
+        : "Нет еды: возьмите с собой рационы.",
     );
   for (const kind of ["arrows", "bolts"]) {
     const weapon = available.some((x) =>
