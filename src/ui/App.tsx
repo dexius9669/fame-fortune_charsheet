@@ -16,6 +16,7 @@ import {
 import {
   characterWarnings,
   creationErrors,
+  creationStageIssues,
   creationStepStatus,
   creationStageErrors,
   setCreationStage,
@@ -106,6 +107,22 @@ export function App() {
     savedState.sheetEpoch,
   );
   const step = c ? creationStages.indexOf(c.creationStage) : 0;
+  // Стартовые требования этапа видны из его же полей и кнопок: не дублируем
+  // их предупреждающей плашкой (валидация и блокировка «Далее» остаются).
+  const stageNotices =
+    c && c.mode === "creation"
+      ? [
+          ...new Set(
+            creationStageIssues(c, c.creationStage)
+              .filter(
+                (issue) =>
+                  issue.code !== "origin_roll_required" &&
+                  issue.code !== "capital_roll_required",
+              )
+              .map((issue) => issue.message),
+          ),
+        ]
+      : [];
   // A new screen starts at its own beginning: never inherit the previous scroll.
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -494,7 +511,7 @@ export function App() {
                     c.generation.manual ||
                     rolledTraits(c).length > 0) && (
                     <Errors
-                      errors={creationStageErrors(c, c.creationStage)}
+                      errors={stageNotices}
                       title={
                         step === 4 ? "До завершения создания" : "На этом этапе"
                       }
