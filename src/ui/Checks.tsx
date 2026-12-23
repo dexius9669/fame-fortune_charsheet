@@ -89,23 +89,16 @@ export function Checks({ c }: { c: Character }) {
           )}
         </section>
 
-        <section className="memo">
-          <h3>Мораль</h3>
+        <section className="memo memo-morale">
+          <h3>Мораль и Рассудок</h3>
           <p>
             Поправка Храбрости: <b className="no-wrap">{plus(m.morale)}</b>.
           </p>
           <p className="hint">
-            {`2к6 плюс поправка; 4 и менее — ${lower(moraleOutcome(4))}.`}
-          </p>
-        </section>
-
-        <section className="memo">
-          <h3>Рассудок</h3>
-          <p>
-            Поправка Храбрости: <b className="no-wrap">{plus(m.sanity)}</b>.
+            {`Мораль: 2к6 плюс поправка; 4 и менее — ${lower(moraleOutcome(4))}.`}
           </p>
           <p className="hint">
-            {`2к6 плюс поправка: 8 и выше — ${lower(sanityOutcome(8))}; 7 и менее — ${lower(sanityOutcome(7))}.`}
+            {`Рассудок: 2к6 плюс поправка: 8 и выше — ${lower(sanityOutcome(8))}; 7 и менее — ${lower(sanityOutcome(7))}.`}
           </p>
         </section>
       </div>
