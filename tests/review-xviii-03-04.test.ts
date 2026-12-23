@@ -135,6 +135,14 @@ describe("R01 · возраст, фиксация после наследств�
     expect(doubled).not.toContain("<span>Возраст, лет</span>");
   });
 
+  it("подпись удвоения согласует «потеря 1 пункта»", () => {
+    const c = creationDraft();
+    c.age = 23;
+    c.generation.baseAge = 23;
+    const html = render(OriginStep, c);
+    expect(html).toContain("потеря 1 пункта · проверка наследства");
+  });
+
   it("после проверки наследства возраст зафиксирован в генераторе, а в Кампании остаётся редактируемым", () => {
     const c = doubledDraft();
     rollCapital(c, () => 0.5);
@@ -669,5 +677,23 @@ describe("R04 · строка Черты сохраняет принятое и�
       /<span>Сила<\/span><input[^>]*>/,
     );
     expect(strengthInput?.[0]).toBeDefined();
+  });
+
+  it("оценка Черты согласуется по роду: Высокий/Низкий, а не Высокый", () => {
+    const c = creationDraft();
+    c.traits.base.mind = 11;
+    c.traits.base.health = 11;
+    c.traits.base.strength = 11;
+    c.traits.base.dexterity = 4;
+    const html = render(TraitStep, c);
+    expect(html).toContain("Высокий");
+    expect(html).not.toContain("Высокый");
+    expect(html).toContain("Высокое");
+    expect(html).toContain("Высокая");
+    expect(html).toContain("Низкая");
+    c.traits.base.mind = 4;
+    const lowMind = render(TraitStep, c);
+    expect(lowMind).toContain("Низкий");
+    expect(lowMind).not.toContain("Низкый");
   });
 });

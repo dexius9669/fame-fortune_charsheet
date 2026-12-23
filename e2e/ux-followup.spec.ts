@@ -95,7 +95,7 @@ test("IX.1 средний доспех и дубина: свойства без 
   ).toHaveCount(0);
   await expect(section(page, "Особые состояния")).toBeVisible();
   await expect(section(page, "Усталость")).toBeVisible();
-  await expect(section(page, "Отдых и припасы")).toBeVisible();
+  await expect(section(page, "Отдых и припасы")).toHaveCount(0);
   await expect(
     page.locator("main summary").filter({ hasText: "Черты и общие сведения" }),
   ).toBeVisible();
@@ -738,9 +738,9 @@ test("IX.1 Заклинатель с нуля: пять этапов, покуп
   await expect(
     page.getByRole("navigation", { name: "Разделы листа" }),
   ).toBeVisible();
-  // Отдых и усталость — инлайн-секции листа: модал не открывается.
+  // Усталость — инлайн-секция листа: модал не открывается.
   await expect(section(page, "Усталость")).toBeVisible();
-  await expect(section(page, "Отдых и припасы")).toBeVisible();
+  await expect(section(page, "Отдых и припасы")).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page
     .locator(".tab-bar")

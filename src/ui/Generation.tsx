@@ -38,7 +38,13 @@ import { scores } from "../engine/equipment";
 import { Identity } from "./Identity";
 import { Inheritance } from "./Inheritance";
 import { Check, Field, Num, Section, Select, type ScreenProps } from "./shared";
-import { ageText, dayText, monthText } from "./text";
+import {
+  ageText,
+  dayText,
+  monthText,
+  numberText,
+  plural,
+} from "./text";
 
 export function TraitStep(props: ScreenProps) {
   const { c, change } = props,
@@ -48,17 +54,21 @@ export function TraitStep(props: ScreenProps) {
     manual = c.generation.manual,
     // C01: an incomplete set keeps the manual adjudication path visible.
     openManual = rolled.length > 0 && missing.length > 0 && !manual;
-  const describe = (t: Trait, value: number) =>
-    quality(value)
-      .replace(/ое$/, t === "mind" ? "ый" : t === "health" ? "ое" : "ая")
-      .replace(
-        "Выдающееся",
-        t === "mind"
-          ? "Выдающийся"
-          : t === "health"
-            ? "Выдающееся"
-            : "Выдающаяся",
-      );
+  const describe = (t: Trait, value: number) => {
+    const base = quality(value);
+    if (base === "Выдающееся")
+      return t === "mind"
+        ? "Выдающийся"
+        : t === "health"
+          ? "Выдающееся"
+          : "Выдающаяся";
+    if (t === "health") return base;
+    if (t === "mind")
+      return base.endsWith("кое")
+        ? `${base.slice(0, -3)}кий`
+        : `${base.slice(0, -2)}ый`;
+    return base.replace(/ое$/, "ая");
+  };
   return (
     <>
       <Section title="С чего начинается искатель приключений">
@@ -197,7 +207,7 @@ function Preview({ c }: Pick<ScreenProps, "c">) {
         </span>
         <b>
           {current.mind >= 10
-            ? `Доступно: начальный Предел ${initialStrainLimit(current.mind)}`
+            ? `Доступно: Предел ${initialStrainLimit(current.mind)}`
             : "Недоступно: Ум ниже 10"}
         </b>
       </span>
@@ -232,6 +242,7 @@ export function OriginStep(props: ScreenProps) {
     })),
   ];
   const doubled = { ...c, age: c.generation.baseAge * 2 };
+  const doubledLoss = ageLossRequired(doubled);
   const training = (c.generation.strengthTraining?.levels ?? 0) > 0;
   const courseChosen = c.education.length > 0;
   const canDouble = c.mode === "creation" && !training && !courseChosen;
@@ -308,7 +319,13 @@ export function OriginStep(props: ScreenProps) {
               <p className="hint">
                 {`${ageText(c.generation.baseAge * 2)} · ${formatTerm(
                   educationTerm(doubled),
-                )} · потеря ${ageLossRequired(doubled)} пунктов · проверка наследства`}
+                )} · потеря ${numberText(doubledLoss)} ${plural(
+                  doubledLoss,
+                  "пункта",
+                  "пунктов",
+                  "пунктов",
+                  "пункта",
+                )} · проверка наследства`}
               </p>
             ) : (
               doubleBlocked && <p className="hint">{doubleBlocked}</p>

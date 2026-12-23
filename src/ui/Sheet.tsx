@@ -281,69 +281,6 @@ export function Health({
               />
             </div>
           </Section>
-          <Section title="Отдых и припасы">
-            <div className="fields two">
-              <Select
-                label="Получаемая суточная норма пищи"
-                value={c.vitals.foodRate}
-                onChange={(s) =>
-                  change((d) => {
-                    d.vitals.foodRate = s as typeof d.vitals.foodRate;
-                    d.vitals.foodFactor = s === "half" ? 2 : 1;
-                  })
-                }
-                options={[
-                  { value: "full", label: "Полная" },
-                  { value: "half", label: "Не менее половины" },
-                  { value: "none", label: "Меньше половины / нет" },
-                ]}
-              />
-              <Select
-                label="Получаемая суточная норма воды"
-                value={c.vitals.waterRate}
-                onChange={(s) =>
-                  change((d) => {
-                    d.vitals.waterRate = s as typeof d.vitals.waterRate;
-                    d.vitals.waterFactor = s === "half" ? 2 : 1;
-                  })
-                }
-                options={[
-                  { value: "full", label: "Полная" },
-                  { value: "half", label: "Не менее половины" },
-                  { value: "none", label: "Меньше половины / нет" },
-                ]}
-              />
-              <Num
-                label="Часов с полной нормы пищи"
-                value={c.vitals.foodLackHours}
-                min={0}
-                step="any"
-                onChange={(n) =>
-                  change((d) => {
-                    d.vitals.foodLackHours = n;
-                  })
-                }
-              />
-              <Num
-                label="Часов с полной нормы воды"
-                value={c.vitals.waterLackHours}
-                min={0}
-                step="any"
-                onChange={(n) =>
-                  change((d) => {
-                    d.vitals.waterLackHours = n;
-                  })
-                }
-              />
-            </div>
-            <p className="hint">
-              Базовая потребность человека: 1 рацион и 1 бурдюк воды в сутки; в
-              жару вода удваивается. Норма «Не менее половины» удваивает сроки
-              наступления Усталости, но не суточную потребность. Воду, пищу
-              и расходники списывают кнопкой «−» в «Припасах», боеприпасы —
-              числом в «Имуществе»; неполная норма не обнуляет срок лишения.
-            </p>
-          </Section>
         </>
       )}
       {view !== "rest" && (
