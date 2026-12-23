@@ -197,7 +197,7 @@ function Preview({ c }: Pick<ScreenProps, "c">) {
         </span>
         <b>
           {current.mind >= 10
-            ? `Доступно: начальный Предел ${initialStrainLimit(current.mind)}`
+            ? `Доступно: Предел ${initialStrainLimit(current.mind)}`
             : "Недоступно: Ум ниже 10"}
         </b>
       </span>

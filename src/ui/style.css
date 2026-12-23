@@ -1898,7 +1898,7 @@ dl.trait-table {
   gap: var(--s1);
   flex: 1 1 10rem;
   color: var(--text);
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
 }
 
 .preview-stat-label {
@@ -1909,8 +1909,8 @@ dl.trait-table {
 .preview-stats b {
   display: block;
   color: var(--text);
-  font-size: var(--text-2xl);
-  line-height: 1.2;
+  font-size: var(--text-lg);
+  line-height: 1.25;
 }
 
 .preview-stats small {
