@@ -180,17 +180,21 @@ function Preview({ c }: Pick<ScreenProps, "c">) {
       aria-label="Предварительные показатели"
     >
       <span>
-        Предел ранений <b>{woundLimit(c)}</b>
+        <span className="preview-stat-label">Предел ранений</span>
+        <b>{woundLimit(c)}</b>
       </span>
       <span>
-        Вместимость <b>{current.strength + 4}</b>
+        <span className="preview-stat-label">Вместимость</span>
+        <b>{current.strength + 4}</b>
       </span>
       <span>
-        Категория Силы{" "}
+        <span className="preview-stat-label">Категория Силы</span>
         <b>{strengthNames[strengthCategory(current.strength)]}</b>
       </span>
       <span>
-        Сверхъестественное обучение{" "}
+        <span className="preview-stat-label">
+          Сверхъестественное обучение
+        </span>
         <b>
           {current.mind >= 10
             ? `Доступно: начальный Предел ${initialStrainLimit(current.mind)}`

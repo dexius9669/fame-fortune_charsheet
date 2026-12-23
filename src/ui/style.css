@@ -1866,6 +1866,11 @@ dl.trait-table {
   font-weight: 700;
 }
 
+.traits-results tbody tr:last-child th,
+.traits-results tbody tr:last-child td {
+  border-bottom: 0;
+}
+
 .traits-results .numeric {
   text-align: center;
   font-size: var(--text-2xl);
@@ -1892,15 +1897,20 @@ dl.trait-table {
   flex-direction: column;
   gap: var(--s1);
   flex: 1 1 10rem;
-  color: var(--text-2);
-  font-size: var(--text-sm);
+  color: var(--text);
+  font-size: var(--text-lg);
+}
+
+.preview-stat-label {
+  min-height: 2.5em;
+  line-height: 1.25;
 }
 
 .preview-stats b {
   display: block;
-  margin-top: auto;
   color: var(--text);
-  font-size: var(--text-md);
+  font-size: var(--text-2xl);
+  line-height: 1.2;
 }
 
 .preview-stats small {
