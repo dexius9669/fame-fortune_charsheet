@@ -678,4 +678,22 @@ describe("R04 · строка Черты сохраняет принятое и�
     );
     expect(strengthInput?.[0]).toBeDefined();
   });
+
+  it("оценка Черты согласуется по роду: Высокий/Низкий, а не Высокый", () => {
+    const c = creationDraft();
+    c.traits.base.mind = 11;
+    c.traits.base.health = 11;
+    c.traits.base.strength = 11;
+    c.traits.base.dexterity = 4;
+    const html = render(TraitStep, c);
+    expect(html).toContain("Высокий");
+    expect(html).not.toContain("Высокый");
+    expect(html).toContain("Высокое");
+    expect(html).toContain("Высокая");
+    expect(html).toContain("Низкая");
+    c.traits.base.mind = 4;
+    const lowMind = render(TraitStep, c);
+    expect(lowMind).toContain("Низкий");
+    expect(lowMind).not.toContain("Низкый");
+  });
 });

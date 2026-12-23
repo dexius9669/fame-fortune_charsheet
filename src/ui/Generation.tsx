@@ -54,17 +54,21 @@ export function TraitStep(props: ScreenProps) {
     manual = c.generation.manual,
     // C01: an incomplete set keeps the manual adjudication path visible.
     openManual = rolled.length > 0 && missing.length > 0 && !manual;
-  const describe = (t: Trait, value: number) =>
-    quality(value)
-      .replace(/ое$/, t === "mind" ? "ый" : t === "health" ? "ое" : "ая")
-      .replace(
-        "Выдающееся",
-        t === "mind"
-          ? "Выдающийся"
-          : t === "health"
-            ? "Выдающееся"
-            : "Выдающаяся",
-      );
+  const describe = (t: Trait, value: number) => {
+    const base = quality(value);
+    if (base === "Выдающееся")
+      return t === "mind"
+        ? "Выдающийся"
+        : t === "health"
+          ? "Выдающееся"
+          : "Выдающаяся";
+    if (t === "health") return base;
+    if (t === "mind")
+      return base.endsWith("кое")
+        ? `${base.slice(0, -3)}кий`
+        : `${base.slice(0, -2)}ый`;
+    return base.replace(/ое$/, "ая");
+  };
   return (
     <>
       <Section title="С чего начинается искатель приключений">
