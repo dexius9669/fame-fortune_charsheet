@@ -1,4 +1,4 @@
-import { importCharacter } from "./helpers";
+import { importCharacter, waitForSavedCharacter } from "./helpers";
 import { makeItem, equip } from "../src/engine/equipment";
 import { test, expect } from "@playwright/test";
 import { THEME_KEY } from "../src/storage";
@@ -44,12 +44,32 @@ for (const theme of ["dark", "light"]) {
           "Формы Безумия",
         );
       await page.locator(".checks").screenshot({ path: `${path}-checks.png` });
-      for (const name of ["Добавить состояние", "Отдых и усталость"]) {
-        await page.getByRole("button", { name, exact: true }).click();
-        await page.getByRole("dialog").screenshot({
-          path: `${path}-${name.startsWith("Добавить") ? "conditions" : "rest"}.png`,
-        });
-        await page.getByLabel("Закрыть диалог").click();
+      if (phase === "before") {
+        // Базовая сборка: редакторы ещё модальные.
+        for (const name of ["Добавить состояние", "Отдых и усталость"]) {
+          await page.getByRole("button", { name, exact: true }).click();
+          await page.getByRole("dialog").screenshot({
+            path: `${path}-${name.startsWith("Добавить") ? "conditions" : "rest"}.png`,
+          });
+          await page.getByLabel("Закрыть диалог").click();
+        }
+      } else {
+        // Редакторы теперь инлайн-секции листа: снимки секций, а не диалогов.
+        await page
+          .locator("section.section")
+          .filter({
+            has: page.getByRole("heading", {
+              name: "Особые состояния",
+              exact: true,
+            }),
+          })
+          .screenshot({ path: `${path}-conditions.png` });
+        await page
+          .locator("section.section")
+          .filter({
+            has: page.getByRole("heading", { name: "Усталость", exact: true }),
+          })
+          .screenshot({ path: `${path}-rest.png` });
       }
       if (phase === "after") {
         await expect(
@@ -64,7 +84,14 @@ for (const theme of ["dark", "light"]) {
       });
       await expect(education).toBeVisible();
       await education.screenshot({ path: `${path}-education-editor.png` });
-      await importCharacter(page, followupMage(true), "mage.json");
+      const mage = followupMage(true);
+      await importCharacter(page, mage, "mage.json");
+      // Дожидаемся сохранённого и перерисованного листа: иначе скриншот
+      // иногда попадает на перемонтирование main и падает с «not attached».
+      await waitForSavedCharacter(page, mage.id);
+      await expect(page.locator("main")).toContainText(
+        "Защитное воздействие",
+      );
       await page.locator("main").screenshot({ path: `${path}-effects.png` });
       if (phase === "after") {
         const checksLabels = ["Яды и болезни", "Против Чар"];
@@ -97,17 +124,13 @@ for (const theme of ["dark", "light"]) {
           .click();
         await defense.screenshot({ path: `${path}-helmet-open.png` });
         for (const flag of ["knockedDown", "blind", "paralyzed"]) {
+          // Состояния добавляются инлайн-секцией «Особые состояния».
+          await page
+            .getByLabel("Добавляемое состояние", { exact: true })
+            .selectOption(flag);
           await page
             .getByRole("button", { name: "Добавить состояние", exact: true })
             .click();
-          const modal = page.getByRole("dialog");
-          await modal
-            .getByLabel("Добавляемое состояние", { exact: true })
-            .selectOption(flag);
-          await modal
-            .getByRole("button", { name: "Добавить состояние", exact: true })
-            .click();
-          await page.getByLabel("Закрыть диалог").click();
         }
         await page
           .locator("section.section")

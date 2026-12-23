@@ -77,14 +77,16 @@ test("быстрые команды: ранения, стрелы, покупк�
     .evaluate((el) => {
       for (let i = 0; i < 2; i++) (el as HTMLButtonElement).click();
     });
+  // Расход боеприпасов теперь ведётся числом в имуществе: кнопка «−» в строке запаса.
+  await page.getByRole("button", { name: "Имущество", exact: true }).click();
   await page
-    .getByRole("button", { name: "Израсходовать: стрела", exact: true })
+    .locator('[data-catalog="arrows"]')
+    .getByRole("button", { name: /Израсходовать/ })
     .evaluate((el) => {
       for (let i = 0; i < 7; i++) (el as HTMLButtonElement).click();
     });
   expect((await savedCharacter(page)).vitals.wounds).toBe(2);
   expect((await savedCharacter(page)).items[0].quantity).toBe(13);
-  await page.getByRole("button", { name: "Имущество", exact: true }).click();
   await page
     .getByText("Магазин · приобрести снаряжение", { exact: true })
     .click();

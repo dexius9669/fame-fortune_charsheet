@@ -172,18 +172,17 @@ test("XVIII-07: перенесённое незавершённое обучен
   const before = (await savedCharacter(page)).education[0]!;
 
   // Changing Mind through the traits editor does not recalculate the days.
+  // The traits editor is inline on the sheet now.
+  const traitsEditor = page
+    .locator("details")
+    .filter({
+      has: page.locator("summary", { hasText: "Черты и общие сведения" }),
+    });
   await page
-    .getByRole("button", {
-      name: "Изменить Черты и общие сведения",
-      exact: true,
-    })
+    .locator("main summary")
+    .filter({ hasText: "Черты и общие сведения" })
     .click();
-  const traitsDialog = page.getByRole("dialog", {
-    name: "Черты и общие сведения",
-    exact: true,
-  });
-  await expect(traitsDialog).toBeVisible();
-  const permanentMind = traitsDialog.getByLabel("Постоянное изменение: Ум", {
+  const permanentMind = traitsEditor.getByLabel("Постоянное изменение: Ум", {
     exact: true,
   });
   await permanentMind.fill("2");
@@ -191,7 +190,6 @@ test("XVIII-07: перенесённое незавершённое обучен
   await expect
     .poll(async () => (await savedCharacter(page)).traits.permanent.mind)
     .toBe(2);
-  await page.getByLabel("Закрыть диалог").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // Editing notes keeps studiedDays and assignedDays untouched.

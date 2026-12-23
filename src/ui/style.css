@@ -1837,11 +1837,11 @@ dl.trait-table {
 }
 
 .traits-results th:first-child {
-  width: 42%;
+  width: 34%;
 }
 
 .traits-results .numeric {
-  width: 22%;
+  width: 26%;
 }
 
 .traits-results th,
@@ -1858,7 +1858,12 @@ dl.trait-table {
   text-align: left;
   color: var(--text-2);
   font-family: var(--font-body);
-  font-weight: 400;
+  font-weight: 700;
+}
+
+.traits-results tbody th {
+  color: var(--text);
+  font-weight: 700;
 }
 
 .traits-results .numeric {
@@ -1866,6 +1871,12 @@ dl.trait-table {
   font-size: var(--text-2xl);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+.traits-results .trait-roll {
+  color: var(--text-2);
+  font-size: var(--text-md);
+  font-weight: 400;
 }
 
 .preview-stats {
@@ -1877,6 +1888,9 @@ dl.trait-table {
 }
 
 .preview-stats > span {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
   flex: 1 1 10rem;
   color: var(--text-2);
   font-size: var(--text-sm);
@@ -1884,6 +1898,7 @@ dl.trait-table {
 
 .preview-stats b {
   display: block;
+  margin-top: auto;
   color: var(--text);
   font-size: var(--text-md);
 }
@@ -2547,6 +2562,9 @@ progress {
 }
 
 .table-scroll {
+  /* position:relative удерживает скрытые подписи полей внутри скролл-контейнера:
+     иначе абсолютные span-подписи расширяют документ и дают горизонтальный скролл. */
+  position: relative;
   max-width: 100%;
   overflow-x: auto;
   margin: var(--s2) 0;

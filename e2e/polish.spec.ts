@@ -234,7 +234,7 @@ test("POL: пополнение конкретного особого запас
   ).toBe(2);
 });
 
-test("POL: одинаковая вместимость в имуществе и листе, выбор запаса оружия", async ({
+test("POL: одинаковая вместимость в имуществе и листе, расход и приёмка колчана в имуществе", async ({
   page,
 }) => {
   const c = rich();
@@ -260,52 +260,9 @@ test("POL: одинаковая вместимость в имуществе и 
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBe(true);
-  await supplies
-    .getByRole("button", { name: "Израсходовать: стрела", exact: true })
-    .click();
-  await expect(supplies).toContainText("19/20 в колчане");
-  expect(containerCount(await saved(page), quiver.id)).toBe(19);
+  // Расход и приёмка боеприпасов теперь живут только в имуществе.
   await page.setViewportSize({ width: 1280, height: 900 });
-  // Пополнение колчана до предела — поштучно, в имуществе.
-  await page.getByRole("button", { name: "Имущество", exact: true }).click();
-  await page
-    .locator('.container-contents [data-catalog="arrows"]')
-    .getByRole("button", {
-      name: "Записать полученное: Стрелы, 20 шт.",
-      exact: true,
-    })
-    .click();
-  expect(containerCount(await saved(page), quiver.id)).toBe(20);
-  await page.getByRole("button", { name: "Персонаж", exact: true }).click();
   await expect(supplies).toContainText("20/20 в колчане");
-  await page
-    .locator(".weapon-row")
-    .filter({ hasText: "Лук, короткий" })
-    .getByRole("button")
-    .click();
-  await page
-    .locator(".weapon-actions")
-    .getByRole("button", { name: /Записать полученное/ })
-    .click();
-  await page.getByLabel("Какой запас получен").selectOption(arrows.id);
-  await expect(page.getByRole("dialog")).toContainText("Ёмкость заполнена");
-  await expect(
-    page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Записать полученное", exact: true }),
-  ).toBeDisabled();
-  await page.getByLabel("Какой запас получен").selectOption("");
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Записать полученное", exact: true })
-    .click();
-  let state = await saved(page);
-  expect(containerCount(state, quiver.id)).toBe(20);
-  expect(
-    state.items
-      .filter((x) => x.catalogId === "arrows")
-      .reduce((n, x) => n + x.quantity, 0),
-  ).toBe(21);
   await page.getByRole("button", { name: "Имущество", exact: true }).click();
   const inside = page.locator('.container-contents [data-catalog="arrows"]');
   await expect(
@@ -331,11 +288,14 @@ test("POL: одинаковая вместимость в имуществе и 
       exact: true,
     })
     .click();
-  state = await saved(page);
+  const state = await saved(page);
   expect(containerCount(state, quiver.id)).toBe(20);
   expect(state.items.find((x) => x.id === arrows.id)!.paidBronze).toBe(
     arrows.paidBronze,
   );
+  // Лист по-прежнему отражает пополненный колчан, хотя расход идёт в имуществе.
+  await page.getByRole("button", { name: "Персонаж", exact: true }).click();
+  await expect(supplies).toContainText("20/20 в колчане");
 });
 
 test("POL: специализации, частичный курс и защита удаления", async ({

@@ -647,7 +647,7 @@ describe("R04 · строка Черты сохраняет принятое и�
   it("различает сумму броска, принятую базу и текущее значение", () => {
     const c = creationDraft();
     const plain = render(TraitStep, c);
-    expect(plain).toContain("4 + 4 = 8");
+    expect(plain.replace(/<[^>]+>/g, "")).toContain("4 + 4 = 8");
     expect(plain).not.toContain("<small>Принято");
 
     c.traits.base.strength = 10;

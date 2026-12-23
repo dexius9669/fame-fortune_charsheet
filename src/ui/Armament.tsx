@@ -9,18 +9,15 @@ import { plus } from "../engine/core";
 import { weaponDedicationSummary } from "../engine/magic";
 import {
   ammunitionType,
-  ammunitionVariants,
   activeItems,
   defense,
   editInventoryItem,
   equip,
   itemDefinition,
   owned,
-  spendAmmunition,
   useWeapon,
 } from "../engine/equipment";
 import type { Item } from "../model/character";
-import { AmmunitionChoice, AmmunitionReceipt } from "./StockControls";
 import { Section, Select, type ScreenProps } from "./shared";
 import { numberText } from "./text";
 
@@ -293,15 +290,12 @@ export function Armament(props: ScreenProps) {
 export function WeaponActions({
   c,
   change,
-  notice,
   item,
   held,
 }: ScreenProps & {
   item: Item;
   held: boolean;
 }) {
-  const [received, setReceived] = useState(false);
-  const [spend, setSpend] = useState(false);
   const def = itemDefinition(item);
   const use = weaponUse(c, item);
   const dedication = weaponDedicationSummary(item);
@@ -393,42 +387,15 @@ export function WeaponActions({
             }
           />
         )}
+        {/* Расход и приёмка боеприпасов ведутся числом в имуществе: на листе только счётчик. */}
         {kind && ammo && (
           <div className="ammo-chip">
             <span>
               {ammo.label} <b>{ammoCount}</b>
             </span>
-            <button
-              disabled={ammoCount <= 0}
-              aria-label={`Израсходовать: ${ammo.one} для ${item.name}`}
-              onClick={() => {
-                if (ammunitionVariants(c, kind).length > 1) setSpend(true);
-                else change((d) => spendAmmunition(d, kind));
-              }}
-            >
-              −
-            </button>
-            <button
-              aria-label={`Записать полученное: ${ammo.label.toLowerCase()} для ${item.name}`}
-              onClick={() => setReceived(true)}
-            >
-              +
-            </button>
           </div>
         )}
       </div>
-      {spend && kind && (
-        <AmmunitionChoice
-          {...{ c, change, notice, kind }}
-          close={() => setSpend(false)}
-        />
-      )}
-      {received && kind && (
-        <AmmunitionReceipt
-          {...{ c, change, notice, kind }}
-          close={() => setReceived(false)}
-        />
-      )}
     </div>
   );
 }

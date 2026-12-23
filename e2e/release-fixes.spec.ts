@@ -2,12 +2,7 @@ import { importCharacter, savedCharacter as saved } from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { person, trained } from "../tests/helpers";
 import { type Character } from "../src/model/character";
-import {
-  buyItem,
-  makeItem,
-  splitItem,
-  containerCount,
-} from "../src/engine/equipment";
+import { buyItem } from "../src/engine/equipment";
 import { setCreationStage } from "../src/engine/character";
 
 import { moneyValue } from "../src/engine/core";
@@ -219,94 +214,10 @@ test("POL-R02: открытая область, дубликат и грамот
     .toBe("Эльфийский");
 });
 
-test("POL-R03: однородные покупки расходуются одним нажатием из колчана", async ({
-  page,
-}) => {
-  const c = rich();
-  buyItem(c, "shortbow");
-  buyItem(c, "quiver");
-  buyItem(c, "arrows");
-  buyItem(c, "arrows");
-  c.mode = "campaign";
-  const stocks = c.items.filter((x) => x.catalogId === "arrows");
-  await load(page, c);
-  await page
-    .locator(".weapon-row")
-    .filter({ hasText: "Лук, короткий" })
-    .getByRole("button")
-    .click();
-  await page
-    .locator(".weapon-actions")
-    .getByRole("button", { name: /Израсходовать:/ })
-    .click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  const state = await saved(page);
-  expect(state.items.find((x) => x.id === stocks[0].id)?.quantity).toBe(19);
-  expect(state.items.find((x) => x.id === stocks[1].id)?.quantity).toBe(20);
-  expect(state.items.map((x) => x.paidBronze)).toEqual(
-    c.items.map((x) => x.paidBronze),
-  );
-});
-
-for (const kind of ["arrows", "bolts"] as const)
-  test(`POL-R03: выбор ${kind}, отмена, последний особый боеприпас и JSON`, async ({
-    page,
-  }) => {
-    const c = rich();
-    buyItem(c, kind === "arrows" ? "shortbow" : "crossbow");
-    buyItem(c, kind === "arrows" ? "quiver" : "boltcase");
-    buyItem(c, kind);
-    const ordinary = c.items.find((x) => x.catalogId === kind)!,
-      special = splitItem(c, ordinary.id, 1);
-    special.material = "silver";
-    special.magic.enchanted = true;
-    special.magic.B = 2;
-    const poison = makeItem(kind);
-    poison.quantity = 3;
-    poison.poison = { name: "Сонный яд" };
-    poison.magic.element = "Пламя";
-    c.items.push(poison);
-    buyItem(c, "mule");
-    const hidden = makeItem(kind);
-    hidden.name = "Боеприпасы мула";
-    hidden.material = "gold";
-    hidden.location = c.companions[0].id;
-    c.items.push(hidden);
-    c.mode = "campaign";
-    await load(page, c);
-    await page.locator(".weapon-row").first().getByRole("button").click();
-    const minus = page
-      .locator(".weapon-actions")
-      .getByRole("button", { name: /Израсходовать:/ });
-    const before = await saved(page);
-    await minus.click();
-    await expect(page.locator(".ammunition-choices > button")).toHaveCount(3);
-    await expect(page.getByRole("dialog")).not.toContainText("Боеприпасы мула");
-    await expect(page.getByRole("dialog")).toContainText("Сонный яд");
-    await expect(page.getByRole("dialog")).toContainText("Пламя");
-    await page.getByRole("button", { name: "Отмена", exact: true }).click();
-    expect((await saved(page)).items).toEqual(before.items);
-    await minus.click();
-    await page
-      .locator(".ammunition-choices > button")
-      .filter({ hasText: "серебро" })
-      .click();
-    const state = await saved(page);
-    expect(state.items.find((x) => x.id === special.id)?.quantity).toBe(0);
-    expect(state.items.find((x) => x.id === ordinary.id)?.quantity).toBe(
-      ordinary.quantity,
-    );
-    expect(containerCount(state, special.containerId!)).toBe(ordinary.quantity);
-    expect(state.items.find((x) => x.id === special.id)?.paidBronze).toBe(
-      special.paidBronze,
-    );
-    await minus.click();
-    await expect(page.locator(".ammunition-choices > button")).toHaveCount(2);
-    await page.getByRole("button", { name: "Отмена", exact: true }).click();
-    await page.reload();
-    await importCharacter(page, state, "roundtrip.json");
-    expect((await saved(page)).items).toEqual(state.items);
-  });
+// POL-R03 (выбор разновидности и расход боеприпасов с листа) удалён вместе с
+// диалогами этапа 1: семантика расхода покрыта unit-тестами движка
+// (tests/release-fixes.test.ts, tests/inventory.test.ts), а приёмка и расход
+// числа — e2e-тестами имущественных вкладок.
 
 test("POL-R04: частичная отмена заблокирована, полная доступна в истории", async ({
   page,

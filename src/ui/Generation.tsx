@@ -113,7 +113,10 @@ export function TraitStep(props: ScreenProps) {
                             </>
                           ) : roll ? (
                             <>
-                              {`${roll.join(" + ")} = ${sum(roll)}`}
+                              <span className="trait-roll">
+                                {`${roll.join(" + ")} = `}
+                              </span>
+                              <b className="trait-total">{sum(roll)}</b>
                               {c.traits.base[t] !== current[t] ? (
                                 <small>
                                   Принято {c.traits.base[t]} → {current[t]}
@@ -171,7 +174,11 @@ export function TraitStep(props: ScreenProps) {
 function Preview({ c }: Pick<ScreenProps, "c">) {
   const current = scores(c);
   return (
-    <div className="preview-stats" aria-label="Предварительные показатели">
+    <div
+      className="preview-stats"
+      role="group"
+      aria-label="Предварительные показатели"
+    >
       <span>
         Предел ранений <b>{woundLimit(c)}</b>
       </span>
@@ -186,8 +193,8 @@ function Preview({ c }: Pick<ScreenProps, "c">) {
         Сверхъестественное обучение{" "}
         <b>
           {current.mind >= 10
-            ? `возможно, начальный Предел ${initialStrainLimit(current.mind)}`
-            : "Ум ниже 10"}
+            ? `Доступно: начальный Предел ${initialStrainLimit(current.mind)}`
+            : "Недоступно: Ум ниже 10"}
         </b>
       </span>
       <small>

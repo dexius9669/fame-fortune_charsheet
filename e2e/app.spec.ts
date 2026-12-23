@@ -118,14 +118,17 @@ test("планшет, ноутбук и узкий телефон: ресурс�
       .getByRole("navigation", { name: "Разделы листа" })
       .getByRole("button", { name: "Персонаж", exact: true })
       .click();
+    // Редактор Черты и общих сведений — инлайн-секция листа.
     await page
-      .getByRole("button", {
-        name: "Изменить Черты и общие сведения",
-        exact: true,
-      })
+      .locator("main summary")
+      .filter({ hasText: "Черты и общие сведения" })
       .click();
     await assertNoOverflow(page);
-    await page.getByLabel("Закрыть диалог").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page
+      .locator("main summary")
+      .filter({ hasText: "Черты и общие сведения" })
+      .click();
     await page.getByRole("button", { name: "Имущество", exact: true }).click();
     await assertNoOverflow(page);
   }

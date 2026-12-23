@@ -220,11 +220,31 @@ export function Health({
   change,
   view = "rest",
   conditionId,
+  onEditingDone,
 }: ScreenProps & {
   view?: "rest" | "conditions";
   conditionId?: string;
+  /** Завершение инлайн-правки выбранного состояния: лист остаётся без модалов. */
+  onEditingDone?: () => void;
 }) {
   const [condition, setCondition] = useState("injury");
+  const conditionsRef = useRef<HTMLDivElement>(null);
+  const wasEditing = useRef(false);
+  const editing = Boolean(
+    conditionId && c.vitals.conditions.some((x) => x.id === conditionId),
+  );
+  // Инлайн-правка без модала: при открытии ведём фокус к полям редактора,
+  // а после «Готово»/удаления возвращаем его к выбору нового состояния.
+  useEffect(() => {
+    const box = conditionsRef.current;
+    if (!box || view === "rest") return;
+    if (editing) {
+      box.querySelector<HTMLElement>("input, select, textarea")?.focus();
+    } else if (wasEditing.current) {
+      box.querySelector<HTMLElement>("select")?.focus();
+    }
+    wasEditing.current = editing;
+  }, [conditionId, editing, view]);
   const selectedCondition = combatConditions.some(
     (x) => x.key === condition && c.combat[x.key],
   )
@@ -319,15 +339,16 @@ export function Health({
             <p className="hint">
               Базовая потребность человека: 1 рацион и 1 бурдюк воды в сутки; в
               жару вода удваивается. Норма «Не менее половины» удваивает сроки
-              наступления Усталости, но не суточную потребность. Расход
-              переносимых запасов отмечают в имуществе; неполная норма не
-              обнуляет срок лишения.
+              наступления Усталости, но не суточную потребность. Воду, пищу
+              и расходники списывают кнопкой «−» в «Припасах», боеприпасы —
+              числом в «Имуществе»; неполная норма не обнуляет срок лишения.
             </p>
           </Section>
         </>
       )}
       {view !== "rest" && (
         <Section title="Особые состояния">
+          <div ref={conditionsRef}>
           {!conditionId && (
             <div className="fields two">
               <Select
@@ -377,6 +398,7 @@ export function Health({
             .filter((x) => x.id === conditionId)
             .map((x) => (
               <div key={x.id} className="condition">
+                <h3>Изменение состояния: {x.name}</h3>
                 <div className="fields two">
                   <Field
                     label="Название состояния"
@@ -460,18 +482,25 @@ export function Health({
                   }
                 />
                 <button
-                  onClick={() =>
+                  onClick={() => {
                     change((d) => {
                       d.vitals.conditions = d.vitals.conditions.filter(
                         (v) => v.id !== x.id,
                       );
-                    })
-                  }
+                    });
+                    onEditingDone?.();
+                  }}
                 >
                   Удалить запись о состоянии
                 </button>
               </div>
             ))}
+          {conditionId && onEditingDone && (
+            <div className="toolbar">
+              <button onClick={onEditingDone}>Готово</button>
+            </div>
+          )}
+          </div>
         </Section>
       )}
     </>

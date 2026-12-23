@@ -90,14 +90,22 @@ test("IX.1 средний доспех и дубина: свойства без 
   await expect(section(page, "Защита")).toContainText("Базовый БЗ +2");
   await expect(page.getByRole("button", { name: /шлем/ })).toHaveCount(0);
   await expand(page.locator("main"));
-  for (const name of [
-    "Изменить Черты и общие сведения",
-    "Добавить состояние",
-    "Отдых и усталость",
-    "Особые изменения пределов",
-  ]) {
-    await dialog(page, page.getByRole("button", { name, exact: true }));
-  }
+  // Редакторы листа — инлайн-секции: модалов больше нет ни у кого.
+  await expect(
+    page.getByRole("button", { name: "Изменить Черты и общие сведения", exact: true }),
+  ).toHaveCount(0);
+  await expect(section(page, "Особые состояния")).toBeVisible();
+  await expect(section(page, "Усталость")).toBeVisible();
+  await expect(section(page, "Отдых и припасы")).toBeVisible();
+  await expect(
+    page.locator("main summary").filter({ hasText: "Черты и общие сведения" }),
+  ).toBeVisible();
+  await expect(
+    page
+      .locator("main summary")
+      .filter({ hasText: "Изменения пределов по решению Рефери" }),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await clean(page);
 });
 
@@ -186,18 +194,14 @@ test("IX.1 состояния: один источник, нормативные
     ["blind", "Полная Слепота"],
     ["paralyzed", "Паралич"],
   ] as const) {
+    // Добавление состояния инлайн: выбор и кнопка на самом листе.
+    await page
+      .getByLabel("Добавляемое состояние", { exact: true })
+      .selectOption(flag);
     await page
       .getByRole("button", { name: "Добавить состояние", exact: true })
       .click();
-    const modal = page.getByRole("dialog");
-    await modal
-      .getByLabel("Добавляемое состояние", { exact: true })
-      .selectOption(flag);
-    await modal
-      .getByRole("button", { name: "Добавить состояние", exact: true })
-      .click();
-    await expect(modal.getByRole("checkbox", { name })).toHaveCount(0);
-    await page.getByLabel("Закрыть диалог").click();
+    await expect(page.getByRole("checkbox", { name })).toHaveCount(0);
     expect((await saved(page)).combat[flag]).toBe(true);
     expect((await saved(page)).vitals.conditions).toHaveLength(0);
     await expect(
@@ -736,10 +740,10 @@ test("IX.1 Заклинатель с нуля: пять этапов, покуп
   await expect(
     page.getByRole("navigation", { name: "Разделы листа" }),
   ).toBeVisible();
-  await dialog(
-    page,
-    page.getByRole("button", { name: "Отдых и усталость", exact: true }),
-  );
+  // Отдых и усталость — инлайн-секции листа: модал не открывается.
+  await expect(section(page, "Усталость")).toBeVisible();
+  await expect(section(page, "Отдых и припасы")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page
     .locator(".tab-bar")
     .getByRole("button", { name: "Магия", exact: true })
@@ -788,30 +792,43 @@ test("IX.1 редактор выбранного состояния: измен�
   page,
 }) => {
   await load(page, followupCharacter());
+  // Добавление и правка состояния — инлайн: поля стоят прямо на листе.
+  await page
+    .getByLabel("Добавляемое состояние", { exact: true })
+    .selectOption("injury");
   await page
     .getByRole("button", { name: "Добавить состояние", exact: true })
     .click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Добавить состояние", exact: true })
-    .click();
-  await page.getByLabel("Закрыть диалог").click();
+  await expect(page.locator(".active-conditions")).toContainText("Увечье");
   await page
     .getByRole("button", { name: "Изменить состояние: Увечье", exact: true })
     .click();
-  const modal = page.getByRole("dialog");
-  await modal
+  // Открытый инлайн-редактор сразу получает фокус на первом поле.
+  await expect(
+    page.getByLabel("Название состояния", { exact: true }),
+  ).toBeFocused();
+  await page
     .getByLabel("Поправка к применимым действиям", { exact: true })
     .fill("-1");
-  await modal
+  await page
     .getByLabel("Поправка к дальним атакам", { exact: true })
     .fill("-1");
-  await modal.getByLabel("Особая поправка к БЗ", { exact: true }).fill("-1");
-  await modal
+  await page.getByLabel("Особая поправка к БЗ", { exact: true }).fill("-1");
+  await page
     .getByLabel("Ограничение скорости состоянием", { exact: true })
     .selectOption("0.5");
   await clean(page);
-  await page.getByLabel("Закрыть диалог").click();
+  await page.getByRole("button", { name: "Готово", exact: true }).click();
+  // «Готово» закрывает редактор, возвращая форму добавления и фокус на неё.
+  await expect(
+    page.getByLabel("Название состояния", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByLabel("Добавляемое состояние", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByLabel("Добавляемое состояние", { exact: true }),
+  ).toBeFocused();
   await expect(
     page
       .locator(".weapon-row")
