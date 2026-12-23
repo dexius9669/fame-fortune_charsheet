@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { catalogs, type Course } from "../data";
-import { newId } from "../model/character";
+import { newId, type Character } from "../model/character";
 import {
   creationEducationReady,
   educationReadinessHint,
@@ -24,13 +24,14 @@ import {
   matchesCourseCategory,
   needsTopic,
   studyTopic,
+  trainingName,
   weaponName,
 } from "../presentation/education";
+import { proficiencyLabel } from "../presentation/shop";
 import { InitialMagic } from "./InitialMagic";
 import { StrengthTraining } from "./StrengthTraining";
 import {
   Check,
-  Errors,
   Field,
   Modal,
   Num,
@@ -66,55 +67,114 @@ export function filterCatalog(query: string, category: string) {
   );
 }
 
-const topicOnlyError =
-  /Укажите (?:тему, язык, область или специальность курса|язык)|сначала необходимо знать устный язык/;
-
-function topicErrorsOnly(offer: ReturnType<typeof educationOffer>) {
-  return offer.errors.every((message) => topicOnlyError.test(message));
-}
-
-/** Any selectable course opens the choice dialog; a budget shortfall alone must not block it. */
-export function canConfigureOffer(
-  ready: boolean,
-  offer: ReturnType<typeof educationOffer>,
-) {
-  return (
-    ready &&
-    !offer.same &&
-    !offer.plan.duplicate &&
-    topicErrorsOnly(offer)
-  );
+function benefitLabel(id: string) {
+  return trainingName(id).replace(/:\s*(\S)/, (_, ch: string) => `: ${ch.toUpperCase()}`);
 }
 
 export function CourseCatalogRow({
+  c,
   course,
-  offer,
-  half,
-  ready,
-  onChoose,
+  availability,
+  canFamiliar,
+  onAdd,
 }: {
+  c: Character;
   course: Course;
-  offer: ReturnType<typeof educationOffer>;
-  half: ReturnType<typeof educationOffer> | null;
-  ready: boolean;
-  onChoose: (half?: boolean) => void;
+  availability: ReturnType<typeof educationAvailability>;
+  canFamiliar: boolean;
+  onAdd: (
+    course: Course,
+    topic: string,
+    options?: EducationOptions,
+    partial?: boolean,
+  ) => void;
 }) {
-  const configurable = canConfigureOffer(ready, offer);
-  // A selectable open-topic course asks for its specialization in the dialog;
-  // keep the result row to the name, actual term and action.
-  const showReason =
-    offer.reason !== "Доступно" &&
-    !(configurable && topicOnlyError.test(offer.reason));
+  const topics = courseTopics(c, course.id);
+  const [topic, setTopic] = useState(
+    () => availability.selected?.topic ?? defaultTopic(c, course.id),
+  );
+  const [familiar, setFamiliar] = useState(false);
+  const options: EducationOptions | undefined =
+    course.id === "animal-training" && familiar ? { familiar: true } : undefined;
+  const offer = educationOffer(c, course, topic, false, options);
+  const half = course.weapon
+    ? educationOffer(c, course, defaultTopic(c, course.id), true)
+    : null;
+  const topicMissing = needsTopic(course.id) && !topic.trim();
+  const reason = offer.budgetError ? "Недостаточно времени" : offer.reason;
+  const showReason = reason !== "Доступно" && (!topicMissing || offer.budgetError);
+  const benefits = [
+    ...offer.gains
+      .filter(
+        (id) =>
+          id !== course.id &&
+          !id.startsWith(course.id + ":") &&
+          !id.startsWith("weapon:") &&
+          trainingName(id) !== course.name,
+      )
+      .map(benefitLabel),
+    ...Object.entries(offer.weaponModifiers).map(
+      ([id, n]) =>
+        `${weaponName(id)} — ${proficiencyLabel(n)}${n === 1 ? " к БА" : ""}`,
+    ),
+  ];
   return (
     <article className="course-catalog-row" data-course={course.id}>
       <div>
         <h3>{course.name}</h3>
+        <p className="course-summary">{courseSummary(course)}</p>
+        {!topicMissing && benefits.length > 0 && (
+          <div className="course-facts">
+            <p className="course-benefit">Даёт: {benefits.join(" · ")}.</p>
+          </div>
+        )}
         {showReason && (
-          <small
-            className={offer.same || offer.plan.duplicate ? "positive" : ""}
-          >
-            {offer.reason}
+          <small className={offer.same || offer.plan.duplicate ? "positive" : ""}>
+            {reason}
           </small>
+        )}
+        {needsTopic(course.id) &&
+          (topics ? (
+            <Select
+              label={educationTopicLabel(course.id)}
+              value={topic}
+              onChange={setTopic}
+              options={availability.offers.map(({ topic: value, offer }) => ({
+                value,
+                label: `${
+                  course.id === "soldier-bow" ? weaponName(value) : value
+                } — ${
+                  offer.plan.duplicate
+                    ? "освоено"
+                    : offer.same
+                      ? "уже выбрано"
+                      : offer.available
+                        ? "доступно, " + fmtDays(offer.time)
+                        : offer.reason
+                }`,
+              }))}
+            />
+          ) : (
+            <Field
+              label={educationTopicLabel(course.id)}
+              value={topic}
+              onChange={setTopic}
+            />
+          ))}
+        {course.id === "animal-training" && (
+          <>
+            <Check
+              label="Знакомый вид домашних животных — 6 месяцев вместо 12"
+              value={canFamiliar && familiar}
+              disabled={!canFamiliar}
+              onChange={setFamiliar}
+            />
+            {!canFamiliar && (
+              <p className="hint">
+                Сокращённый срок доступен после подготовки Животновода.
+              </p>
+            )}
+          </>
         )}
       </div>
       <div className="course-cost">
@@ -126,17 +186,19 @@ export function CourseCatalogRow({
         <b>{offer.plan.duplicate ? "Включено" : fmtDays(offer.time)}</b>
         <button
           aria-label={`Добавить: ${course.name}`}
-          disabled={!configurable}
-          onClick={() => onChoose()}
+          disabled={!offer.available}
+          onClick={() => onAdd(course, topic, options)}
         >
-          {needsTopic(course.id) ? "Выбрать" : "+ Добавить"}
+          Добавить
         </button>
         {half && !offer.same && !offer.plan.duplicate && (
           <button
             className="text-button"
             aria-label={`Частичная подготовка: ${course.name}`}
-            disabled={!ready || !half.available}
-            onClick={() => onChoose(true)}
+            disabled={!half.available}
+            onClick={() =>
+              onAdd(course, defaultTopic(c, course.id), undefined, true)
+            }
           >
             Половина: {fmtDays(half.half)} · БА 0
           </button>
@@ -150,12 +212,7 @@ export function CreationEducation(props: ScreenProps) {
   const { c, change, notice } = props;
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
-  const [configure, setConfigure] = useState<Course | null>(null);
-  const [topic, setTopic] = useState("");
-  const [familiar, setFamiliar] = useState(false);
-  const [agreed, setAgreed] = useState(false);
-  const [studiedDays, setStudiedDays] = useState<number>();
-  const [agreedDays, setAgreedDays] = useState(1);
+  const [availableOnly, setAvailableOnly] = useState(true);
   const [fae, setFae] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
   const [customName, setCustomName] = useState("");
@@ -174,12 +231,6 @@ export function CreationEducation(props: ScreenProps) {
   const education = educationResult(c);
   const ready = creationEducationReady(c);
   const canFamiliar = education.known.has("breeder");
-  const offerFor = (
-    course: Course,
-    value?: string,
-    partial = false,
-    options?: EducationOptions,
-  ) => educationOffer(c, course, value, partial, options);
   const availability = new Map(
     catalogs.courses.map((course) => [
       course.id,
@@ -188,7 +239,21 @@ export function CreationEducation(props: ScreenProps) {
   );
   const tokens = searchTokens(query);
   const showCatalog = tokens.length > 0 || category !== "";
-  const rows = showCatalog ? filterCatalog(query, category) : [];
+  const rows = showCatalog
+    ? filterCatalog(query, category).filter((course) => {
+        if (!availableOnly) return true;
+        const context = availability.get(course.id)!;
+        return (
+          context.available ||
+          (course.weapon &&
+            educationAvailability(c, course, true).available) ||
+          (course.id === "animal-training" &&
+            canFamiliar &&
+            educationAvailability(c, course, false, { familiar: true })
+              .available)
+        );
+      })
+    : [];
   const add = (
     course: Course,
     value = defaultTopic(c, course.id),
@@ -202,53 +267,7 @@ export function CreationEducation(props: ScreenProps) {
         throw new Error("Укажите необходимые сведения об этом курсе.");
       d.education.push(offer.entry);
     });
-    setConfigure(null);
     notice(`Добавлено: ${course.name}. Бюджет пересчитан.`);
-  };
-  const openConfigure = (course: Course) => {
-    setConfigure(course);
-    setTopic(
-      needsTopic(course.id)
-        ? (availability.get(course.id)?.selected?.topic ??
-            defaultTopic(c, course.id))
-        : defaultTopic(c, course.id),
-    );
-    setFamiliar(false);
-    setAgreed(false);
-    setAgreedDays(1);
-    setStudiedDays(undefined);
-  };
-  const choose = (course: Course, half = false) => {
-    if (half) {
-      add(course, defaultTopic(c, course.id), true);
-      return;
-    }
-    openConfigure(course);
-  };
-  const configureTopic = (course: Course) =>
-    needsTopic(course.id) ? topic : defaultTopic(c, course.id);
-  const configureOptions = (course: Course) => ({
-    studiedDays,
-    familiar:
-      course.id === "animal-training" ? canFamiliar && familiar : false,
-    agreedDays: course.id !== "sorcery" && agreed ? agreedDays : null,
-  });
-  const configuredOffer = configure
-    ? offerFor(
-        configure,
-        configureTopic(configure),
-        false,
-        configureOptions(configure),
-      )
-    : null;
-  const addConfigured = () => {
-    if (!configure) return;
-    add(
-      configure,
-      configureTopic(configure),
-      false,
-      configureOptions(configure),
-    );
   };
   const addCustom = () => {
     const definition: Course = {
@@ -322,6 +341,11 @@ export function CreationEducation(props: ScreenProps) {
                 </button>
               ))}
             </div>
+            <Check
+              label="Только доступное обучение"
+              value={availableOnly}
+              onChange={setAvailableOnly}
+            />
             {category === "Магия" && (
               <p className="hint">
                 Для начала искусства нужен Ум 10. Условия наставничества и
@@ -337,27 +361,22 @@ export function CreationEducation(props: ScreenProps) {
                 className="catalog-list creation-catalog-list"
                 aria-label="Каталог обучения"
               >
-                {rows.map((course) => {
-                  const context = availability.get(course.id)!;
-                  const offer = context.selected?.offer ?? offerFor(course);
-                  const half = course.weapon
-                    ? offerFor(course, defaultTopic(c, course.id), true)
-                    : null;
-                  return (
-                    <CourseCatalogRow
-                      key={course.id}
-                      course={course}
-                      offer={offer}
-                      half={half}
-                      ready={ready}
-                      onChoose={(partial) => choose(course, partial)}
-                    />
-                  );
-                })}
+                {rows.map((course) => (
+                  <CourseCatalogRow
+                    key={course.id}
+                    c={c}
+                    course={course}
+                    availability={availability.get(course.id)!}
+                    canFamiliar={canFamiliar}
+                    onAdd={(course, value, options, partial) =>
+                      add(course, value, partial ?? false, options)
+                    }
+                  />
+                ))}
                 {!rows.length && (
                   <p className="empty">
-                    Обучения по этим условиям нет. Измените запрос или
-                    выберите другую категорию.
+                    Обучения по этим условиям нет. Измените запрос,
+                    категорию или отключите фильтр доступности.
                   </p>
                 )}
               </div>
@@ -579,131 +598,6 @@ export function CreationEducation(props: ScreenProps) {
         ))}
       </Section>
       <InitialMagic {...props} showFae={fae} />
-      {configure && configuredOffer && (
-        <Modal
-          title={`Обучение: ${configure.name}`}
-          close={() => setConfigure(null)}
-        >
-          {needsTopic(configure.id) &&
-            (courseTopics(c, configure.id) ? (
-              <Select
-                label={educationTopicLabel(configure.id)}
-                value={topic}
-                onChange={setTopic}
-                options={availability
-                  .get(configure.id)!
-                  .offers.map(({ topic: value, offer }) => ({
-                    value,
-                    label: `${
-                      configure.id === "soldier-bow"
-                        ? weaponName(value)
-                        : value
-                    } — ${
-                      offer.plan.duplicate
-                        ? "освоено"
-                        : offer.same
-                          ? "уже выбрано"
-                          : offer.available
-                            ? "доступно, " + fmtDays(offer.time)
-                            : offer.reason
-                    }`,
-                  }))}
-              />
-            ) : (
-              <Field
-                label={educationTopicLabel(configure.id)}
-                value={topic}
-                onChange={setTopic}
-              />
-            ))}
-          {configure.id === "animal-training" && (
-            <>
-              <Check
-                label="Знакомый вид домашних животных — 6 месяцев вместо 12"
-                value={canFamiliar && familiar}
-                disabled={!canFamiliar}
-                onChange={setFamiliar}
-              />
-              {!canFamiliar && (
-                <p className="hint">
-                  Сокращённый срок доступен после подготовки Животновода.
-                </p>
-              )}
-            </>
-          )}
-          {configure.id !== "sorcery" && (
-            <>
-              <Check
-                label="Срок по обстоятельствам"
-                value={agreed}
-                onChange={(v) => {
-                  setAgreed(v);
-                  // The engine treats agreedDays as the full course term before
-                  // same-course credit, so include credit to keep the final
-                  // duration unchanged; without credit this equals time.
-                  if (v)
-                    setAgreedDays(
-                      Math.max(
-                        1,
-                        configuredOffer.plan.days + configuredOffer.plan.credit,
-                      ),
-                    );
-                }}
-              />
-              {agreed && (
-                <Num
-                  label="Срок по обстоятельствам, дней"
-                  value={agreedDays}
-                  min={1}
-                  onChange={setAgreedDays}
-                />
-              )}
-            </>
-          )}
-          <p>
-            Срок: <b>{fmtDays(configuredOffer.plan.days)}</b>
-            {configuredOffer.plan.days < configuredOffer.plan.fullDays && (
-              <>
-                {" "}
-                <s>{fmtDays(configuredOffer.plan.fullDays)}</s>
-              </>
-            )}
-            .
-          </p>
-          {configure.category !== "Магия" && (
-            <Num
-              label="Пройдено, дней"
-              min={0}
-              step="any"
-              value={configuredOffer.time}
-              onChange={(n) =>
-                setStudiedDays(n === configuredOffer.plan.days ? undefined : n)
-              }
-            />
-          )}
-          {ready && (
-            <p>
-              Останется начального образования:{" "}
-              {fmtDays(education.remaining - configuredOffer.time)}.
-            </p>
-          )}
-          {!configuredOffer.available &&
-            !configuredOffer.errors.includes(configuredOffer.reason) && (
-              <p className="hint">{configuredOffer.reason}</p>
-            )}
-          <Errors errors={configuredOffer.errors} />
-          <button
-            className="primary"
-            disabled={
-              (needsTopic(configure.id) && !topic.trim()) ||
-              !configuredOffer.available
-            }
-            onClick={addConfigured}
-          >
-            Добавить обучение
-          </button>
-        </Modal>
-      )}
       {customOpen && (
         <Modal
           title="Собственный курс по решению Рефери"

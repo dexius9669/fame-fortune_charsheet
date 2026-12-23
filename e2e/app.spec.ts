@@ -1,5 +1,4 @@
 import {
-  confirmCourse,
   importCharacter,
   savedCharacter,
   savedDocument,
@@ -171,7 +170,6 @@ test("полный генератор, восстановление чернов
   await page
     .getByRole("button", { name: "Добавить: Егерь", exact: true })
     .click();
-  await confirmCourse(page);
   await waitForSaved(page);
   await page.reload();
   await expect(

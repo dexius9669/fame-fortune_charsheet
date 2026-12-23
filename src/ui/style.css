@@ -2028,7 +2028,7 @@ dl.trait-table {
 }
 
 .creation-catalog-list {
-  max-height: 22rem;
+  max-height: 65vh;
   overflow-y: auto;
   padding-right: var(--s1);
   overscroll-behavior: contain;

@@ -1,5 +1,4 @@
 import {
-  confirmCourse,
   importCharacter,
   savedCharacter as saved,
   waitForSaved,
@@ -717,7 +716,6 @@ test("IX.1 Заклинатель с нуля: пять этапов, покуп
   await page
     .getByRole("button", { name: "Добавить: Заклинатель", exact: true })
     .click();
-  await confirmCourse(page);
   for (const formula of catalogs.spells
     .filter((s) => s.group === "common")
     .slice(0, 3))

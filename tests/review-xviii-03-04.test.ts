@@ -33,6 +33,7 @@ import { makeItem } from "../src/engine/equipment";
 import { rollInheritance } from "../src/engine/inheritance";
 import {
   educationCategories,
+  educationAvailability,
   educationOffer,
   matchesCourseCategory,
 } from "../src/presentation/education";
@@ -43,7 +44,6 @@ import { StrengthTraining } from "../src/ui/StrengthTraining";
 import {
   CreationEducation,
   CourseCatalogRow,
-  canConfigureOffer,
   filterCatalog,
 } from "../src/ui/CreationEducation";
 import { createCharacter, type Character } from "../src/model/character";
@@ -480,7 +480,7 @@ describe("XVIII-06 · упрощённый шаг образования", () =>
     expect(bare).toContain(
       "Введите название или выберите категорию, чтобы найти обучение.",
     );
-    expect(bare).not.toContain("Только доступное обучение");
+    expect(bare).toContain("Только доступное обучение");
     expect(bare).not.toContain("Что входит в образование");
     expect(bare).not.toContain("Дополнительно: свои курсы");
     expect(bare).not.toContain("Начальное образование согласовано с Рефери");
@@ -507,53 +507,48 @@ describe("XVIII-06 · упрощённый шаг образования", () =>
     expect(html).not.toContain("Останется начального образования");
   });
 
-  it("кнопка результата доступна для простого курса даже при нехватке бюджета, а мастер задаёт согласованный срок", () => {
+  it("строка каталога показывает сводку и не даёт добавить курс при нехватке бюджета", () => {
     const c = creationDraft();
     const course = courseById["jeweler"];
     const offer = educationOffer(c, course);
     expect(offer.available).toBe(false);
     expect(offer.reason).toBe("Недостаточно времени");
-    expect(canConfigureOffer(creationEducationReady(c), offer)).toBe(true);
     const row = renderToStaticMarkup(
       createElement(CourseCatalogRow, {
+        c,
         course,
-        offer,
-        half: null,
-        ready: true,
-        onChoose: () => {},
+        availability: educationAvailability(c, course),
+        canFamiliar: false,
+        onAdd: () => {},
       }),
     );
     expect(row).toContain("<h3>Ювелир</h3>");
+    expect(row).toContain("Работа с драгоценными металлами и камнями");
     expect(row).toContain("Недостаточно времени");
-    expect(row).not.toContain("Требования:");
-    expect(row).not.toContain("Даёт:");
-    expect(row).not.toContain("Полный курс");
-    expect(row).toMatch(/aria-label="Добавить: Ювелир"(?![^>]*disabled)[^>]*>/);
+    expect(row).toMatch(/aria-label="Добавить: Ювелир"[^>]*disabled/);
 
+    const fresh = createCharacter();
     const notReady = renderToStaticMarkup(
       createElement(CourseCatalogRow, {
+        c: fresh,
         course,
-        offer: educationOffer(createCharacter(), course),
-        half: null,
-        ready: false,
-        onChoose: () => {},
+        availability: educationAvailability(fresh, course),
+        canFamiliar: false,
+        onAdd: () => {},
       }),
     );
-    expect(notReady).toMatch(
-      /aria-label="Добавить: Ювелир"[^>]*disabled/,
-    );
+    expect(notReady).toMatch(/aria-label="Добавить: Ювелир"[^>]*disabled/);
 
     const blocked = courseById["cavalry"];
     const blockedOffer = educationOffer(c, blocked);
     expect(blockedOffer.errors.length).toBeGreaterThan(0);
-    expect(canConfigureOffer(true, blockedOffer)).toBe(false);
     const blockedRow = renderToStaticMarkup(
       createElement(CourseCatalogRow, {
+        c,
         course: blocked,
-        offer: blockedOffer,
-        half: null,
-        ready: true,
-        onChoose: () => {},
+        availability: educationAvailability(c, blocked),
+        canFamiliar: false,
+        onAdd: () => {},
       }),
     );
     expect(blockedRow).toMatch(

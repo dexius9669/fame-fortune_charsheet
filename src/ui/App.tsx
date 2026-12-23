@@ -615,7 +615,12 @@ export function App() {
           </>
         )}
         <footer className="footer">
-          <p className="save-state" role="status" aria-live="polite">
+          {/* Статус сохранения остаётся только для скринридеров и тестов. */}
+          <p
+            className="save-state visually-hidden"
+            role="status"
+            aria-live="polite"
+          >
             <span data-save-state={savedState.state}>
               {savedState.state === "saved"
                 ? "Сохранено в этом браузере"
@@ -628,9 +633,6 @@ export function App() {
                       : "Ошибка сохранения"}
             </span>
             {status && <> · {status}</>}
-          </p>
-          <p>
-            Данные хранятся в этом браузере. Это не облачная синхронизация.
           </p>
           <p>
             <a

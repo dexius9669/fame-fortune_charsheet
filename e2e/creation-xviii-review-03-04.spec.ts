@@ -1,6 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import {
-  confirmCourse,
   importCharacter,
   savedCharacter as saved,
   waitForSavedCharacter,
@@ -472,7 +471,6 @@ test("R02: отменённое происхождение не оплачива
   await expect(strengthUp).toBeEnabled();
   await strengthUp.click();
   await addMace.click();
-  await confirmCourse(page);
   await expect
     .poll(async () => {
       const c = await saved(page);

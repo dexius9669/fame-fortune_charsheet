@@ -1,5 +1,4 @@
 import {
-  confirmCourse,
   savedCharacter as saved,
   importRaw,
   uploadJson,
@@ -74,7 +73,6 @@ test("A и D: создание без ручных полей, припасы и
       exact: true,
     })
     .click();
-  await confirmCourse(page);
   await page
     .getByRole("button", { name: "Далее: Снаряжение →", exact: true })
     .click();
@@ -195,7 +193,6 @@ test("B: возраст, раннее наследство, связанные �
   await page
     .getByRole("button", { name: "Добавить: Егерь", exact: true })
     .click();
-  await confirmCourse(page);
   await page.getByLabel("Поиск обучения").fill("Копьё");
   await expect(page.locator('[data-course="weapon:spear"]')).toContainText(
     "4 месяца",
@@ -249,7 +246,6 @@ test("C: колдовское ученичество и три доступны�
   await page
     .getByRole("button", { name: "Добавить: Заклинатель", exact: true })
     .click();
-  await confirmCourse(page);
   await expect(
     page.getByRole("heading", { name: /Выберите три Общие формулы/ }),
   ).toBeVisible();

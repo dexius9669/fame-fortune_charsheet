@@ -1,5 +1,4 @@
 import {
-  confirmCourse,
   importCharacter,
   savedCharacter as saved,
   storedDocument,
@@ -261,7 +260,6 @@ test("A: с нуля — возраст, наследство, образова�
   await page
     .getByRole("button", { name: "Добавить: Егерь", exact: true })
     .click();
-  await confirmCourse(page);
   await page.getByRole("button", { name: "4 Снаряжение", exact: true }).click();
   await page.evaluate(() => {
     Math.random = () => 0.99;

@@ -1,9 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import {
-  confirmCourse,
   importCharacter,
-  importRaw,
   savedCharacter as saved,
   waitForSaved,
   waitForSavedCharacter,
@@ -76,64 +74,42 @@ async function finishFromShop(page: Page) {
   return saved(page);
 }
 
-for (const [id, name, term] of [
-  ["soldier-spear", "Пеший копейщик", 720],
-  ["weapon:dagger", "Кинжал", 180],
-  ["swim", "Плавание", 60],
-] as const) {
-  test(`EDU-01: ${name} — последние 10 дней образования`, async ({ page }) => {
-    const c = educationDraft();
-    rollTraits(c, () => 3.5 / 6);
-    c.generation.unavailableDays = (c.age - 6) * 360 - 10;
-    await load(page, c);
-    await search(page, name);
-    await courseRow(page, id)
-      .getByRole("button", { name: /^Добавить:/ })
-      .click();
-    const dialog = page.getByRole("dialog");
-    const days = dialog.getByLabel("Пройдено, дней");
-    await expect(days).toHaveValue(String(term));
-    await days.fill("10");
-    await confirmCourse(page);
-    await openSelection(page);
-    await expect(page.locator(".budget-values")).toContainText(
-      "Осталось 0 дней",
-    );
-    await page.getByRole("button", { name: "Далее: Снаряжение →" }).click();
-    const sheet = await finishFromShop(page);
-    expect(sheet.education[0]).toMatchObject({
-      courseId: id,
-      assignedDays: term,
-      studiedDays: 10,
-      initialDays: 10,
-      completed: false,
-    });
-    await page.reload();
-    await waitForSavedCharacter(page, sheet.id);
-    await page.locator(".character-menu > summary").click();
-    const download = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Экспорт JSON" }).click();
-    await importRaw(
-      page,
-      readFileSync((await (await download).path())!, "utf8"),
-    );
-    const restored = await saved(page);
-    expect(restored.education).toEqual(sheet.education);
-    expect(campaignEducation(restored).known.has(id)).toBe(false);
-    if (id === "weapon:dagger")
-      expect(campaignEducation(restored).weaponModifiers.dagger).toBe(-1);
-    await page.getByRole("button", { name: "Отметить освоенным" }).click();
-    expect((await saved(page)).education[0]).toMatchObject({
-      completed: true,
-      initialDays: 10,
-    });
+test("EDU-01: фильтр доступности скрывает курсы, не влезающие в остаток", async ({
+  page,
+}) => {
+  const c = educationDraft();
+  rollTraits(c, () => 3.5 / 6);
+  c.generation.unavailableDays = (c.age - 6) * 360 - 10;
+  await load(page, c);
+  const filter = page.getByLabel("Только доступное обучение", {
+    exact: true,
   });
-}
+  await expect(filter).toBeChecked();
+  for (const [query, id] of [
+    ["Плавание", "swim"],
+    ["Область знаний", "lore"],
+  ] as const) {
+    await search(page, query);
+    await expect(courseRow(page, id)).toHaveCount(0);
+    await filter.uncheck();
+    const row = courseRow(page, id);
+    await expect(row).toBeVisible();
+    await expect(row).toContainText("Недостаточно времени");
+    await expect(
+      row.getByRole("button", { name: /^Добавить:/ }),
+    ).toBeDisabled();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await filter.check();
+  }
+});
 
 test("EDU-02: границы подготовки кинжала и доступ к Кавалерийскому бою", async ({
   page,
 }) => {
   await load(page, educationDraft());
+  await page
+    .getByLabel("Только доступное обучение", { exact: true })
+    .uncheck();
   await search(page, "Кинжал");
   await courseRow(page, "weapon:dagger")
     .getByRole("button", { name: /^Частичная/ })
@@ -174,7 +150,6 @@ for (const keepRanger of [true, false]) {
     await courseRow(page, "ranger")
       .getByRole("button", { name: /^Добавить:/ })
       .click();
-    await confirmCourse(page);
     await search(page, "Копьё");
     await courseRow(page, "weapon:spear")
       .getByRole("button", { name: /^Частичная/ })
@@ -202,35 +177,27 @@ for (const keepRanger of [true, false]) {
   });
 }
 
-test("EDU-04: оба редактора предлагают только кинжал и выбранный лук", async ({
+test("EDU-04: тема лука выбирается в строке, модалка не открывается", async ({
   page,
 }) => {
   await load(page, educationDraft());
   await search(page, "Лучник");
-  await courseRow(page, "soldier-bow")
-    .getByRole("button", { name: /^Добавить:/ })
-    .click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Вид лука").selectOption("longbow");
-  await dialog.getByLabel("Пройдено, дней").fill("360");
-  await confirmCourse(page);
+  const row = courseRow(page, "soldier-bow");
+  await row.getByLabel("Вид лука", { exact: true }).selectOption("longbow");
+  await row.getByRole("button", { name: /^Добавить:/ }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect
+    .poll(async () => {
+      const entry = (await saved(page)).education.find(
+        (x) => x.courseId === "soldier-bow",
+      );
+      return entry ? [entry.topic, entry.completed] : null;
+    })
+    .toEqual(["longbow", true]);
   await openSelection(page);
-  await page.getByText("Фактическая оружейная часть").click();
-  const practice = page.getByRole("spinbutton", { name: /^Владение:/ });
-  await expect(practice).toHaveCount(2);
-  await page.getByLabel("Владение: Кинжал, дней").fill("90");
-  await page.getByLabel("Владение: Лук, длинный, дней").fill("300");
-  await page.getByRole("button", { name: "Далее: Снаряжение →" }).click();
-  await finishFromShop(page);
-  await page
-    .locator('[data-course="soldier-bow"]')
-    .getByText("Изменить")
-    .click();
-  await expect(practice).toHaveCount(2);
-  await expect(dialog.getByLabel("Владение: Кинжал, дней")).toHaveValue("90");
-  await expect(dialog.getByLabel("Владение: Лук, длинный, дней")).toHaveValue(
-    "300",
-  );
+  const selected = page.locator(".selected-courses .selected-course");
+  await expect(selected).toContainText("Лучник");
+  await expect(selected).toContainText("Лук, длинный");
 });
 
 test("XVIII-06 a: 26 лет и Черты 8, Егерь, удаление, остаток и удвоение возраста", async ({
@@ -279,7 +246,9 @@ test("XVIII-06 a: 26 лет и Черты 8, Егерь, удаление, ос�
       exact: true,
     }),
   ).toHaveCount(0);
-  await expect(page.getByLabel("Только доступное обучение")).toHaveCount(0);
+  await expect(
+    page.getByLabel("Только доступное обучение", { exact: true }),
+  ).toBeChecked();
   await expect(
     page.getByText("Что входит в образование", { exact: true }),
   ).toHaveCount(0);
@@ -294,11 +263,10 @@ test("XVIII-06 a: 26 лет и Черты 8, Егерь, удаление, ос�
   const ranger = courseRow(page, "ranger");
   await expect(ranger).toContainText("Егерь");
   await expect(ranger).toContainText("3 года");
-  await expect(ranger).not.toContainText("Охота, следопытство");
+  await expect(ranger).toContainText("Охота, следопытство");
   await ranger
     .getByRole("button", { name: "Добавить: Егерь", exact: true })
     .click();
-  await confirmCourse(page);
   await openSelection(page);
   const values = page.locator(".budget-values");
   await expect(values).toContainText("Всего 5 лет");
@@ -339,7 +307,6 @@ test("XVIII-06 a: 26 лет и Черты 8, Егерь, удаление, ос�
   await page
     .getByRole("button", { name: "Добавить: Егерь", exact: true })
     .click();
-  await confirmCourse(page);
   await page
     .getByRole("button", { name: "2 Происхождение", exact: true })
     .click();
@@ -368,34 +335,25 @@ test("XVIII-06 b: Животновод, Дрессировка 12/6 месяце
 
   // Without Животновод the familiar species option is unavailable.
   await search(page, "Дрессировка");
-  await page
-    .getByRole("button", { name: "Добавить: Дрессировка", exact: true })
-    .click();
-  let dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Обучение: Дрессировка");
+  let row = courseRow(page, "animal-training");
   const familiar = () =>
-    dialog.getByLabel("Знакомый вид домашних животных — 6 месяцев вместо 12", {
+    row.getByLabel("Знакомый вид домашних животных — 6 месяцев вместо 12", {
       exact: true,
     });
   await expect(familiar()).toBeDisabled();
-  await expect(dialog).toContainText(
+  await expect(row).toContainText(
     "Сокращённый срок доступен после подготовки Животновода.",
   );
-  await dialog
-    .getByRole("button", { name: "Закрыть диалог", exact: true })
-    .click();
+  await expect(row).toContainText("1 год");
 
   await search(page, "Животновод");
-  const breederRow = courseRow(page, "breeder");
-  await expect(breederRow).toContainText("2 года");
-  await breederRow
+  row = courseRow(page, "breeder");
+  await expect(row).toContainText("2 года");
+  await row.getByLabel("Область подготовки", { exact: true }).fill("Коровы");
+  await row
     .getByRole("button", { name: "Добавить: Животновод", exact: true })
     .click();
-  dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Область подготовки", { exact: true }).fill("Коровы");
-  await dialog
-    .getByRole("button", { name: "Добавить обучение", exact: true })
-    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await openSelection(page);
   const values = page.locator(".budget-values");
   await expect(values).toContainText("Осталось 3 года");
@@ -419,40 +377,25 @@ test("XVIII-06 b: Животновод, Дрессировка 12/6 месяце
     await page
       .getByRole("button", { name: `Добавить: ${name}`, exact: true })
       .click();
-    await confirmCourse(page);
   }
   await expect(values).toContainText("Осталось 6 месяцев");
 
   // Default Дрессировка is 12 months (360 days): 66 months total does not fit.
   await search(page, "Дрессировка");
-  await page
-    .getByRole("button", { name: "Добавить: Дрессировка", exact: true })
-    .click();
-  dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Вид животного", { exact: true }).fill("Собаки");
+  row = courseRow(page, "animal-training");
+  await row.getByLabel("Вид животного", { exact: true }).fill("Собаки");
   await expect(familiar()).toBeEnabled();
   await expect(familiar()).not.toBeChecked();
-  await expect(dialog).toContainText("Срок: 1 год");
-  await expect(dialog).toContainText(
-    "Останется начального образования: -6 месяцев",
-  );
-  await expect(dialog).toContainText("Недостаточно времени");
-  await expect(
-    dialog.getByRole("button", { name: "Добавить обучение", exact: true }),
-  ).toBeDisabled();
+  await expect(row).toContainText("1 год");
+  const addTraining = row.getByRole("button", { name: /^Добавить:/ });
+  await expect(addTraining).toBeDisabled();
+  await expect(row).toContainText("Недостаточно времени");
 
   // Familiar species after Животновод shortens to 6 months: exactly 60 months.
   await familiar().check();
-  await expect(dialog).toContainText("Срок: 6 месяцев");
-  await expect(dialog).toContainText(
-    "Останется начального образования: 0 дней",
-  );
-  await expect(
-    dialog.getByRole("button", { name: "Добавить обучение", exact: true }),
-  ).toBeEnabled();
-  await dialog
-    .getByRole("button", { name: "Добавить обучение", exact: true })
-    .click();
+  await expect(addTraining).toBeEnabled();
+  await addTraining.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await openSelection(page);
   await expect(values).toContainText("Использовано 5 лет");
   await expect(values).toContainText("Осталось 0 дней");
@@ -489,7 +432,6 @@ test("XVIII-06 c: удаление Пешего копейщика оставл�
     await page
       .getByRole("button", { name: `Добавить: ${name}`, exact: true })
       .click();
-    await confirmCourse(page);
   }
   await openSelection(page);
   const rows = page.locator(".selected-courses .selected-course");
@@ -648,7 +590,6 @@ test("XVIII-06 d: завершение с частичным курсом, пе�
   await page
     .getByRole("button", { name: "Добавить: Егерь", exact: true })
     .click();
-  await confirmCourse(page);
   await search(page, "Копьё");
   const spear = courseRow(page, "weapon:spear");
   await expect(spear).toContainText("4 месяца");
@@ -800,8 +741,10 @@ test("XVIII-06 e: поиск «копье»/«копьё», «ручной то�
       exact: true,
     }),
   ).toBeVisible();
-  await expect(handaxe).not.toContainText("Полный курс");
-  await expect(handaxe).not.toContainText("Даёт:");
+  await expect(handaxe).toContainText(
+    "Полный курс: +1 к Броску Атаки; половина: 0",
+  );
+  await expect(handaxe).toContainText("Топор, ручной — Владение +1 к БА.");
 
   // Category selection shows results without a query.
   await search(page, "");
@@ -863,10 +806,11 @@ test("XVIII-06 f: 320 px, клавиатура и ограниченный по 
   });
   expect(metrics.overflowY).toBe("auto");
   expect(metrics.maxHeight).not.toBe("none");
-  expect(Number.parseFloat(metrics.maxHeight)).toBeLessThanOrEqual(420);
+  const maxHeight = Number.parseFloat(metrics.maxHeight);
+  expect(maxHeight).toBeGreaterThan(420);
   expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
   const box = await list.boundingBox();
-  expect(box!.height).toBeLessThanOrEqual(420);
+  expect(box!.height).toBeLessThanOrEqual(maxHeight);
 
   // Keyboard reaches the action and adds the course.
   await field.focus();
@@ -890,14 +834,7 @@ test("XVIII-06 f: 320 px, клавиатура и ограниченный по 
   }
   expect(reached).toBe(true);
   await page.keyboard.press("Enter");
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  const confirm = dialog.getByRole("button", {
-    name: "Добавить обучение",
-    exact: true,
-  });
-  await confirm.focus();
-  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect
     .poll(async () => (await saved(page)).education.map((x) => x.courseId))
     .toEqual(["weapon:spear"]);
@@ -918,7 +855,7 @@ test("XVIII-06 f: 320 px, клавиатура и ограниченный по 
   await noOverflow();
 });
 
-test("XVIII-06 F5: ширины 390 и 1280 px — поиск, модалка, добавление, список и бюджет", async ({
+test("XVIII-06 F5: ширины 390 и 1280 px — поиск, добавление, список и бюджет", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -953,16 +890,8 @@ test("XVIII-06 F5: ширины 390 и 1280 px — поиск, модалка, �
     await swim
       .getByRole("button", { name: "Добавить: Плавание", exact: true })
       .click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText("Срок: 2 месяца");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await noOverflow();
-    const dialogBox = await dialog.boundingBox();
-    expect(dialogBox!.x).toBeGreaterThanOrEqual(-1);
-    expect(dialogBox!.x + dialogBox!.width).toBeLessThanOrEqual(
-      viewport.width + 1,
-    );
-    await confirmCourse(page);
     await openSelection(page);
     await expect(
       page.locator(".selected-courses .selected-course"),
@@ -978,111 +907,43 @@ test("XVIII-06 F5: ширины 390 и 1280 px — поиск, модалка, �
   }
 });
 
-test("XVIII-06 F1/F2: «Срок по обстоятельствам» — итоговый срок и недоступность для Заклинателя", async ({
+test("XVIII-06 F1/F2: тема курса выбирается инлайн, без модалки", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
-  test.slow();
+  test.setTimeout(60_000);
   const draft = educationDraft();
   draft.traits.base.mind = 10;
   await load(page, draft);
 
-  // Non-topic course: the checkbox opens the term field and the term is final.
-  await search(page, "Плавание");
-  await page
-    .getByRole("button", { name: "Добавить: Плавание", exact: true })
-    .click();
-  let dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Обучение: Плавание");
-  await expect(dialog).toContainText("Срок: 2 месяца");
-  const agreed = dialog.getByLabel("Срок по обстоятельствам", {
-    exact: true,
-  });
-  await expect(agreed).not.toBeChecked();
-  await agreed.check();
-  await expect(dialog).toContainText("Срок: 2 месяца");
-  const agreedDays = dialog.getByLabel("Срок по обстоятельствам, дней", {
-    exact: true,
-  });
-  await expect(agreedDays).toHaveValue("60");
-  await agreedDays.fill("90");
-  await expect(dialog).toContainText("Срок: 3 месяца");
-  await expect(dialog).toContainText("4 года 9 месяцев");
-  await dialog
-    .getByRole("button", { name: "Добавить обучение", exact: true })
-    .click();
-  await openSelection(page);
-  let stored = await saved(page);
-  const swim = stored.education.find((x) => x.courseId === "swim")!;
-  expect(swim.agreedDays).toBe(90);
-  expect(swim.assignedDays).toBe(90);
-  expect(swim.studiedDays).toBe(90);
-  await expect(page.locator(".budget-values")).toContainText(
-    "Использовано 3 месяца",
-  );
-  await expect(page.locator(".budget-values")).toContainText(
-    "Осталось 4 года 9 месяцев",
-  );
-
-  // Intellectual course at Mind 10: enabling the checkbox keeps the term (F2)
-  // and a new final term can be set without a second Mind adjustment.
   await search(page, "Грамотность");
   const literacyRow = courseRow(page, "literacy");
-  await expect(literacyRow).toBeVisible();
+  const language = literacyRow.getByLabel("Язык грамотности", {
+    exact: true,
+  });
+  await expect(language).toBeVisible();
+  await language.selectOption("Общий");
   await literacyRow
     .getByRole("button", { name: "Добавить: Грамотность", exact: true })
     .click();
-  dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Обучение: Грамотность");
-  await expect(
-    dialog.getByLabel("Язык грамотности", { exact: true }),
-  ).toHaveValue("Общий");
-  await expect(dialog).toContainText("Срок: 3 месяца 23 дня");
-  const agreedInt = dialog.getByLabel("Срок по обстоятельствам", {
-    exact: true,
-  });
-  await agreedInt.check();
-  await expect(dialog).toContainText("Срок: 3 месяца 23 дня");
-  const agreedIntDays = dialog.getByLabel("Срок по обстоятельствам, дней", {
-    exact: true,
-  });
-  await expect(agreedIntDays).toHaveValue("113");
-  await agreedIntDays.fill("100");
-  await expect(dialog).toContainText("Срок: 3 месяца 10 дней");
-  await dialog
-    .getByRole("button", { name: "Добавить обучение", exact: true })
-    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await openSelection(page);
-  stored = await saved(page);
+  let stored = await saved(page);
   const literacy = stored.education.find((x) => x.courseId === "literacy")!;
   expect(literacy.topic).toBe("Общий");
-  expect(literacy.agreedDays).toBe(100);
-  expect(literacy.assignedDays).toBe(100);
-  expect(literacy.studiedDays).toBe(100);
-  await expect(page.locator(".budget-values")).toContainText(
-    "Использовано 6 месяцев 10 дней",
-  );
-  await expect(page.locator(".budget-values")).toContainText(
-    "Осталось 4 года 5 месяцев 20 дней",
-  );
-  await expect(
-    page.getByRole("button", { name: "Далее: Снаряжение →", exact: true }),
-  ).toBeEnabled();
+  expect(literacy.completed).toBe(true);
+  expect(literacy.studiedDays).toBe(literacy.assignedDays);
 
-  // Заклинатель has no «Срок по обстоятельствам»: its term is fixed.
+  // Заклинатель добавляется одной кнопкой, без мастера.
   await search(page, "Заклинатель");
   await page
     .getByRole("button", { name: "Добавить: Заклинатель", exact: true })
     .click();
-  dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Обучение: Заклинатель");
-  await expect(dialog).not.toContainText("Срок по обстоятельствам");
-  await expect(
-    dialog.getByLabel("Срок по обстоятельствам", { exact: true }),
-  ).toHaveCount(0);
-  await dialog
-    .getByRole("button", { name: "Закрыть диалог", exact: true })
-    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect
+    .poll(async () => (await saved(page)).education.map((x) => x.courseId))
+    .toEqual(["literacy", "sorcery"]);
+  stored = await saved(page);
+  expect(stored.education.every((x) => x.completed)).toBe(true);
 });
 
 test("XVIII-06 старый черновик с ложными подтверждениями проходит шаг и завершение", async ({

@@ -223,7 +223,7 @@ test("UX-04 приобретённое образование: только фа
   await expect(education).not.toContainText("Средний срок: по виду оружия");
 });
 
-test("UX-04 каталог образования: строка результата без полной таблицы подготовки", async ({
+test("UX-04 каталог образования: строка результата показывает краткую сводку", async ({
   page,
 }) => {
   await load(page, creationAtEducation());
@@ -233,8 +233,10 @@ test("UX-04 каталог образования: строка результа
   await expect(row).toBeVisible();
   await expect(row).toContainText("Владение: Кинжал");
   await expect(row).toContainText("6 месяцев");
-  await expect(row).not.toContainText("Владение +1");
-  await expect(row).not.toContainText("Полный курс");
+  await expect(row).toContainText(
+    "Полный курс: +1 к Броску Атаки; половина: 0",
+  );
+  await expect(row).toContainText("Кинжал — Владение +1 к БА.");
   await expect(row).not.toContainText("Булава");
   await expect(row).not.toContainText("Средний срок: по виду оружия");
 });
