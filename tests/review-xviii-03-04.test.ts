@@ -135,6 +135,14 @@ describe("R01 · возраст, фиксация после наследств�
     expect(doubled).not.toContain("<span>Возраст, лет</span>");
   });
 
+  it("подпись удвоения согласует «потеря 1 пункта»", () => {
+    const c = creationDraft();
+    c.age = 23;
+    c.generation.baseAge = 23;
+    const html = render(OriginStep, c);
+    expect(html).toContain("потеря 1 пункта · проверка наследства");
+  });
+
   it("после проверки наследства возраст зафиксирован в генераторе, а в Кампании остаётся редактируемым", () => {
     const c = doubledDraft();
     rollCapital(c, () => 0.5);

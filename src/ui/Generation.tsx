@@ -38,7 +38,13 @@ import { scores } from "../engine/equipment";
 import { Identity } from "./Identity";
 import { Inheritance } from "./Inheritance";
 import { Check, Field, Num, Section, Select, type ScreenProps } from "./shared";
-import { ageText, dayText, monthText } from "./text";
+import {
+  ageText,
+  dayText,
+  monthText,
+  numberText,
+  plural,
+} from "./text";
 
 export function TraitStep(props: ScreenProps) {
   const { c, change } = props,
@@ -232,6 +238,7 @@ export function OriginStep(props: ScreenProps) {
     })),
   ];
   const doubled = { ...c, age: c.generation.baseAge * 2 };
+  const doubledLoss = ageLossRequired(doubled);
   const training = (c.generation.strengthTraining?.levels ?? 0) > 0;
   const courseChosen = c.education.length > 0;
   const canDouble = c.mode === "creation" && !training && !courseChosen;
@@ -308,7 +315,13 @@ export function OriginStep(props: ScreenProps) {
               <p className="hint">
                 {`${ageText(c.generation.baseAge * 2)} · ${formatTerm(
                   educationTerm(doubled),
-                )} · потеря ${ageLossRequired(doubled)} пунктов · проверка наследства`}
+                )} · потеря ${numberText(doubledLoss)} ${plural(
+                  doubledLoss,
+                  "пункта",
+                  "пунктов",
+                  "пунктов",
+                  "пункта",
+                )} · проверка наследства`}
               </p>
             ) : (
               doubleBlocked && <p className="hint">{doubleBlocked}</p>
