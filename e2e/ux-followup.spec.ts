@@ -128,17 +128,17 @@ for (const [armorId, bonus] of [
     await expect(protection).toContainText(`Базовый БЗ +${bonus}`);
     await expect(bow.locator(".weapon-ba")).toHaveText("0");
     await page
-      .getByRole("button", { name: "Открыть шлем", exact: true })
+      .getByRole("button", { name: "Снять шлем", exact: true })
       .click();
     await expect(protection).toContainText(`Базовый БЗ +${bonus - 1}`);
     await expect(bow.locator(".weapon-ba")).toHaveText("+1");
     await waitForSaved(page);
     await page.reload();
     await expect(
-      page.getByRole("button", { name: "Закрыть шлем", exact: true }),
+      page.getByRole("button", { name: "Надеть шлем", exact: true }),
     ).toBeVisible();
     await page
-      .getByRole("button", { name: "Закрыть шлем", exact: true })
+      .getByRole("button", { name: "Надеть шлем", exact: true })
       .click();
     await expect(bow.locator(".weapon-ba")).toHaveText("0");
     await page.getByRole("button", { name: "Имущество", exact: true }).click();

@@ -258,11 +258,11 @@ export function Armament(props: ScreenProps) {
         </ul>
         {hasHelmet && (
           <p className="helmet-control">
-            Шлем: {c.combat.closedHelmet ? "закрыт" : "открыт"} ·{" "}
+            Шлем, {c.combat.closedHelmet ? "закрытый" : "снятый"}.{" "}
             <button
               className="text-button"
               aria-label={
-                c.combat.closedHelmet ? "Открыть шлем" : "Закрыть шлем"
+                c.combat.closedHelmet ? "Снять шлем" : "Надеть шлем"
               }
               onClick={() =>
                 change((d) => {
@@ -270,7 +270,7 @@ export function Armament(props: ScreenProps) {
                 })
               }
             >
-              {c.combat.closedHelmet ? "Открыть" : "Закрыть"}
+              {c.combat.closedHelmet ? "Снять" : "Надеть"}
             </button>
           </p>
         )}

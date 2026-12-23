@@ -116,11 +116,11 @@ for (const theme of ["dark", "light"]) {
           has: page.getByRole("heading", { name: "Защита", exact: true }),
         });
         await expect(
-          page.getByRole("button", { name: "Открыть шлем", exact: true }),
+          page.getByRole("button", { name: "Снять шлем", exact: true }),
         ).toBeVisible();
         await defense.screenshot({ path: `${path}-helmet-closed.png` });
         await page
-          .getByRole("button", { name: "Открыть шлем", exact: true })
+          .getByRole("button", { name: "Снять шлем", exact: true })
           .click();
         await defense.screenshot({ path: `${path}-helmet-open.png` });
         for (const flag of ["knockedDown", "blind", "paralyzed"]) {
