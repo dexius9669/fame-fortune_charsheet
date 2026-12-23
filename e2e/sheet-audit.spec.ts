@@ -112,20 +112,18 @@ test("S09: рана → состояние → отдых — лист рабо�
     .getByRole("button", { name: "Добавить состояние", exact: true })
     .click();
   await expect(page.locator(".active-conditions")).toContainText("Увечье");
-  // 3. Усталость и припасы — инлайн-секции листа.
+  // 3. Усталость — инлайн-секция листа; «Отдых и припасы» убраны с листа.
   await page.getByLabel("Обычная физическая усталость").selectOption("tired");
   await page.getByLabel("Причина усталости").fill("Ночёвка в пути");
-  await page
-    .getByLabel("Получаемая суточная норма пищи")
-    .selectOption("half");
+  await expect(
+    page.getByRole("heading", { name: "Отдых и припасы", exact: true }),
+  ).toHaveCount(0);
   await waitForSaved(page);
   const saved = await savedCharacter(page);
   expect(saved.vitals.wounds).toBe(1);
   expect(saved.vitals.conditions[0]?.active).toBe(true);
   expect(saved.vitals.fatigue).toBe("tired");
   expect(saved.vitals.fatigueReason).toBe("Ночёвка в пути");
-  expect(saved.vitals.foodRate).toBe("half");
-  expect(saved.vitals.foodFactor).toBe(2);
   // Ни один шаг сценария не открыл модального окна.
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
