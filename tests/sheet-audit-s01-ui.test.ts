@@ -100,9 +100,8 @@ describe("S01: карточка животного и сводка припас�
     const text = plain(logisticsSummary(camp()));
     expect(text).not.toContain("Для одного Персонажа");
     expect(text).not.toContain("если всю воду выделить");
-    expect(text).toContain(
-      "Запас не считается одновременно выделенным каждому потребителю",
-    );
+    expect(text).not.toContain("Запас не считается одновременно выделенным");
+    expect(text).toContain("Вода общая: 2 полных дня для всего отряда");
   });
 });
 

@@ -51,15 +51,6 @@ export async function waitForSavedCharacter(page: Page, id: string) {
     .toBe(id);
 }
 
-/** Confirm the course modal opened by the creation «Добавить: ...» button. */
-export async function confirmCourse(page: Page) {
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  await dialog
-    .getByRole("button", { name: "Добавить обучение", exact: true })
-    .click();
-}
-
 /** Upload only: import decisions and success/error checks belong to the scenario. */
 export async function uploadJson(
   page: Page,

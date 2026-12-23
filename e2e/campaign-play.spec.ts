@@ -1,5 +1,4 @@
 import {
-  confirmCourse,
   importCharacter,
   savedCharacter as saved,
   storedDocument,
@@ -95,14 +94,7 @@ test("C/D: Альберт — оружие, щит, боеприпасы, Тур
     })
     .click();
   await tab(page, "Персонаж");
-  const bow = page.locator(".weapon-row").filter({ hasText: "Лук, составной" });
-  await bow.getByRole("button").first().click();
-  await page
-    .getByRole("button", {
-      name: "Израсходовать: стрела для Лук, составной",
-      exact: true,
-    })
-    .click();
+  // Расход боеприпасов с листа убран: счётчик read-only, расход — числом в имуществе.
   const knife = page.locator(".weapon-row").filter({ hasText: "Кинжал" });
   await knife.getByRole("button").first().click();
   await page.getByRole("button", { name: "Взять в руку", exact: true }).click();
@@ -149,11 +141,12 @@ test("C/D: Альберт — оружие, щит, боеприпасы, Тур
       (e) => e.name.startsWith("Турмалин") && e.active,
     ),
   ).toBe(true);
+  // Расход боеприпасов с листа убран: общее число стрел не изменилось.
   expect(
     active.items
       .filter((x) => x.catalogId === "arrows")
       .reduce((n, x) => n + x.quantity, 0),
-  ).toBe(99);
+  ).toBe(100);
   const effect = active.magic.effects.find(
     (e) => e.name.startsWith("Турмалин") && e.active,
   )!;
@@ -267,7 +260,6 @@ test("A: с нуля — возраст, наследство, образова�
   await page
     .getByRole("button", { name: "Добавить: Егерь", exact: true })
     .click();
-  await confirmCourse(page);
   await page.getByRole("button", { name: "4 Снаряжение", exact: true }).click();
   await page.evaluate(() => {
     Math.random = () => 0.99;
@@ -399,39 +391,20 @@ test("B/C/E: Ержан — запасы, обучение и заметки с 
     .click();
   expect(water(await saved(page))).toBe(1);
   await tab(page, "Персонаж");
-  await page
-    .getByRole("button", { name: "Отдых и усталость", exact: true })
-    .click();
+  // Отдых и усталость — инлайн-секция листа, без модала.
   await page.getByLabel("Обычная физическая усталость").selectOption("tired");
   await page
     .getByLabel("Причина усталости")
     .fill("Согласованный переход перед стоянкой");
-  await page.getByLabel("Закрыть диалог").click();
-  const bow = page.locator(".weapon-row").filter({ hasText: "Лук, составной" });
-  await bow.getByRole("button").first().click();
-  await page
-    .getByRole("button", {
-      name: "Израсходовать: стрела для Лук, составной",
-      exact: true,
-    })
-    .click();
-  expect(
-    (await saved(page)).items
-      .filter((x) => x.catalogId === "arrows")
-      .reduce((n, x) => n + x.quantity, 0),
-  ).toBe(39);
+  // Расход боеприпасов с листа убран: ведётся числом в имуществе.
   await page.getByRole("button", { name: "Ранение +1", exact: true }).click();
   await page.getByRole("button", { name: "Ранение +1", exact: true }).click();
   await expect(page.locator(".state-line")).toContainText("Ослаблен");
-  await page
-    .getByRole("button", { name: "Добавить состояние", exact: true })
-    .click();
+  // Состояние добавляется инлайн-секцией «Особые состояния».
   await page.getByLabel("Добавляемое состояние").selectOption("knockedDown");
   await page
-    .getByRole("dialog")
     .getByRole("button", { name: "Добавить состояние", exact: true })
     .click();
-  await page.getByLabel("Закрыть диалог").click();
   await page
     .getByRole("button", {
       name: "Завершить состояние: Сбит с ног",

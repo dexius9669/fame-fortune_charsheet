@@ -3,7 +3,6 @@ import { catalogs } from "../../data";
 import type { Item } from "../../model/character";
 import { consumeSupply } from "../../engine/equipment";
 import {
-  makeNaturalMaterialItem,
   naturalMaterialAwakened,
   naturalMaterialCategories,
   naturalMaterialEffectActive,
@@ -14,7 +13,7 @@ import {
   setNaturalMaterialAwakened,
   setNaturalMaterialMode,
 } from "../../engine/natural-materials";
-import { Check, Field, Num, Rule, Select, type ScreenProps } from "../shared";
+import { Check, Field, Rule, Select, type ScreenProps } from "../shared";
 
 function availabilityText(material: (typeof catalogs.naturalMaterials)[number]) {
   if (!material.availability)
@@ -22,108 +21,6 @@ function availabilityText(material: (typeof catalogs.naturalMaterials)[number]) 
   if (!material.awakeningRequired)
     return `Доступность (2к6): ${material.availability.unawakened}`;
   return `Доступность (2к6): непробуждённый ${material.availability.unawakened}; пробуждённый ${material.availability.awakened}`;
-}
-
-export function NaturalMaterialsCatalog({ change }: ScreenProps) {
-  const materials = catalogs.naturalMaterials;
-  const [materialId, setMaterialId] = useState(materials[0]?.id ?? "");
-  const [quantity, setQuantity] = useState(1);
-  const [awakened, setAwakened] = useState(false);
-  const [query, setQuery] = useState("");
-  const chosen = materials.find((x) => x.id === materialId) ?? materials[0];
-  const visible = materials.filter((x) =>
-    x.name.toLocaleLowerCase("ru").includes(query.toLocaleLowerCase("ru")),
-  );
-  return (
-    <details className="section details">
-      <summary>
-        Природные материалы · каталог и добавление в имущество
-      </summary>
-      <p className="hint">
-        Каталог и учёт доз. Пробуждение, случайные таблицы и последствия
-        применения вносите вручную; движок не бросает кубики и не меняет Черты
-        постоянно.
-      </p>
-      <div className="fields three">
-        <Field
-          label="Поиск природного материала"
-          value={query}
-          onChange={setQuery}
-        />
-        <Select
-          label="Природный материал"
-          value={chosen?.id ?? ""}
-          onChange={(s) => {
-            setMaterialId(s);
-            setAwakened(false);
-          }}
-          options={materials.map((x) => ({
-            value: x.id,
-            label: `${x.name} · ${naturalMaterialCategories[x.category]}`,
-          }))}
-        />
-        <Num
-          label="Количество доз или экземпляров"
-          value={quantity}
-          min={1}
-          max={10000}
-          onChange={setQuantity}
-        />
-      </div>
-      {chosen && (
-        <Check
-          label="Материал уже пробуждён (если пробуждение требуется)"
-          value={awakened}
-          disabled={!chosen.awakeningRequired}
-          onChange={setAwakened}
-        />
-      )}
-      <button
-        className="primary"
-        disabled={!chosen}
-        onClick={() =>
-          change((d) => {
-            d.items.push(
-              makeNaturalMaterialItem(
-                chosen.id,
-                quantity,
-                chosen.awakeningRequired && awakened,
-              ),
-            );
-          })
-        }
-      >
-        Добавить в имущество
-      </button>
-      <div className="spell-list">
-        {visible.map((material) => (
-          <details key={material.id} className="spell" data-material={material.id}>
-            <summary>
-              <span>{material.name}</span>
-              <small>
-                {naturalMaterialCategories[material.category]} ·{" "}
-                {material.awakeningRequired
-                  ? "требует пробуждения"
-                  : "не требует пробуждения"}
-              </small>
-            </summary>
-            <p className="micro">
-              {availabilityText(material)}
-              {naturalMaterialPassiveInfo(material.id)
-                ? " · " + naturalMaterialPassiveInfo(material.id)!.summary
-                : ""}
-            </p>
-            <Rule
-              title="Полное описание природного материала"
-              body={material.body}
-              line={material.line}
-            />
-          </details>
-        ))}
-      </div>
-      {!visible.length && <p className="empty">Материалов по запросу нет.</p>}
-    </details>
-  );
 }
 
 export function NaturalMaterialItemCard({

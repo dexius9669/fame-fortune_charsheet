@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { person, trained } from "../tests/helpers";
 import { type Character } from "../src/model/character";
-import { buyItem, splitItem } from "../src/engine/equipment";
+import { buyItem } from "../src/engine/equipment";
 import { setCreationStage } from "../src/engine/character";
 import { STORAGE_KEY, THEME_KEY } from "../src/storage";
 
@@ -64,25 +64,11 @@ test("release: сравнительные экраны, обе темы и гр�
         "shop-filters",
         "services",
         "return",
-        "ammunition",
       ]) {
         const c = rich();
         if (screen === "education" || screen === "specialization") {
           trained(c, "engineer", "Гражданская");
           setCreationStage(c, "education");
-        } else if (screen === "ammunition") {
-          buyItem(c, "shortbow");
-          buyItem(c, "quiver");
-          buyItem(c, "arrows");
-          const special = splitItem(
-            c,
-            c.items.find((x) => x.catalogId === "arrows")!.id,
-            5,
-          );
-          special.material = "silver";
-          special.magic.enchanted = true;
-          special.magic.B = 2;
-          c.mode = "campaign";
         } else {
           setCreationStage(c, "equipment");
           trained(c, "weapon:compositebow");
@@ -116,11 +102,6 @@ test("release: сравнительные экраны, обе темы и гр�
           await page.getByLabel("Поиск товара").fill("общем зале");
         if (screen === "return")
           await page.getByLabel("Поиск товара").fill("Стрелы");
-        if (screen === "ammunition")
-          await page
-            .locator(".weapon-actions")
-            .getByRole("button", { name: /Израсходовать:/ })
-            .click();
         const size = await page.evaluate(() => ({
           scroll: document.documentElement.scrollWidth,
           width: innerWidth,
@@ -130,7 +111,7 @@ test("release: сравнительные экраны, обе темы и гр�
           ),
           text: [
             ...document.querySelectorAll(
-              ".budget-values b,.course-cost > b,.selected-course small,.ammunition-choices button",
+              ".budget-values b,.course-cost > b,.selected-course small",
             ),
           ].map((e) => {
             const box = e.getBoundingClientRect();

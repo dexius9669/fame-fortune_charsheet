@@ -35,13 +35,26 @@ const summary = (c: Character) =>
   );
 const loadSummary = (c: Character) =>
   renderToStaticMarkup(createElement(LoadSummary, { c }));
-const restModal = (c: Character) =>
+const restSections = (c: Character) =>
   renderToStaticMarkup(
     createElement(Health, {
       c,
       change: noChange,
       notice: noChange,
       view: "rest",
+    }),
+  );
+const conditionSections = (
+  c: Character,
+  props: { conditionId?: string; onEditingDone?: () => void } = {},
+) =>
+  renderToStaticMarkup(
+    createElement(Health, {
+      c,
+      change: noChange,
+      notice: noChange,
+      view: "conditions",
+      ...props,
     }),
   );
 const logisticsSummary = (c: Character) =>
@@ -288,9 +301,9 @@ describe("S05: подпись Ослабления только при дейс�
   });
 });
 
-describe("S01: модалка и сводка показывают остаток и базовую потребность", () => {
-  it("«Отдых и усталость» называет базовую потребность без текста об отдыхе", () => {
-    const text = plain(restModal(halfNorm(camp())));
+describe("S01: инлайн-секция отдыха и сводка показывают остаток и базовую потребность", () => {
+  it("секции усталости называют базовую потребность без текста об отдыхе", () => {
+    const text = plain(restSections(halfNorm(camp())));
     expect(text).toContain(
       "Базовая потребность человека: 1 рацион и 1 бурдюк воды в сутки",
     );
@@ -313,5 +326,33 @@ describe("S01: модалка и сводка показывают остато�
       expect(text).toContain("Общая потребность воды: 6 бурдюков в сутки");
     }
     expect(half).toBe(full);
+  });
+  it("состояния добавляются и правятся инлайн, без модала", () => {
+    const c = person();
+    const adding = conditionSections(c);
+    expect(adding).toContain("Добавляемое состояние");
+    expect(adding).toContain("Добавить состояние");
+    expect(adding).not.toContain("<dialog");
+    c.vitals.conditions.push({
+      id: "injury-1",
+      name: "Увечье",
+      kind: "injury",
+      notes: "",
+      action: 0,
+      physical: 0,
+      ranged: 0,
+      defense: 0,
+      speed: 1,
+      active: true,
+      blocksMagic: false,
+    });
+    const editing = conditionSections(c, {
+      conditionId: "injury-1",
+      onEditingDone: noChange,
+    });
+    expect(editing).toContain("Название состояния");
+    expect(editing).toContain("Поправка к применимым действиям");
+    expect(editing).toContain("Готово");
+    expect(editing).not.toContain("<dialog");
   });
 });

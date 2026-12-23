@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Character } from "../src/model/character";
 import { parseCharacterJson, exportCharacter } from "../src/storage";
-import { DeathConfirm, Overview } from "../src/ui/PlaySheet";
+import { Overview } from "../src/ui/PlaySheet";
 import { SheetSupplies, supplyLines } from "../src/ui/SheetSupplies";
 import {
   addWounds,
@@ -131,7 +131,9 @@ describe("S-8 припасы листа: три строки с быстрым �
     expect(supplyLines(mixed)[0].total).toBe(2);
   });
 
-  it("разновидности боеприпасов различаются выбором при расходе", () => {
+  it("разновидности боеприпасов различимы в строках припасов", () => {
+    // Расход на листе убран: разновидности остаются различимыми в данных,
+    // а расход и приёмка ведётся числом в имуществе.
     const c = person();
     c.items.push(makeItem("arrows"));
     expect(supplyLines(c)[0].spend).toMatchObject({
@@ -145,6 +147,8 @@ describe("S-8 припасы листа: три строки с быстрым �
     expect(supplyLines(c)).toHaveLength(1);
     expect(supplyLines(c)[0].total).toBe(40);
     expect(supplyLines(c)[0].spend).toMatchObject({ needsChoice: true });
+    const html = supplies(c);
+    expect(html).not.toContain("Израсходовать: стрела");
   });
 
   it("без припасов лист не печатает пустых строк", () => {
@@ -160,7 +164,7 @@ describe("S-8 припасы листа: три строки с быстрым �
   });
 });
 
-describe("S05 и S09 на листе: действующее Ослабление и подтверждение гибели", () => {
+describe("S05 и S09 на листе: действующее Ослабление и учёт ранений", () => {
   const wounded = () => {
     const c = person();
     c.vitals.wounds = woundLimit(c) - 1;
@@ -198,33 +202,22 @@ describe("S05 и S09 на листе: действующее Ослаблени�
     expect(button(html, ">Лечение −1<")).toContain("disabled");
   });
 
-  it("подтверждение спрашивается только для смертельного нажатия", () => {
+  it("смертельное нажатие пишет ранение напрямую, исключение спасает", () => {
+    // Подтверждения гибели на листе больше нет: нажатие пишет ранение сразу.
     const c = wounded();
     expect(woundsWouldKill(c, 1)).toBe(true);
+    addWounds(c, 1);
+    expect(healthStatus(c)).toBe("Погиб");
+    expect(button(sheet(c), ">Ранение +1<")).toContain("disabled");
     // «Спаситель жизни» превращает то же нажатие в недееспособность, а не в гибель.
+    const saved = wounded();
     const sword = makeItem("dagger");
     sword.magic.enchanted = true;
     sword.magic.gift = "Спаситель жизни";
     sword.equipped = true;
-    c.items.push(sword);
-    expect(woundsWouldKill(c, 1)).toBe(false);
-    addWounds(c, 1);
-    expect(healthStatus(c)).toBe("Жив благодаря мечу; недееспособен");
-    const html = renderToStaticMarkup(
-      createElement(DeathConfirm, {
-        wounds: 2,
-        limit: 3,
-        confirm: noChange,
-        cancel: noChange,
-      }),
-    );
-    expect(html).toContain("Последнее ранение");
-    expect(html).toContain("Ранения 2 / 3");
-    expect(html).toContain("погибнет");
-    expect(html).toContain("Записать ранение");
-    expect(html).toContain("Отмена");
-    // Диалог — существующий Modal, а не нативное подтверждение браузера.
-    expect(html).toContain("<dialog");
-    expect(html).toContain('aria-label="Последнее ранение"');
+    saved.items.push(sword);
+    expect(woundsWouldKill(saved, 1)).toBe(false);
+    addWounds(saved, 1);
+    expect(healthStatus(saved)).toBe("Жив благодаря мечу; недееспособен");
   });
 });

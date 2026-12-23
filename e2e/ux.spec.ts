@@ -1,5 +1,4 @@
 import {
-  confirmCourse,
   savedCharacter as saved,
   importRaw,
   uploadJson,
@@ -74,7 +73,6 @@ test("A и D: создание без ручных полей, припасы и
       exact: true,
     })
     .click();
-  await confirmCourse(page);
   await page
     .getByRole("button", { name: "Далее: Снаряжение →", exact: true })
     .click();
@@ -111,17 +109,13 @@ test("A и D: создание без ручных полей, припасы и
       (x: { catalogId: string }) => x.catalogId === "torches",
     )!.quantity,
   ).toBe(5);
-  await page
-    .getByRole("button", { name: "Добавить состояние", exact: true })
-    .click();
+  // Состояние добавляется инлайн-секцией «Особые состояния», без модала.
   await page
     .getByLabel("Добавляемое состояние", { exact: true })
     .selectOption("injury");
   await page
-    .getByRole("dialog")
     .getByRole("button", { name: "Добавить состояние", exact: true })
     .click();
-  await page.getByLabel("Закрыть диалог").click();
   await expect(page.locator(".active-conditions")).toContainText("Увечье");
   await waitForSaved(page);
   await page.reload();
@@ -199,7 +193,6 @@ test("B: возраст, раннее наследство, связанные �
   await page
     .getByRole("button", { name: "Добавить: Егерь", exact: true })
     .click();
-  await confirmCourse(page);
   await page.getByLabel("Поиск обучения").fill("Копьё");
   await expect(page.locator('[data-course="weapon:spear"]')).toContainText(
     "4 месяца",
@@ -253,7 +246,6 @@ test("C: колдовское ученичество и три доступны�
   await page
     .getByRole("button", { name: "Добавить: Заклинатель", exact: true })
     .click();
-  await confirmCourse(page);
   await expect(
     page.getByRole("heading", { name: /Выберите три Общие формулы/ }),
   ).toBeVisible();
@@ -415,15 +407,12 @@ test("заметки: три строки на пустом листе без к
   const imported = await saved(page);
   expect(imported.identity.notes).toBe(notes);
   expect(imported.records).toEqual([]);
-  // Предыстория правится отдельно и переживает очистку заметок.
+  // Предыстория правится инлайн в редакторе Черты и общих сведений.
   await page
-    .getByRole("button", {
-      name: "Изменить Черты и общие сведения",
-      exact: true,
-    })
+    .locator("main summary")
+    .filter({ hasText: "Черты и общие сведения" })
     .click();
   await page.getByLabel("Предыстория").fill(background);
-  await page.getByLabel("Закрыть диалог").click();
   await waitForSaved(page);
   expect((await saved(page)).identity.background).toBe(background);
   await notesField(page).fill("");

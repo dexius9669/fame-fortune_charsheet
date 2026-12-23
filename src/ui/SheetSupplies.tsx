@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   ammunitionType,
   ammunitionVariants,
@@ -10,12 +9,10 @@ import {
   isFeedStock,
   itemDefinition,
   owned,
-  spendAmmunition,
   waterAmount,
 } from "../engine/equipment";
 import { waterStock } from "../engine/expedition";
 import type { Character } from "../model/character";
-import { AmmunitionChoice } from "./StockControls";
 import type { ScreenProps } from "./shared";
 import { count, numberText } from "./text";
 
@@ -179,23 +176,14 @@ export function supplyLines(c: Character): SupplyLine[] {
   return lines;
 }
 
-function spendSupply(
-  line: SupplyLine,
-  change: ScreenProps["change"],
-  choose: (kind: string) => void,
-) {
+/** Расход воды и прочих запасов; боеприпасы на листе только считаются. */
+function spendSupply(line: SupplyLine, change: ScreenProps["change"]) {
   const spend = line.spend;
-  if (spend.type === "ammunition") {
-    // Разновидности различаются выбором, а не первым подходящим запасом.
-    if (spend.needsChoice) choose(spend.kind);
-    else change((d) => spendAmmunition(d, spend.kind));
-    return;
-  }
-  change((d) => consumeSupply(d, spend.id));
+  if (spend.type === "water" || spend.type === "stock")
+    change((d) => consumeSupply(d, spend.id));
 }
 
-export function SheetSupplies({ c, change, notice }: ScreenProps) {
-  const [spending, setSpending] = useState("");
+export function SheetSupplies({ c, change }: ScreenProps) {
   const lines = supplyLines(c);
   if (!lines.length)
     return (
@@ -214,27 +202,20 @@ export function SheetSupplies({ c, change, notice }: ScreenProps) {
               {line.detail && <small>{line.detail}</small>}
             </span>
             <span className="supply-controls">
-              <button
-                aria-label={line.action}
-                disabled={!line.available}
-                onClick={() => spendSupply(line, change, setSpending)}
-              >
-                −
-              </button>
+              {line.spend.type !== "ammunition" && (
+                <button
+                  aria-label={line.action}
+                  disabled={!line.available}
+                  onClick={() => spendSupply(line, change)}
+                >
+                  −
+                </button>
+              )}
               <b className="item-qty">{line.total}</b>
             </span>
           </div>
         ))}
       </div>
-      {spending && (
-        <AmmunitionChoice
-          c={c}
-          change={change}
-          notice={notice}
-          kind={spending}
-          close={() => setSpending("")}
-        />
-      )}
     </>
   );
 }

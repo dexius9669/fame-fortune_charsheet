@@ -20,7 +20,6 @@ import { loadView } from "../engine/expedition";
 
 import { useState } from "react";
 import { Shop } from "./Shop";
-import { NaturalMaterialsCatalog } from "./inventory/NaturalMaterials";
 
 import { type Item } from "../model/character";
 
@@ -119,7 +118,6 @@ export function Inventory(props: ScreenProps) {
       <Shop {...props} />
       <LogisticsSummary c={c} />
       <InventoryWallet {...props} carriers={carriers} />
-      <NaturalMaterialsCatalog {...props} />
       <Section
         title="Имущество"
         aside={

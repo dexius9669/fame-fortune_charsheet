@@ -1837,11 +1837,11 @@ dl.trait-table {
 }
 
 .traits-results th:first-child {
-  width: 42%;
+  width: 34%;
 }
 
 .traits-results .numeric {
-  width: 22%;
+  width: 26%;
 }
 
 .traits-results th,
@@ -1858,7 +1858,17 @@ dl.trait-table {
   text-align: left;
   color: var(--text-2);
   font-family: var(--font-body);
-  font-weight: 400;
+  font-weight: 700;
+}
+
+.traits-results tbody th {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.traits-results tbody tr:last-child th,
+.traits-results tbody tr:last-child td {
+  border-bottom: 0;
 }
 
 .traits-results .numeric {
@@ -1866,6 +1876,12 @@ dl.trait-table {
   font-size: var(--text-2xl);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+.traits-results .trait-roll {
+  color: var(--text-2);
+  font-size: var(--text-md);
+  font-weight: 400;
 }
 
 .preview-stats {
@@ -1877,15 +1893,24 @@ dl.trait-table {
 }
 
 .preview-stats > span {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
   flex: 1 1 10rem;
-  color: var(--text-2);
-  font-size: var(--text-sm);
+  color: var(--text);
+  font-size: var(--text-lg);
+}
+
+.preview-stat-label {
+  min-height: 2.5em;
+  line-height: 1.25;
 }
 
 .preview-stats b {
   display: block;
   color: var(--text);
-  font-size: var(--text-md);
+  font-size: var(--text-2xl);
+  line-height: 1.2;
 }
 
 .preview-stats small {
@@ -2003,7 +2028,7 @@ dl.trait-table {
 }
 
 .creation-catalog-list {
-  max-height: 22rem;
+  max-height: 65vh;
   overflow-y: auto;
   padding-right: var(--s1);
   overscroll-behavior: contain;
@@ -2547,6 +2572,9 @@ progress {
 }
 
 .table-scroll {
+  /* position:relative удерживает скрытые подписи полей внутри скролл-контейнера:
+     иначе абсолютные span-подписи расширяют документ и дают горизонтальный скролл. */
+  position: relative;
   max-width: 100%;
   overflow-x: auto;
   margin: var(--s2) 0;
@@ -3504,22 +3532,16 @@ table.trait-table thead th {
 }
 
 .sheet-education-derived {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s1);
   min-width: 0;
   margin: var(--s1) 0 0;
-  padding: 0;
-  list-style: none;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
 }
 
-.sheet-education-derived li {
-  max-width: 100%;
-  padding: 0.1rem var(--s2);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--control-radius);
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
+.sheet-education-derived > span {
+  color: var(--text-2);
 }
 
 .sheet-education-tags > span {

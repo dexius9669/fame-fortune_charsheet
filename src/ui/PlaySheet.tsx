@@ -1,6 +1,6 @@
 import { AppliedItemProperties } from "./AppliedItemProperties";
 import { ActiveEffects } from "./MagicEffects";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { traits, traitNames } from "../model/character";
 import { fatigueState, plus, weakenedActive, woundLimit } from "../engine/core";
 import {
@@ -14,40 +14,53 @@ import { Identity } from "./Identity";
 import { Checks } from "./Checks";
 import { combatConditions, Derived, Health } from "./Sheet";
 import { Armament } from "./Armament";
-import { Errors, Modal, Section, type ScreenProps } from "./shared";
+import { Errors, Section, type ScreenProps } from "./shared";
 import { characterWarnings } from "../engine/character";
 import { SheetSupplies } from "./SheetSupplies";
 import { SheetEducation } from "./SheetEducation";
 import { SheetNotes } from "./SheetNotes";
 import { numberText } from "./text";
 
+/** Инлайн-редактор в раскрывающейся секции: содержимое монтируется только при открытии. */
+function InlineDetails({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details
+      className="section details"
+      open={open}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      <summary>{title}</summary>
+      {open && children}
+    </details>
+  );
+}
+
 export function Overview(
   props: ScreenProps & { openInventory: () => void; openMagic?: boolean },
 ) {
   const { c, change, notice, openInventory, openMagic } = props;
-  const [editor, setEditor] = useState("");
   const [conditionId, setConditionId] = useState("");
   const [creatingEffect, setCreatingEffect] = useState(false);
-  const [confirmingWound, setConfirmingWound] = useState(false);
   const values = scores(c);
   const activeConditions = c.vitals.conditions.filter((x) => x.active);
   const fixedConditions = combatConditions.filter((x) => c.combat[x.key]);
   const fatigue = ["Отдохнувший", "Утомлённый", "Изнурённый"][fatigueState(c)];
   const state = healthStatus(c),
     limit = woundLimit(c);
+  const lethalWound = state !== "Погиб" && woundsWouldKill(c, 1);
 
   return (
     <>
       <section className="trait-section" aria-labelledby="traits-heading">
         <div className="section-heading">
           <h2 id="traits-heading">Черты</h2>
-          <button
-            className="text-button"
-            aria-label="Изменить Черты и общие сведения"
-            onClick={() => setEditor("identity")}
-          >
-            Изменить
-          </button>
         </div>
         <dl className="trait-table">
           {traits.map((t) => (
@@ -59,6 +72,11 @@ export function Overview(
         </dl>
       </section>
 
+      {/* Редактор Черты и общих сведений инлайн: модалы на листе больше нет. */}
+      <InlineDetails title="Черты и общие сведения">
+        <Identity {...props} />
+      </InlineDetails>
+
       <AppliedItemProperties {...props} />
 
       <SheetEducation {...props} openMagic={openMagic} />
@@ -69,15 +87,6 @@ export function Overview(
           <div className="section-actions">
             <button
               className="text-button"
-              onClick={() => {
-                setConditionId("");
-                setEditor("conditions");
-              }}
-            >
-              Добавить состояние
-            </button>
-            <button
-              className="text-button"
               onClick={() => setCreatingEffect(true)}
             >
               Добавить воздействие
@@ -86,7 +95,7 @@ export function Overview(
         }
       >
         <div className="state-row">
-          <p className="state-line">
+          <p className="state-line" role="status">
             <strong>{state}</strong>
             <span>
               · Ранения {numberText(c.vitals.wounds)} / {numberText(limit)}
@@ -99,25 +108,30 @@ export function Overview(
               </span>
             )}
           </p>
-          <div className="context-actions" aria-label="Действия состояния">
+          <div
+            className="context-actions"
+            role="group"
+            aria-label="Действия состояния"
+          >
             <button
               className="danger-button"
               disabled={state === "Погиб"}
-              onClick={() => {
-                // Подтверждение нужно только для нажатия, которое приведёт к гибели.
-                if (woundsWouldKill(c, 1)) setConfirmingWound(true);
-                else change((d) => addWounds(d, 1));
-              }}
+              aria-describedby={lethalWound ? "wound-lethal-hint" : undefined}
+              onClick={() => change((d) => addWounds(d, 1))}
             >
               Ранение +1
             </button>
+            {lethalWound && (
+              <span id="wound-lethal-hint" className="visually-hidden">
+                Следующее ранение приведёт к гибели персонажа.
+              </span>
+            )}
             <button
               disabled={c.vitals.wounds === 0 || state === "Погиб"}
               onClick={() => change((d) => healWounds(d, 1))}
             >
               Лечение −1
             </button>
-            <button onClick={() => setEditor("rest")}>Отдых и усталость</button>
           </div>
         </div>
         {(activeConditions.length > 0 || fixedConditions.length > 0) && (
@@ -150,10 +164,8 @@ export function Overview(
                 <button
                   className="text-button"
                   aria-label={`Изменить состояние: ${x.name}`}
-                  onClick={() => {
-                    setConditionId(x.id);
-                    setEditor("conditions");
-                  }}
+                  aria-expanded={conditionId === x.id}
+                  onClick={() => setConditionId(x.id)}
                 >
                   Изменить
                 </button>
@@ -174,6 +186,15 @@ export function Overview(
           </ul>
         )}
       </Section>
+
+      {/* Состояния и отдых — инлайн-секции листа: выбор разновидности и модалы убраны. */}
+      <Health
+        {...props}
+        view="conditions"
+        conditionId={conditionId}
+        onEditingDone={() => setConditionId("")}
+      />
+      <Health {...props} view="rest" />
 
       <Armament {...props} />
 
@@ -201,80 +222,11 @@ export function Overview(
       <details className="section details">
         <summary>Биография</summary>
         <p>{c.identity.background || "Предыстория пока не записана."}</p>
-        <div className="toolbar">
-          <button onClick={() => setEditor("identity")}>
-            Изменить Черты и биографию
-          </button>
-          <button onClick={() => setEditor("derived")}>
-            Особые изменения пределов
-          </button>
-        </div>
       </details>
 
-      {editor && (
-        <Modal
-          title={
-            {
-              rest: "Отдых и усталость",
-              conditions: conditionId
-                ? "Изменить состояние"
-                : "Добавить состояние",
-              identity: "Черты и общие сведения",
-              derived: "Изменения пределов по решению Рефери",
-            }[editor] ?? editor
-          }
-          close={() => setEditor("")}
-        >
-          {editor === "rest" && <Health {...props} view="rest" />}
-          {editor === "conditions" && (
-            <Health {...props} view="conditions" conditionId={conditionId} />
-          )}
-          {editor === "identity" && <Identity {...props} />}
-          {editor === "derived" && <Derived {...props} />}
-        </Modal>
-      )}
-      {confirmingWound && (
-        <DeathConfirm
-          wounds={c.vitals.wounds}
-          limit={limit}
-          cancel={() => setConfirmingWound(false)}
-          confirm={() => {
-            change((d) => addWounds(d, 1));
-            setConfirmingWound(false);
-          }}
-        />
-      )}
+      <InlineDetails title="Изменения пределов по решению Рефери">
+        <Derived {...props} />
+      </InlineDetails>
     </>
-  );
-}
-
-/** Гибель подтверждают только тогда, когда нажатие действительно её вызовет. */
-export function DeathConfirm({
-  wounds,
-  limit,
-  confirm,
-  cancel,
-}: {
-  wounds: number;
-  limit: number;
-  confirm: () => void;
-  cancel: () => void;
-}) {
-  return (
-    <Modal title="Последнее ранение" close={cancel}>
-      <p>
-        Ранения {numberText(wounds)} / {numberText(limit)}. После этого нажатия
-        Персонаж погибнет; обычное лечение не возвращает погибшего к жизни.
-      </p>
-      <p className="hint">
-        Если ранение введено по ошибке, выберите «Отмена»: лист не изменится.
-      </p>
-      <div className="toolbar">
-        <button className="danger-button" onClick={confirm}>
-          Записать ранение
-        </button>
-        <button onClick={cancel}>Отмена</button>
-      </div>
-    </Modal>
   );
 }

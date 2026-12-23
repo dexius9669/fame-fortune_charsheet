@@ -1,6 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import {
-  confirmCourse,
   importCharacter,
   savedCharacter as saved,
   waitForSavedCharacter,
@@ -280,18 +279,17 @@ test("R01: возраст до удвоения подписан, проверк
   const campaign = campaignHistoryDraft();
   await importCharacter(page, campaign, "r01-campaign-history.json");
   await waitForSavedCharacter(page, campaign.id);
+  // Редактор Черты и общих сведений теперь инлайн на листе.
+  const traitsEditor = page
+    .locator("details")
+    .filter({
+      has: page.locator("summary", { hasText: "Черты и общие сведения" }),
+    });
   await page
-    .getByRole("button", {
-      name: "Изменить Черты и общие сведения",
-      exact: true,
-    })
+    .locator("main summary")
+    .filter({ hasText: "Черты и общие сведения" })
     .click();
-  const dialog = page.getByRole("dialog", {
-    name: "Черты и общие сведения",
-    exact: true,
-  });
-  await expect(dialog).toBeVisible();
-  const originSection = dialog.locator("section.section").filter({
+  const originSection = traitsEditor.locator("section.section").filter({
     has: page.getByRole("heading", {
       name: "Происхождение и возраст",
       exact: true,
@@ -473,7 +471,6 @@ test("R02: отменённое происхождение не оплачива
   await expect(strengthUp).toBeEnabled();
   await strengthUp.click();
   await addMace.click();
-  await confirmCourse(page);
   await expect
     .poll(async () => {
       const c = await saved(page);
