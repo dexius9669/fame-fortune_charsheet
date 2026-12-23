@@ -3532,22 +3532,16 @@ table.trait-table thead th {
 }
 
 .sheet-education-derived {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s1);
   min-width: 0;
   margin: var(--s1) 0 0;
-  padding: 0;
-  list-style: none;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
 }
 
-.sheet-education-derived li {
-  max-width: 100%;
-  padding: 0.1rem var(--s2);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--control-radius);
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
+.sheet-education-derived > span {
+  color: var(--text-2);
 }
 
 .sheet-education-tags > span {

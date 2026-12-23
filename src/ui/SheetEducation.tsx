@@ -91,6 +91,7 @@ export function SheetEducation(props: ScreenProps & { openMagic?: boolean }) {
       !isLanguageCourse(row.entry.courseId),
   );
   const ownKeys = new Set(entries.map((row) => row.ownKey));
+  const directNames = new Set(entries.map((row) => row.course.name));
   const derivedLabels = [
     ...new Set(
       [...known]
@@ -106,7 +107,9 @@ export function SheetEducation(props: ScreenProps & { openMagic?: boolean }) {
             : trainingName(key),
         ),
     ),
-  ].sort((a, b) => a.localeCompare(b, "ru"));
+  ]
+    .filter((label) => !directNames.has(label))
+    .sort((a, b) => a.localeCompare(b, "ru"));
 
   const searching = query.trim() !== "";
   const rows = searching
@@ -260,11 +263,16 @@ export function SheetEducation(props: ScreenProps & { openMagic?: boolean }) {
         <span className="sheet-education-line">{line}</span>
         <div className="sheet-education-actions">
           {!complete && (
-            <button onClick={() => markMastered(entry.id)}>
+            <button
+              className="text-button"
+              onClick={() => markMastered(entry.id)}
+            >
               Отметить освоенным
             </button>
           )}
-          <button onClick={() => openEdit(row)}>Изменить</button>
+          <button className="text-button" onClick={() => openEdit(row)}>
+            Изменить
+          </button>
         </div>
       </article>
     );
@@ -338,14 +346,9 @@ export function SheetEducation(props: ScreenProps & { openMagic?: boolean }) {
             </div>
           )}
           {derivedLabels.length > 0 && (
-            <ul
-              className="sheet-education-derived"
-              aria-label="Умения, полученные по программам"
-            >
-              {derivedLabels.map((label) => (
-                <li key={label}>{label}</li>
-              ))}
-            </ul>
+            <p className="sheet-education-derived">
+              <span>Даёт программы:</span> {derivedLabels.join(" · ")}
+            </p>
           )}
           {skillEntries.length === 0 && derivedLabels.length === 0 && (
             <p className="hint">Умения не записаны.</p>
