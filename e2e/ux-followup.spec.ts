@@ -102,7 +102,7 @@ test("IX.1 средний доспех и дубина: свойства без 
   await expect(
     page
       .locator("main summary")
-      .filter({ hasText: "Изменения пределов по решению Рефери" }),
+      .filter({ hasText: "Изменение предела ранений по решению Рефери" }),
   ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await clean(page);

@@ -10,6 +10,7 @@ import {
   scores,
   woundsWouldKill,
 } from "../engine/equipment";
+import { arts } from "../engine/magic";
 import { Identity } from "./Identity";
 import { Checks } from "./Checks";
 import { combatConditions, Derived, Health } from "./Sheet";
@@ -55,6 +56,7 @@ export function Overview(
   const state = healthStatus(c),
     limit = woundLimit(c);
   const lethalWound = state !== "Погиб" && woundsWouldKill(c, 1);
+  const hasStrainLimit = arts(c).length > 0;
 
   return (
     <>
@@ -213,7 +215,13 @@ export function Overview(
         <p>{c.identity.background || "Предыстория пока не записана."}</p>
       </details>
 
-      <InlineDetails title="Изменения пределов по решению Рефери">
+      <InlineDetails
+        title={
+          hasStrainLimit
+            ? "Изменения пределов по решению Рефери"
+            : "Изменение предела ранений по решению Рефери"
+        }
+      >
         <Derived {...props} />
       </InlineDetails>
     </>

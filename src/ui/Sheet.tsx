@@ -142,15 +142,22 @@ export function Summary({
 }
 export function Derived({ c, change }: ScreenProps) {
   const [reason, setReason] = useState("");
+  const hasStrainLimit = arts(c).length > 0;
   return (
-    <Section title="Особые изменения пределов">
+    <Section
+      title={
+        hasStrainLimit
+          ? "Особые изменения пределов"
+          : "Особое изменение предела ранений"
+      }
+    >
       {canRaiseWounds(c) && (
         <button onClick={() => change((d) => raiseNaturalWounds(d))}>
           Естественное повышение 2 → 3
         </button>
       )}
       <Field
-        label="Причина изменения пределов"
+        label="Причина изменения"
         value={reason}
         onChange={setReason}
       />
@@ -179,7 +186,7 @@ export function Derived({ c, change }: ScreenProps) {
             })
           }
         />
-        {arts(c).length > 0 && (
+        {hasStrainLimit && (
           <Num
             label="Особое изменение Предела Напряжения"
             value={c.magic.adjustment}
