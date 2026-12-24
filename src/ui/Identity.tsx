@@ -12,7 +12,7 @@ import {
   ageRow,
   fmtDays,
   permanentScores,
-  quality,
+  qualityLabel,
   rolledTraits,
   rollTraits,
   setCreationAge,
@@ -160,7 +160,7 @@ export function Identity({ c, change }: ScreenProps) {
                     <strong>{current[t]}</strong>
                   </td>
                   <td>
-                    {quality(current[t])}
+                    {qualityLabel(t, current[t])}
                     {c.traits.ageLoss[t] > 0 && (
                       <small>
                         Возраст −{c.traits.ageLoss[t]}; постоянная{" "}

@@ -54,6 +54,22 @@ export function quality(value: number) {
           ? "Высокое"
           : "Выдающееся";
 }
+/** Оценка Черты с согласованием по роду: Сила — высокая, Ум — высокий, Здоровье — высокое. */
+export function qualityLabel(trait: Trait, value: number) {
+  const base = quality(value);
+  if (base === "Выдающееся")
+    return trait === "mind"
+      ? "Выдающийся"
+      : trait === "health"
+        ? "Выдающееся"
+        : "Выдающаяся";
+  if (trait === "health") return base;
+  if (trait === "mind")
+    return base.endsWith("кое")
+      ? `${base.slice(0, -3)}кий`
+      : `${base.slice(0, -2)}ый`;
+  return base.replace(/ое$/, "ая");
+}
 export function originFromRoll(total: number): Origin {
   return total <= 5
     ? "poor"

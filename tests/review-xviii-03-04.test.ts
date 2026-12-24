@@ -39,7 +39,7 @@ import {
 } from "../src/presentation/education";
 import { OriginStep, TraitStep } from "../src/ui/Generation";
 import { Inheritance } from "../src/ui/Inheritance";
-import { OriginScreen } from "../src/ui/Identity";
+import { Identity, OriginScreen } from "../src/ui/Identity";
 import { StrengthTraining } from "../src/ui/StrengthTraining";
 import {
   CreationEducation,
@@ -677,6 +677,21 @@ describe("R04 · строка Черты сохраняет принятое и�
       /<span>Сила<\/span><input[^>]*>/,
     );
     expect(strengthInput?.[0]).toBeDefined();
+  });
+
+  it("на листе оценка Черты согласована по роду: Сила — Высокая", () => {
+    const c = creationDraft();
+    c.mode = "campaign";
+    c.traits.base.strength = 11;
+    c.traits.base.mind = 11;
+    c.traits.base.health = 11;
+    c.traits.base.dexterity = 4;
+    const html = render(Identity, c);
+    expect(html).toContain("Высокая");
+    expect(html).toContain("Высокий");
+    expect(html).toContain("Высокое");
+    expect(html).not.toContain("Высокый");
+    expect(html).toContain("Низкая");
   });
 
   it("оценка Черты согласуется по роду: Высокий/Низкий, а не Высокый", () => {
