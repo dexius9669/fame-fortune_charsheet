@@ -1141,6 +1141,11 @@ dl.trait-table {
   vertical-align: middle;
 }
 
+.weapon-table tbody td.weapon-ba,
+.weapon-table tbody td.weapon-wounds {
+  text-align: right;
+}
+
 .weapon-table tbody tr:last-child th,
 .weapon-table tbody tr:last-child td {
   border-bottom: 0;
