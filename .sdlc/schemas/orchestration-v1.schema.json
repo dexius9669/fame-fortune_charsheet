@@ -1,0 +1,528 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Orchestration contract v1",
+  "description": "Strict self-contained schema for Observation, Decision and Attempt records.",
+  "oneOf": [
+    {
+      "$ref": "#/definitions/Observation"
+    },
+    {
+      "$ref": "#/definitions/Decision"
+    },
+    {
+      "$ref": "#/definitions/Attempt"
+    }
+  ],
+  "definitions": {
+    "nonblank": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[\\s\\S]*\\S[\\s\\S]*$"
+    },
+    "utc_timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z(?![\\s\\S])"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
+    },
+    "nullable_nonblank": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/nonblank"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "nullable_timestamp": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/utc_timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "nullable_sha256": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/sha256"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "resources": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/definitions/nonblank"
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    "revisions": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/definitions/nonblank"
+      },
+      "additionalProperties": {
+        "$ref": "#/definitions/nonblank"
+      }
+    },
+    "Observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "project_id",
+        "delivery_id",
+        "record_id",
+        "recorded_at",
+        "source",
+        "event_id",
+        "cursor",
+        "subject_revision",
+        "occurred_at",
+        "observed_at",
+        "ttl_seconds",
+        "complete",
+        "evidence_ref",
+        "content_sha256"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "type": {
+          "type": "string",
+          "const": "Observation"
+        },
+        "project_id": {
+          "$ref": "#/definitions/nonblank"
+        },
+        "delivery_id": {
+          "$ref": "#/definitions/nonblank"
+        },
+        "record_id": {
+          "$ref": "#/definitions/nonblank"
+        },
+        "recorded_at": {
+          "$ref": "#/definitions/utc_timestamp"
+        },
+        "source": {
+          "$ref": "#/definitions/nonblank"
+        },
+        "event_id": {
+          "$ref": "#/definitions/nonblank"
+        },
+        "cursor": {
+          "$ref": "#/definitions/nullable_nonblank"
+        },
+        "subject_revision": {
+          "$ref": "#/definitions/nonblank"
+        },
+        "occurred_at": {
+          "$ref": "#/definitions/nullable_timestamp"
+        },
+        "observed_at": {
+          "$ref": "#/definitions/utc_timestamp"
+        },
+        "ttl_seconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "evidence_ref": {
+          "$ref": "#/definitions/nonblank"
+        },
+        "content_sha256": {
+          "$ref": "#/definitions/sha256"
+        }
+      }
+    },
+    "Decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "project_id",
+        "delivery_id",
+        "record_id",
+        "recorded_at",
+        "goal_id",
+        "action_id",
+        "input_sha256",
+        "algorithm_version",
+        "policy_version",
+        "decision",
+        "reason",
+        "priority",
+        "dependencies",
+        "resources",
+        "ready_since",
+        "reconsider_when",
+        "blocker_owner"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "type": {
+          "type": "string",
+          "const": "Decision"
+        },
+        "project_id": {
+          "$ref": "#/definitions/nonblank"
+        },
+        "delivery_id": {
+          "$ref": "#/definitions/nonblank"
+        },
+        "record_id": {
+          "$ref": "#/definitions/nonblank"
+        },
+        "recorded_at": {
+          "$ref": "#/definitions/utc_timestamp"
+        },
+        "goal_id": {
+          "$ref": "#/definitions/nonblank"
+        },
+        "action_id": {
+          "$ref": "#/definitions/nonblank"
+        },
+        "input_sha256": {
+          "$ref": "#/definitions/sha256"
+        },
+        "algorithm_version": {
+          "$ref": "#/definitions/nonblank"
+        },
+        "policy_version": {
+          "$ref": "#/definitions/nonblank"
+        },
+        "decision": {
+          "type": "string",
+          "enum": [
+            "allow",
+            "wait",
+            "deny",
+            "reconcile"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/nonblank"
+        },
+        "priority": {
+          "type": "integer"
+        },
+        "dependencies": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/nonblank"
+          }
+        },
+        "resources": {
+          "$ref": "#/definitions/resources"
+        },
+        "ready_since": {
+          "$ref": "#/definitions/nullable_timestamp"
+        },
+        "reconsider_when": {
+          "$ref": "#/definitions/nullable_nonblank"
+        },
+        "blocker_owner": {
+          "$ref": "#/definitions/nullable_nonblank"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "decision": {
+                "enum": [
+                  "wait",
+                  "reconcile"
+                ]
+              }
+            },
+            "required": [
+              "decision"
+            ]
+          },
+          "then": {
+            "properties": {
+              "blocker_owner": {
+                "$ref": "#/definitions/nonblank"
+              },
+              "reconsider_when": {
+                "$ref": "#/definitions/nonblank"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Attempt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "project_id",
+        "delivery_id",
+        "record_id",
+        "recorded_at",
+        "action_id",
+        "decision_id",
+        "attempt_no",
+        "owner",
+        "generation",
+        "profile",
+        "revisions",
+        "resources",
+        "started_at",
+        "finished_at",
+        "state",
+        "outcome",
+        "receipts",
+        "effect_id",
+        "parameters_sha256"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "type": {
+          "type": "string",
+          "const": "Attempt"
+        },
+        "project_id": {
+          "$ref": "#/definitions/nonblank"
+        },
+        "delivery_id": {
+          "$ref": "#/definitions/nonblank"
+        },
+        "record_id": {
+          "$ref": "#/definitions/nonblank"
+        },
+        "recorded_at": {
+          "$ref": "#/definitions/utc_timestamp"
+        },
+        "action_id": {
+          "$ref": "#/definitions/nonblank"
+        },
+        "decision_id": {
+          "$ref": "#/definitions/nonblank"
+        },
+        "attempt_no": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "owner": {
+          "$ref": "#/definitions/nonblank"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "profile": {
+          "$ref": "#/definitions/nullable_nonblank"
+        },
+        "revisions": {
+          "$ref": "#/definitions/revisions"
+        },
+        "resources": {
+          "$ref": "#/definitions/resources"
+        },
+        "started_at": {
+          "$ref": "#/definitions/nullable_timestamp"
+        },
+        "finished_at": {
+          "$ref": "#/definitions/nullable_timestamp"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "intent",
+            "running",
+            "unknown",
+            "completed",
+            "failed"
+          ]
+        },
+        "outcome": {
+          "$ref": "#/definitions/nullable_nonblank"
+        },
+        "receipts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/nonblank"
+          }
+        },
+        "effect_id": {
+          "$ref": "#/definitions/nullable_nonblank"
+        },
+        "parameters_sha256": {
+          "$ref": "#/definitions/nullable_sha256"
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "effect_id": {
+              "type": "null"
+            },
+            "parameters_sha256": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "effect_id": {
+              "$ref": "#/definitions/nonblank"
+            },
+            "parameters_sha256": {
+              "$ref": "#/definitions/sha256"
+            }
+          }
+        }
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "intent"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "started_at": {
+                "type": "null"
+              },
+              "finished_at": {
+                "type": "null"
+              },
+              "outcome": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "running"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "started_at": {
+                "$ref": "#/definitions/utc_timestamp"
+              },
+              "finished_at": {
+                "type": "null"
+              },
+              "outcome": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "unknown"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "finished_at": {
+                "type": "null"
+              },
+              "outcome": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "completed"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "started_at": {
+                "$ref": "#/definitions/utc_timestamp"
+              },
+              "finished_at": {
+                "$ref": "#/definitions/utc_timestamp"
+              },
+              "outcome": {
+                "$ref": "#/definitions/nonblank"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "failed"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "finished_at": {
+                "$ref": "#/definitions/utc_timestamp"
+              },
+              "outcome": {
+                "$ref": "#/definitions/nonblank"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

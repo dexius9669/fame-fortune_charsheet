@@ -1,0 +1,30 @@
+{
+  "version": "1.33.0",
+  "source": "https://github.com/oasdiff/oasdiff/releases/tag/v1.33.0",
+  "assets": {
+    "darwin": {
+      "file": "oasdiff_1.33.0_darwin_all.tar.gz",
+      "sha256": "2a479337c15afdcbf0b1e89c0b4d0cf0176472dbc11483358fed1f831d1e46c5",
+      "binary_sha256": "14259eae1a315b73ea730e9f5ad4dc30eef4c1caaf0fe6511da913c74ec3106d"
+    },
+    "linux-amd64": {
+      "file": "oasdiff_1.33.0_linux_amd64.tar.gz",
+      "sha256": "43a4e328e2d13ba1552d760aa68d2485c75c5621f309f6ff64ae895188345247",
+      "binary_sha256": "fa65aae43c867e9f79da9cb121d3c1a113637883afe014c0680fd5b50696f416"
+    },
+    "linux-arm64": {
+      "file": "oasdiff_1.33.0_linux_arm64.tar.gz",
+      "sha256": "4ae3c362d6074d919aada2dea82d0ee84366591600384455d0bdc658ddf8f7ae",
+      "binary_sha256": "05baaaad3cf4576f95b72ebd0f40052ef3a6873c6c347fb5e5905071255e4aff"
+    }
+  },
+  "image": {
+    "name": "tufin/oasdiff",
+    "tag": "v1.33.0",
+    "digest": "sha256:6263a96dd2ef0726c54e21fea9b8e1607eac4841add0079324b424c1f52b819c",
+    "binary_sha256": {
+      "linux-amd64": "1d8c989b118c72b1080560bb26073afbbb6508d59911c0cde73f0f24cc5971b6",
+      "linux-arm64": "c328eb13e9e67493ba98f02432a2ad0cd528675aec86fc8d9d0ea53d4916a4f1"
+    }
+  }
+}

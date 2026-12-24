@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Запуск гейта нужным Python: bash .sdlc/gates/run <гейт> [аргументы].
+# Гейт, который не запустился, не пройден: код 3 и результат unknown.
+dir="${BASH_SOURCE[0]%/*}"
+[ "$dir" != "${BASH_SOURCE[0]}" ] || dir=.
+name="${1:-}"
+case "$name" in
+  ""|*/*|.*) echo "gates/run: укажите имя гейта, например slice" >&2; exit 2 ;;
+esac
+shift
+gate="$dir/${name%.py}.py"
+[ -f "$gate" ] || { echo "gates/run: нет гейта $name" >&2; exit 2; }
+
+for py in "${SDLC_PYTHON:-}" "$dir/../../.venv-v4/bin/python" "$dir/../../.venv/bin/python" python3 /usr/bin/python3; do
+  [ -n "$py" ] || continue
+  if command -v "$py" >/dev/null 2>&1 && "$py" -c 'import yaml, jsonschema' >/dev/null 2>&1; then
+    PYTHONDONTWRITEBYTECODE=1 exec "$py" "$gate" "$@"
+  fi
+done
+echo "gates/run: нет Python с pyyaml и jsonschema, задайте SDLC_PYTHON. Гейт $name не запущен: результат unknown." >&2
+exit 3

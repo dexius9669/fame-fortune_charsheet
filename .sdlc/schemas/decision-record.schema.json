@@ -1,0 +1,216 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Decision record (ADR) frontmatter v1",
+  "description": "Frontmatter файла requirements/<id>/decisions/NNN-<slug>.md. Тело — Markdown: контекст, варианты, решение, последствия. Вопросы QA и замечания архитектора — тоже decision-record (kind qa-question / arch-finding).",
+  "type": "object",
+  "required": [
+    "id",
+    "title",
+    "status",
+    "kind",
+    "change"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]{3}$",
+      "description": "<change-id>/<NNN>"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 200
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "open",
+        "proposed",
+        "accepted",
+        "rejected",
+        "superseded",
+        "deferred"
+      ]
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "decision",
+        "qa-question",
+        "arch-finding",
+        "sa-question",
+        "external-confirmation",
+        "doc-finding",
+        "verifier-finding",
+        "spec-policy",
+        "assumption"
+      ],
+      "description": "sa-question — находка независимого ревью аналитики с вариантами и рекомендацией; external-confirmation — требование, которое должна подтвердить смежная команда (confirm_by); doc-finding — замечание ревьюера документа; verifier-finding — находка Verifier, которая требует решения человека: варианты закрытия, рекомендация и роль решающего (decider)"
+    },
+    "options": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "pros",
+          "cons"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 3
+          },
+          "pros": {
+            "type": "string",
+            "minLength": 3
+          },
+          "cons": {
+            "type": "string",
+            "minLength": 3
+          }
+        }
+      },
+      "description": "варианты решения для sa-question и verifier-finding: не меньше двух, у каждого плюсы и минусы"
+    },
+    "recommendation": {
+      "type": "string",
+      "minLength": 10,
+      "description": "рекомендуемый вариант и почему; не согласовано, пока статус open"
+    },
+    "confirm_by": {
+      "type": "string",
+      "minLength": 2,
+      "description": "смежная команда или внешний владелец, чьё подтверждение нужно (external-confirmation)"
+    },
+    "blocks": {
+      "type": "string",
+      "description": "какое решение или стадия зависит от ответа"
+    },
+    "change": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "source": {
+      "type": "string",
+      "description": "откуда перенесено или где зафиксировано: questions.md#Q3, DECISION-07.md, встреча 2026-10-28"
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "owner": {
+      "type": "string",
+      "description": "роль или логин того, кто принял/закрыл"
+    },
+    "supersedes": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]{3}$"
+    },
+    "stories": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^s-[a-z0-9-]+$"
+      },
+      "description": "story, на которые влияет решение"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "deferred_to": {
+      "type": "string",
+      "minLength": 3,
+      "description": "куда вынесен вопрос: задача, change или владелец. Обязателен при status deferred"
+    },
+    "decider": {
+      "type": "string",
+      "enum": [
+        "sa",
+        "qa",
+        "arch",
+        "dev",
+        "tl"
+      ],
+      "description": "роль человека, чьё это решение. Агент такой ADR не закрывает"
+    },
+    "decided_by": {
+      "type": "string",
+      "minLength": 2,
+      "description": "логин из team.yaml, принявший решение"
+    },
+    "decision_ref": {
+      "type": "string",
+      "pattern": "^https://",
+      "description": "ссылка на решение: URL или путь к заметке"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "deferred"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "deferred_to"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "decider",
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "accepted",
+              "rejected",
+              "superseded",
+              "deferred"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "decided_by",
+          "decision_ref"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "const": "verifier-finding"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "options",
+          "recommendation",
+          "decider"
+        ]
+      }
+    }
+  ]
+}
