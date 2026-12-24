@@ -239,6 +239,8 @@ describe("интерфейс магии", () => {
         notice: () => {},
       }),
     );
-    expect(empty).toBe("");
+    expect(empty).toContain("Действующие воздействия");
+    expect(empty).toContain("Добавить воздействие");
+    expect(empty).not.toContain("data-effect=");
   });
 });

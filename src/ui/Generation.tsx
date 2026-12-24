@@ -46,6 +46,11 @@ import {
   plural,
 } from "./text";
 
+/** Склонение «потеря N пункта/пунктов» на шаге «Происхождение». */
+export function lossPlural(n: number) {
+  return plural(n, "пункта", "пункта", "пунктов", "пункта");
+}
+
 export function TraitStep(props: ScreenProps) {
   const { c, change } = props,
     current = scores(c);
@@ -319,12 +324,8 @@ export function OriginStep(props: ScreenProps) {
               <p className="hint">
                 {`${ageText(c.generation.baseAge * 2)} · ${formatTerm(
                   educationTerm(doubled),
-                )} · потеря ${numberText(doubledLoss)} ${plural(
+                )} · потеря ${numberText(doubledLoss)} ${lossPlural(
                   doubledLoss,
-                  "пункта",
-                  "пунктов",
-                  "пунктов",
-                  "пункта",
                 )} · проверка наследства`}
               </p>
             ) : (

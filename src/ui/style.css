@@ -773,6 +773,13 @@ details[open] > summary {
   font-weight: 700;
 }
 
+.details > summary h2 {
+  display: inline;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
+
 .details[open] > summary {
   margin-bottom: var(--s2);
 }
@@ -1808,13 +1815,17 @@ dl.trait-table {
 }
 
 .step-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--s3);
-  margin: var(--s4) 0 var(--s5);
-  padding-top: var(--s3);
+  margin: var(--s4) 0 0;
+  padding: var(--s3) 0;
   border-top: var(--border-w) solid var(--border);
+  background: var(--bg);
 }
 
 .step-actions button {

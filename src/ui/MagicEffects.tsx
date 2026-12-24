@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   addMagicEffect,
   removeMagicEffect,
@@ -60,6 +60,7 @@ export function ActiveEffects({
   const [draftTarget, setDraftTarget] = useState("");
   const [draftNotes, setDraftNotes] = useState("");
   const [draftError, setDraftError] = useState("");
+  const draftRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (creating) return;
     setDraftName("");
@@ -68,8 +69,12 @@ export function ActiveEffects({
     setDraftError("");
     setEditingId("");
   }, [creating]);
+  // После нажатия «Добавить воздействие» фокус сразу в поле названия, форма
+  // прокручивается в область просмотра.
+  useEffect(() => {
+    if (creating) draftRef.current?.querySelector<HTMLInputElement>("input")?.focus();
+  }, [creating]);
   const effects = c.magic.effects;
-  if (!effects.length && !creating) return null;
   const active = effects.filter((e) => e.active);
   const inactive = effects.filter((e) => !e.active);
   const update = (id: string, patch: Partial<MagicEffect>) =>
@@ -191,13 +196,25 @@ export function ActiveEffects({
     onCreatingChange?.(false);
   };
   return (
-    <Section title="Действующие воздействия">
+    <Section
+      title="Действующие воздействия"
+      aside={
+        !creating ? (
+          <button
+            className="text-button"
+            onClick={() => onCreatingChange?.(true)}
+          >
+            Добавить воздействие
+          </button>
+        ) : undefined
+      }
+    >
       {!active.length && !creating && (
         <p className="empty">Действующих воздействий нет.</p>
       )}
       {active.map((e) => row(e, false))}
       {creating && (
-        <div className="active-effect active-effect-draft">
+        <div ref={draftRef} className="active-effect active-effect-draft">
           <div className="fields two">
             <Field
               label="Название воздействия"

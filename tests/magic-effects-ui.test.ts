@@ -45,17 +45,18 @@ describe("M02-UI: компактный список воздействий", () 
     expect(html).not.toContain("Воздействие действует");
   });
 
-  it("без записей и без draft возвращает null, а draft не создаёт пустую строку", () => {
+  it("без записей секция видна с кнопкой, а draft не создаёт пустую строку", () => {
     const c = caster();
-    expect(
-      renderToStaticMarkup(
-        createElement(ActiveEffects, {
-          c,
-          change: noChange,
-          notice: noChange,
-        }),
-      ),
-    ).toBe("");
+    const empty = renderToStaticMarkup(
+      createElement(ActiveEffects, {
+        c,
+        change: noChange,
+        notice: noChange,
+      }),
+    );
+    expect(empty).toContain("Действующие воздействия");
+    expect(empty).toContain("Добавить воздействие");
+    expect(empty).not.toContain("data-effect=");
     const before = c.magic.effects.length;
     const html = renderToStaticMarkup(
       createElement(ActiveEffects, {

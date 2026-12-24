@@ -584,6 +584,7 @@ describe("XVIII-09: сводка, карточка и перенос показ�
   });
   it("сводка и предпросмотр переноса читают тот же результат", () => {
     const c = person();
+    c.mode = "campaign";
     const p = porter(c, "Илья");
     rope(c, 2, p.id);
     const own = rope(c, 1, "self");
@@ -608,6 +609,7 @@ describe("XVIII-09: сводка, карточка и перенос показ�
   });
   it("сводка с известной Вместимостью показывает 4/12 и степень", () => {
     const c = person();
+    c.mode = "campaign";
     const p = porter(c, "Илья", { capacity: 12 });
     rope(c, 13, p.id);
     const text = loadSummary(c);

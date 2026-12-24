@@ -211,6 +211,11 @@ export function SheetSupplies({ c, change }: ScreenProps) {
                   −
                 </button>
               )}
+              {line.spend.type === "ammunition" && (
+                <small className="hint supply-spend-hint">
+                  Расход — в имуществе
+                </small>
+              )}
               <b className="item-qty">{line.total}</b>
             </span>
           </div>

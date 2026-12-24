@@ -79,21 +79,7 @@ export function Overview(
 
       <AppliedItemProperties {...props} />
 
-      <SheetEducation {...props} openMagic={openMagic} />
-
-      <Section
-        title="Состояние"
-        aside={
-          <div className="section-actions">
-            <button
-              className="text-button"
-              onClick={() => setCreatingEffect(true)}
-            >
-              Добавить воздействие
-            </button>
-          </div>
-        }
-      >
+      <Section title="Состояние">
         <div className="state-row">
           <p className="state-line" role="status">
             <strong>{state}</strong>
@@ -165,6 +151,7 @@ export function Overview(
                   className="text-button"
                   aria-label={`Изменить состояние: ${x.name}`}
                   aria-expanded={conditionId === x.id}
+                  aria-controls="special-conditions"
                   onClick={() => setConditionId(x.id)}
                 >
                   Изменить
@@ -186,6 +173,8 @@ export function Overview(
           </ul>
         )}
       </Section>
+
+      <SheetEducation {...props} openMagic={openMagic} />
 
       {/* Состояния и отдых — инлайн-секции листа: выбор разновидности и модалы убраны. */}
       <Health

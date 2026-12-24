@@ -353,9 +353,15 @@ export function CreationEducation(props: ScreenProps) {
               </p>
             )}
             {!showCatalog ? (
-              <p className="hint">
-                Введите название или выберите категорию, чтобы найти обучение.
-              </p>
+              <>
+                <p className="hint">
+                  Введите название или выберите категорию, чтобы найти обучение.
+                </p>
+                <p className="hint">
+                  «Все» показывает весь доступный каталог с учётом фильтра
+                  «Только доступное обучение».
+                </p>
+              </>
             ) : (
               <div
                 className="catalog-list creation-catalog-list"
@@ -423,8 +429,10 @@ export function CreationEducation(props: ScreenProps) {
                     />
                   </>
                 )}
-                <StrengthTraining {...props} compact />
-                <div className="selected-courses">
+              </div>
+            </details>
+            <StrengthTraining {...props} compact />
+            <div className="selected-courses">
                   {!education.entries.length && (
                     <p className="hint">
                       Добавляйте обучение из каталога. Включённые умения
@@ -535,16 +543,14 @@ export function CreationEducation(props: ScreenProps) {
                       </article>
                     );
                   })}
-                </div>
-                {ready && (
-                  <p className="micro">
-                    {education.remaining > 0
-                      ? `Остаток ${fmtDays(education.remaining)} при завершении создания теряется. Расходовать всё не обязательно.`
-                      : "Всё доступное время распределено."}
-                  </p>
-                )}
-              </div>
-            </details>
+            </div>
+            {ready && (
+              <p className="micro">
+                {education.remaining > 0
+                  ? `Остаток ${fmtDays(education.remaining)} при завершении создания теряется. Расходовать всё не обязательно.`
+                  : "Всё доступное время распределено."}
+              </p>
+            )}
           </aside>
         </div>
       </Section>

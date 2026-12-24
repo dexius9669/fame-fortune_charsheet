@@ -250,11 +250,32 @@ export function Health({
   )
     ? "injury"
     : condition;
+  const [restOpen, setRestOpen] = useState(false);
+  const [conditionsOpen, setConditionsOpen] = useState(false);
+  const fatigueLabel = {
+    rested: "Отдохнувший",
+    tired: "Утомлённый",
+    exhausted: "Изнурённый",
+  }[c.vitals.fatigue];
+  const specialConditions =
+    c.vitals.conditions.filter((x) => x.active).length +
+    combatConditions.filter((x) => c.combat[x.key]).length;
+  // «Изменить» у активного состояния раскрывает секцию даже после «Готово».
+  useEffect(() => {
+    if (view !== "rest" && editing) setConditionsOpen(true);
+  }, [editing, view]);
   return (
     <>
       {view !== "conditions" && (
         <>
-          <Section title="Усталость">
+          <details
+            className="section details"
+            open={restOpen}
+            onToggle={(e) => setRestOpen(e.currentTarget.open)}
+          >
+            <summary>
+              <h2>Усталость · {fatigueLabel}</h2>
+            </summary>
             <div className="fields two">
               <Select
                 label="Обычная физическая усталость"
@@ -280,12 +301,31 @@ export function Health({
                 }
               />
             </div>
-          </Section>
+          </details>
         </>
       )}
       {view !== "rest" && (
-        <Section title="Особые состояния">
-          <div ref={conditionsRef}>
+        <>
+          <details
+            id="special-conditions"
+            className="section details"
+            open={conditionsOpen || editing}
+            onToggle={(e) => {
+              if (editing && !e.currentTarget.open) {
+                e.currentTarget.open = true;
+                setConditionsOpen(true);
+                return;
+              }
+              setConditionsOpen(e.currentTarget.open);
+            }}
+          >
+            <summary>
+              <h2>
+                Особые состояния ·{" "}
+                {specialConditions > 0 ? specialConditions : "нет"}
+              </h2>
+            </summary>
+            <div ref={conditionsRef}>
           {!conditionId && (
             <div className="fields two">
               <Select
@@ -438,7 +478,8 @@ export function Health({
             </div>
           )}
           </div>
-        </Section>
+          </details>
+        </>
       )}
     </>
   );

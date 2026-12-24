@@ -1,4 +1,4 @@
-import { packText } from "./text";
+import { count, packText } from "./text";
 import { useState, useEffect, useMemo } from "react";
 import { LoadSummary } from "./LoadSummary";
 import { recommendations } from "../engine/expedition";
@@ -86,6 +86,7 @@ function ShopContent({
 }: ScreenProps & { destination: string; setDestination: (s: string) => void }) {
   const [query, setQuery] = useState(""),
     [category, setCategory] = useState(""),
+    [allChosen, setAllChosen] = useState(false),
     [masteredOnly, setMasteredOnly] = useState(false),
     [affordableOnly, setAffordableOnly] = useState(false),
     [suggestion, setSuggestion] = useState(""),
@@ -97,6 +98,11 @@ function ShopContent({
     creation = c.mode === "creation",
     capitalReady =
       !creation || !!c.generation.capitalRoll || c.generation.manual;
+  // В обычном режиме создания до капитала поиск, категории и строки скрыты.
+  const capitalGate = creation && !capitalReady;
+  // Строки каталога в создании — только после явного запроса или выбора категории.
+  const catalogOpened = query.trim() !== "" || allChosen || category !== "";
+  const showRows = !creation || (capitalReady && catalogOpened);
   const goods = shopGoods(
     c,
     query,
@@ -167,7 +173,7 @@ function ShopContent({
           <button onClick={() => setSuggestion("")}>Оставить прежнее</button>
         </div>
       )}
-      {c.companions.length > 0 && (
+      {!creation && c.companions.length > 0 && (
         <Select
           label="Куда складывать покупки"
           value={destination}
@@ -247,7 +253,12 @@ function ShopContent({
         <summary>
           Подготовка к путешествию ·{" "}
           {travelRecommendations(c).length
-            ? `${travelRecommendations(c).length} рекомендаций`
+            ? count(
+                travelRecommendations(c).length,
+                "рекомендация",
+                "рекомендации",
+                "рекомендаций",
+              )
             : "основные припасы есть"}
         </summary>
         <ul>
@@ -260,54 +271,73 @@ function ShopContent({
           бурдюка и обстоятельства путешествия учитывайте отдельно.
         </p>
       </details>
-      <Field
-        label="Поиск товара"
-        value={query}
-        onChange={setQuery}
-        placeholder="Кинжал, факел, верёвка…"
-      />
-      <div className="filter-tabs" role="group" aria-label="Категории товаров">
-        <button aria-pressed={!category} onClick={() => setCategory("")}>
-          Все
-        </button>
-        {[
-          ...new Set(
-            catalogs.gear
-              .filter((x) => !creation || x.category !== "service")
-              .map((x) => x.category),
-          ),
-        ].map((id) => (
-          <button
-            key={id}
-            aria-pressed={category === id}
-            onClick={() => setCategory(id)}
-          >
-            {categoryNames[id] ?? id}
-          </button>
-        ))}
-      </div>
-      <div className="shop-filters">
-        {masteryFilterApplies(category) && (
-          <Check
-            label="Только освоенное оружие"
-            value={masteredOnly}
-            onChange={setMasteredOnly}
+      {!capitalGate && (
+        <>
+          <Field
+            label="Поиск товара"
+            value={query}
+            onChange={setQuery}
+            placeholder="Кинжал, факел, верёвка…"
           />
-        )}
-        <Check
-          label="Только доступное по средствам"
-          value={affordableOnly}
-          onChange={setAffordableOnly}
-        />
-      </div>
-      {creation && (
-        <p className="micro">
-          При создании доступность товаров не проверяется; категория доступности
-          указана для справки.
-        </p>
+          <div
+            className="filter-tabs"
+            role="group"
+            aria-label="Категории товаров"
+          >
+            <button
+              aria-pressed={!category && (allChosen || !creation)}
+              onClick={() => {
+                setCategory("");
+                setAllChosen(true);
+              }}
+            >
+              Все
+            </button>
+            {[
+              ...new Set(
+                catalogs.gear
+                  .filter((x) => !creation || x.category !== "service")
+                  .map((x) => x.category),
+              ),
+            ].map((id) => (
+              <button
+                key={id}
+                aria-pressed={category === id}
+                onClick={() => {
+                  setCategory(id);
+                  setAllChosen(false);
+                }}
+              >
+                {categoryNames[id] ?? id}
+              </button>
+            ))}
+          </div>
+          <div className="shop-filters">
+            {masteryFilterApplies(category) && (
+              <Check
+                label="Только освоенное оружие"
+                value={masteredOnly}
+                onChange={setMasteredOnly}
+              />
+            )}
+            <Check
+              label="Только доступное по средствам"
+              value={affordableOnly}
+              onChange={setAffordableOnly}
+            />
+          </div>
+          {creation && (
+            <p className="micro">
+              При создании доступность товаров не проверяется; категория
+              доступности указана для справки.
+            </p>
+          )}
+        </>
       )}
-      <div className="shop-list">
-        {goods.map((g) => {
+      {showRows && (
+        <>
+          <div className="shop-list">
+            {goods.map((g) => {
           const history = receipts.filter((r) => r.parts[0].catalogId === g.id),
             packs = Math.round(sum(history.map((r) => r.packs)) * 1e8) / 1e8,
             reversible = [...history].reverse().find((r) => !r.packReason),
@@ -466,8 +496,17 @@ function ShopContent({
             </article>
           );
         })}
-      </div>
-      {!goods.length && <p className="empty">Товаров по этому запросу нет.</p>}
+          </div>
+          {!goods.length && (
+            <p className="empty">Товаров по этому запросу нет.</p>
+          )}
+        </>
+      )}
+      {!showRows && creation && !capitalGate && (
+        <p className="hint">
+          Введите название или выберите категорию, чтобы найти товар.
+        </p>
+      )}
       <p className="micro">
         «+» — оплачиваемая покупка{" "}
         {creation
@@ -563,13 +602,15 @@ export function Shop(props: ScreenProps) {
       );
     }
   }, [destination, props.c.companions, props.notice]);
-  const target = [
-    "self",
-    "stashed",
-    ...props.c.companions.map((x) => x.id),
-  ].includes(destination)
-    ? destination
-    : "self";
+  // В создании покупки идут только «при себе»: скрытые носильщики и хранилище не предлагаются.
+  const target =
+    props.c.mode === "creation"
+      ? "self"
+      : ["self", "stashed", ...props.c.companions.map((x) => x.id)].includes(
+          destination,
+        )
+        ? destination
+        : "self";
   const content = (
     <ShopContent
       {...props}

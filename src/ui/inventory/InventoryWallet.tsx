@@ -9,6 +9,8 @@ export function InventoryWallet({
   change,
   carriers,
 }: ScreenProps & { carriers: { value: string; label: string }[] }) {
+  // В создании кошелёк нужен только для ввода монет; переводы и места — кампанийные.
+  const creation = c.mode === "creation";
   const [coinSource, setCoinSource] = useState("self"),
     [coinTarget, setCoinTarget] = useState(""),
     [coinMetal, setCoinMetal] = useState<"gold" | "silver" | "bronze">(
@@ -43,6 +45,8 @@ export function InventoryWallet({
           />
         ))}
       </div>
+      {!creation && (
+        <>
       <Select
         label="Где находится кошелёк"
         value={c.moneyLocation}
@@ -111,6 +115,8 @@ export function InventoryWallet({
           )}
         </p>
       ))}
+        </>
+      )}
       <p className="micro">
         200 полных или неполных монет = 1 Нагрузки. Монеты спутников учитываются
         в их грузе.

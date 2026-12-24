@@ -10,6 +10,7 @@ import { useState } from "react";
 import { type Item } from "../../model/character";
 import {
   carrierLoads,
+  inventoryName,
   isAccessible,
   mountCarrier,
   personCarrier,
@@ -39,6 +40,7 @@ export function InventoryCarriers({
   renderStock: (items: Item[]) => ReactNode;
 }) {
   const { c, change } = props;
+  const creation = c.mode === "creation";
   const [harness, setHarness] = useState(""),
     [mount, setMount] = useState(""),
     [removing, setRemoving] = useState(""),
@@ -46,12 +48,72 @@ export function InventoryCarriers({
     [cargoOpen, setCargoOpen] = useState<string[]>([]);
   // XVIII-09: люди ведутся в разделе «Носильщики», не в карточках животных.
   const loads = carrierLoads(c).filter((x) => !personCarrier(x.kind));
+  const cargoOf = (id: string) => {
+    const direct = rows.filter((v) => v.location === id);
+    const directIds = new Set(direct.map((v) => v.id));
+    return [
+      ...direct,
+      ...rows.filter(
+        (v) => v.containerId && directIds.has(v.containerId) && !directIds.has(v.id),
+      ),
+    ];
+  };
   return (
     <>
       {loads.length > 0 && (
         <Section title="Животные и транспорт">
-          {loads.map((x) => (
-            <article key={x.id} className="carrier-card" data-carrier={x.id}>
+          {loads.map((x) =>
+            creation ? (
+              <article
+                key={x.id}
+                className="carrier-card carrier-short"
+                data-carrier={x.id}
+              >
+                <div className="carrier-head">
+                  <h3>{x.name}</h3>
+                  <span className="status-badge">
+                    {x.present
+                      ? "В отряде"
+                      : x.presence === "camp"
+                        ? "В лагере"
+                        : "Отсутствует"}
+                  </span>
+                </div>
+                <p className="carrier-stats">
+                  <span>
+                    Нагрузка{" "}
+                    <b className="carrier-load">
+                      {x.load}/{x.capacity}
+                    </b>{" "}
+                    · {burdenName(x.rank, x.encumbranceName)}
+                  </span>
+                  <span>
+                    <b>{hexText(x.actualSpeed)}</b> в день
+                  </span>
+                  <span>
+                    Корм:{" "}
+                    <b>
+                      {count(
+                        x.feed,
+                        "единица Нагрузки",
+                        "единицы Нагрузки",
+                        "единиц Нагрузки",
+                      )}
+                    </b>{" "}
+                    в сутки
+                  </span>
+                </p>
+                {cargoOf(x.id).length > 0 && (
+                  <p className="carrier-cargo-line">
+                    Груз:{" "}
+                    {cargoOf(x.id)
+                      .map((v) => `${inventoryName(v)} ×${v.quantity}`)
+                      .join(" · ")}
+                  </p>
+                )}
+              </article>
+            ) : (
+              <article key={x.id} className="carrier-card" data-carrier={x.id}>
               <div className="carrier-head">
                 <h3>{x.name}</h3>
                 <span className="status-badge">
@@ -354,7 +416,8 @@ export function InventoryCarriers({
                 )}
               </div>
             </article>
-          ))}
+            ),
+          )}
         </Section>
       )}
       {harness && (

@@ -26,7 +26,8 @@ function availabilityText(material: (typeof catalogs.naturalMaterials)[number]) 
 export function NaturalMaterialItemCard({
   change,
   item,
-}: Pick<ScreenProps, "change"> & { item: Item }) {
+  creation = false,
+}: Pick<ScreenProps, "change"> & { item: Item; creation?: boolean }) {
   const [action, setAction] = useState("");
   const [result, setResult] = useState("");
   const material = naturalMaterialOf(item);
@@ -46,16 +47,17 @@ export function NaturalMaterialItemCard({
         {active ? " · пассивное свойство включено" : ""}
       </p>
       <p className="micro">{availabilityText(material)}</p>
-      {material.awakeningRequired ? (
-        <Check
-          label="Пробуждение отмечено (результат 2к6 записывает Игрок или Рефери)"
-          value={item.naturalAwakened === true}
-          onChange={(v) => change((d) => setNaturalMaterialAwakened(d, item.id, v))}
-        />
-      ) : (
-        <p className="hint">Этот материал не требует пробуждения.</p>
-      )}
-      {passive && (
+      {!creation &&
+        (material.awakeningRequired ? (
+          <Check
+            label="Пробуждение отмечено (результат 2к6 записывает Игрок или Рефери)"
+            value={item.naturalAwakened === true}
+            onChange={(v) => change((d) => setNaturalMaterialAwakened(d, item.id, v))}
+          />
+        ) : (
+          <p className="hint">Этот материал не требует пробуждения.</p>
+        ))}
+      {!creation && passive && (
         <>
           {passive.modes ? (
             <Select
@@ -92,40 +94,44 @@ export function NaturalMaterialItemCard({
           </p>
         </>
       )}
-      <div className="toolbar">
-        <button
-          className="qty-button"
-          disabled={item.quantity <= 0 || item.status !== "owned"}
-          onClick={() => change((d) => consumeSupply(d, item.id))}
-        >
-          Израсходовать 1 дозу
-        </button>
-        <span className="micro">Осталось: {item.quantity}</span>
-      </div>
-      <div className="fields two">
-        <Field
-          label="Ручное действие или применение"
-          value={action}
-          onChange={setAction}
-        />
-        <Field
-          label="Исход по решению Игрока или Рефери"
-          value={result}
-          onChange={setResult}
-        />
-      </div>
-      <button
-        disabled={!action.trim() && !result.trim()}
-        onClick={() => {
-          change((d) =>
-            recordNaturalMaterialOutcome(d, item.id, action, result),
-          );
-          setAction("");
-          setResult("");
-        }}
-      >
-        Записать исход
-      </button>
+      {!creation && (
+        <>
+          <div className="toolbar">
+            <button
+              className="qty-button"
+              disabled={item.quantity <= 0 || item.status !== "owned"}
+              onClick={() => change((d) => consumeSupply(d, item.id))}
+            >
+              Израсходовать 1 дозу
+            </button>
+            <span className="micro">Осталось: {item.quantity}</span>
+          </div>
+          <div className="fields two">
+            <Field
+              label="Ручное действие или применение"
+              value={action}
+              onChange={setAction}
+            />
+            <Field
+              label="Исход по решению Игрока или Рефери"
+              value={result}
+              onChange={setResult}
+            />
+          </div>
+          <button
+            disabled={!action.trim() && !result.trim()}
+            onClick={() => {
+              change((d) =>
+                recordNaturalMaterialOutcome(d, item.id, action, result),
+              );
+              setAction("");
+              setResult("");
+            }}
+          >
+            Записать исход
+          </button>
+        </>
+      )}
       <Rule
         title="Полное описание природного материала"
         body={material.body}

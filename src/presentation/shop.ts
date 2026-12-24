@@ -37,6 +37,10 @@ export function weaponOrderPrice(g: Gear) {
     : null;
 }
 
+/** Поиск магазина считает «ё» и «е» равнозначными — как поиск обучения. */
+export const normalizeShopSearch = (value: string) =>
+  value.toLocaleLowerCase("ru").replace(/ё/g, "е");
+
 export const masteryFilterApplies = (category: string) =>
   !category || category === "weapon";
 
@@ -61,11 +65,12 @@ export function shopGoods(
   affordableOnly = false,
   weaponModifiers = shopWeaponModifiers(c),
 ) {
+  const needle = normalizeShopSearch(query).trim();
   const rows = catalogs.gear.filter(
     (g) =>
       (c.mode !== "creation" || g.category !== "service") &&
       (!category || g.category === category) &&
-      g.name.toLocaleLowerCase("ru").includes(query.toLocaleLowerCase("ru")) &&
+      normalizeShopSearch(g.name).includes(needle) &&
       (!masteredOnly ||
         !masteryFilterApplies(category) ||
         (g.category === "weapon" && weaponModifiers[g.training ?? ""] === 1)) &&
