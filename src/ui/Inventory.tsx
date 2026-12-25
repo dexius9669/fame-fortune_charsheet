@@ -25,9 +25,11 @@ import { type Item } from "../model/character";
 
 import {
   ammunitionType,
+  carrierLoads,
   inventoryLoad,
   inventoryGroups,
   isCarrierItem,
+  personCarrier,
 } from "../engine/equipment";
 import { Section, type ScreenProps } from "./shared";
 
@@ -52,6 +54,10 @@ export function Inventory(props: ScreenProps) {
         (x.status === "used" && x.quantity === 0 && !!ammunitionType(x))),
   );
   const carriers = inventoryLocations(c);
+  // В создании кампанийные разделы скрыты; данные старого листа/импорта сохраняются.
+  const creation = c.mode === "creation";
+  const porters = carrierLoads(c).filter((x) => personCarrier(x.kind));
+  const hasStashed = rows.some((x) => x.location === "stashed");
   const edit = (id: string, fn: (x: Item) => void) =>
     change((d) => editInventoryItem(d, id, fn));
   const startMove = (item: Item) =>
@@ -116,21 +122,26 @@ export function Inventory(props: ScreenProps) {
   return (
     <>
       <Shop {...props} />
-      <LogisticsSummary c={c} />
-      <InventoryWallet {...props} carriers={carriers} />
+      {!creation && <LogisticsSummary c={c} />}
+      {(!creation || c.generation.manual) && (
+        <InventoryWallet {...props} carriers={carriers} />
+      )}
       <Section
         title="Имущество"
         aside={
-          <div className="toolbar">
-            <button onClick={() => setBatch(true)}>Выбрать несколько</button>
-            <button onClick={() => setCustom(true)}>Свой предмет</button>
-          </div>
+          creation ? undefined : (
+            <div className="toolbar">
+              <button onClick={() => setBatch(true)}>Выбрать несколько</button>
+              <button onClick={() => setCustom(true)}>Свой предмет</button>
+            </div>
+          )
         }
       >
         {!rows.length && (
           <p className="empty">
-            Вещей пока нет. Приобретите их в магазине или внесите собственный
-            предмет.
+            {creation
+              ? "Вещей пока нет. Приобретите их в магазине."
+              : "Вещей пока нет. Приобретите их в магазине или внесите собственный предмет."}
           </p>
         )}
         {groups.map((g) => {
@@ -150,6 +161,7 @@ export function Inventory(props: ScreenProps) {
             </section>
           ) : null;
         })}
+        {!creation && (
         <details>
           <summary>Израсходованное, потерянное и переданное</summary>
           {c.items
@@ -171,20 +183,32 @@ export function Inventory(props: ScreenProps) {
               </p>
             ))}
         </details>
+        )}
       </Section>
-      <InventoryPorters
-        {...props}
-        carriers={carriers}
-        rows={rows}
-        renderStock={renderStock}
-      />
+      {!creation && (
+        <InventoryPorters
+          {...props}
+          carriers={carriers}
+          rows={rows}
+          renderStock={renderStock}
+        />
+      )}
+      {creation && (porters.length > 0 || hasStashed) && (
+        <div className="warning">
+          <strong>Носильщики и хранилище скрыты в создании</strong>
+          <p>
+            Данные сохранятся: носильщики и вещи в хранилище снова видны во
+            вкладке «Имущество» в кампании. Покупки в создании идут «при себе».
+          </p>
+        </div>
+      )}
       <InventoryCarriers
         {...props}
         carriers={carriers}
         rows={rows}
         renderStock={renderStock}
       />
-      {rows.some((x) => x.location === "stashed") && (
+      {!creation && rows.some((x) => x.location === "stashed") && (
         <Section title="Хранилище">
           {renderStock(
             rows.filter((x) => x.location === "stashed" && !x.containerId),

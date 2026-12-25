@@ -242,7 +242,7 @@ test("C03 пустой черновик: шапка без шаблонных л
   await page.goto("./");
   await importCharacter(page, createCharacter(), "empty-draft.json");
   await expect(page.locator(".character-meta")).toHaveText(
-    "Создание персонажа · шаг 1 из 5",
+    "Создание персонажа · Черты",
   );
   await expect(
     page.getByRole("button", { name: "Бросить Черты", exact: true }),
@@ -320,7 +320,7 @@ test("C02 ручной ввод 11 сохраняет броски 4 + 4 чер�
   await page.reload();
   await expect(page.locator("table.traits-results")).toBeVisible();
   await expect(page.locator(".character-meta")).toHaveText(
-    "Создание персонажа · шаг 1 из 5",
+    "Создание персонажа · Черты",
   );
   await expectTraitTable(page, 11);
   await expectHistoryAndStored(page, 11);
@@ -382,7 +382,7 @@ test("C02 маркер 8 → 11 и ручной путь создания до �
   ).toBeVisible();
   await expect(page.locator("table.traits-results tbody tr")).toHaveCount(7);
   await expect(page.locator(".character-meta")).toContainText(
-    "Создание персонажа · шаг 1 из 5 · 23 года · бедное происхождение · ручной режим по решению Рефери",
+    "Создание персонажа · Черты · 23 года · бедное происхождение · ручной режим по решению Рефери",
   );
   await expect(
     page.getByRole("button", { name: "Бросить Черты", exact: true }),
@@ -724,7 +724,7 @@ test("Шаг 2: удвоение возраста показывает посл�
   );
   await expect(
     page.getByText(
-      "52 года · 96 месяцев · потеря 2 пунктов · проверка наследства",
+      "52 года · 96 месяцев · потеря 2 пункта · проверка наследства",
       { exact: true },
     ),
   ).toBeVisible();
@@ -1123,7 +1123,7 @@ test("Шаг 2: удвоение, потери и наследство пере�
 
   await waitForSaved(page);
   await page.reload();
-  await expect(page.locator(".character-meta")).toContainText("шаг 2 из 5");
+  await expect(page.locator(".character-meta")).toContainText("Создание персонажа · Происхождение");
   await expect(
     page.getByRole("heading", {
       name: "Происхождение и прожитые годы",

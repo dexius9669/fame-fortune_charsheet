@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Проверка коммита ядра v4. Те же правила в CI: precommit.py --base <ref>.
+# Обойти можно через git commit --no-verify, но CI проверит то же самое.
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+if [ -f "$root/core/gates/precommit.py" ]; then gates="$root/core/gates"; else gates="$root/.sdlc/gates"; fi
+
+py=""
+for candidate in "${SDLC_PYTHON:-}" "$root/.venv-v4/bin/python" "$root/.venv/bin/python" python3; do
+  [ -n "$candidate" ] || continue
+  if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c 'import yaml, jsonschema' >/dev/null 2>&1; then py="$candidate"; break; fi
+done
+if [ -z "$py" ]; then
+  echo "pre-commit: нет Python с pyyaml и jsonschema. Задайте SDLC_PYTHON или установите их." >&2
+  exit 1
+fi
+
+export PYTHONDONTWRITEBYTECODE=1
+"$py" "$gates/precommit.py" --repo "$root"
+
+# В репозитории ядра ещё и его тесты, на том содержимом, что уйдёт в коммит.
+if [ -x "$root/core/check" ] && git -C "$root" diff --cached --name-only | grep -qE '^core/'; then
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' EXIT
+  git -C "$root" ls-files -z -- core | git -C "$root" checkout-index -z --stdin --prefix="$tmp/"
+  (
+    # Git запускает хук связанного worktree с GIT_DIR и GIT_INDEX_FILE исходного дерева.
+    # Каждый тест во временном репозитории должен обнаруживать собственные refs, конфигурацию и индекс.
+    while IFS= read -r git_var; do unset "$git_var"; done < <(git rev-parse --local-env-vars)
+    cd "$tmp" && git init -q . && PYTHON="$(command -v "$py")" core/check >"$tmp/.check.log" 2>&1
+  ) || {
+    tail -25 "$tmp/.check.log" >&2
+    echo "pre-commit: core/check не прошёл. Проверено индексное содержимое, а не рабочее дерево." >&2
+    exit 1
+  }
+fi

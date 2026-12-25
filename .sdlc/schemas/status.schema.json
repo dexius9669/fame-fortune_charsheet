@@ -1,0 +1,102 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Change status v1",
+  "description": "requirements/<id>/status.yaml — текущее состояние change. История не хранится здесь: она в events.jsonl. Меняется только скриптом перехода.",
+  "type": "object",
+  "required": [
+    "status",
+    "route"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "sa-review",
+        "qa-review",
+        "arch-review",
+        "rework",
+        "ready-for-dev",
+        "in-delivery",
+        "in-dev",
+        "in-test",
+        "in-release",
+        "released",
+        "rolled-back",
+        "cancelled",
+        "archived"
+      ]
+    },
+    "route": {
+      "type": "string",
+      "enum": [
+        "fast",
+        "standard",
+        "full",
+        "story"
+      ]
+    },
+    "created": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "review_rounds": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "arch_rounds": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "slices": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "service",
+          "checksum"
+        ],
+        "additionalProperties": true,
+        "properties": {
+          "service": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "checksum": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "delivery": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "legacy: привязки delivery-* v3; в v4 не используется, сохраняется при миграции"
+    },
+    "workflow_requests": {
+      "type": [
+        "array",
+        "object",
+        "null"
+      ],
+      "description": "legacy v3"
+    },
+    "legacy": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "прочие поля v3, сохранённые при миграции без интерпретации"
+    },
+    "parent_change": {
+      "type": "string",
+      "description": "родительский change для подчинённых пакетов"
+    }
+  }
+}

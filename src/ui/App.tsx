@@ -66,6 +66,17 @@ const tabs = [
   ["inventory", "Имущество"],
   ["magic", "Магия"],
 ];
+/** Шапка создания: название этапа вместо «шаг N из 5». */
+export function creationMetaText(c: Character, step: number) {
+  return [
+    `Создание персонажа · ${steps[step]}`,
+    ...(ageDetermined(c) ? [ageText(c.age)] : []),
+    ...(originDetermined(c)
+      ? [`${origins[c.generation.origin].name.toLowerCase()} происхождение`]
+      : []),
+    ...(c.generation.manual ? ["ручной режим по решению Рефери"] : []),
+  ].join(" · ");
+}
 function initialTheme() {
   try {
     return localStorage.getItem(THEME_KEY) ?? "dark";
@@ -408,18 +419,7 @@ export function App() {
                 </h1>
                 <p className="character-meta">
                   {c.mode === "creation"
-                    ? [
-                        `Создание персонажа · шаг ${step + 1} из ${steps.length}`,
-                        ...(ageDetermined(c) ? [ageText(c.age)] : []),
-                        ...(originDetermined(c)
-                          ? [
-                              `${origins[c.generation.origin].name.toLowerCase()} происхождение`,
-                            ]
-                          : []),
-                        ...(c.generation.manual
-                          ? ["ручной режим по решению Рефери"]
-                          : []),
-                      ].join(" · ")
+                    ? creationMetaText(c, step)
                     : [
                         ageText(c.age),
                         `${origins[c.generation.origin].name.toLowerCase()} происхождение`,

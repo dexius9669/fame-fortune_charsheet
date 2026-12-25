@@ -17,10 +17,11 @@ export function LoadSummary({
   const personal = movement(c);
   // Всадник со снаряжением — только животное или транспорт.
   const riding = c.companions.filter((x) => !personCarrier(x.kind) && x.rider);
+  const visibleCompanions = c.mode === "creation" ? [] : c.companions;
   return (
     <div
       className="inventory-load-summary shop-summary"
-      aria-label="Нагрузка носильщиков"
+      aria-label={c.mode === "creation" ? "Нагрузка" : "Нагрузка носильщиков"}
     >
       <strong aria-label="Бюджет и нагрузка">
         {formatMoney(moneyValue(c.money))}
@@ -39,21 +40,23 @@ export function LoadSummary({
             : (c.companions.find((x) => x.id === destination)?.name ??
               "При себе")}
       </span>
-      <details className="carrier-summary">
-        <summary>Носильщики · {c.companions.length}</summary>
-        {carrierLoads(c).map((x) => (
-          <p key={x.id}>
-            {x.name}:{" "}
-            {personCarrier(x.kind)
-              ? porterLoadText(x)
-              : `${x.load}/${x.capacity} · ${burdenName(x.rank, x.encumbranceName)}`}
-            {x.present ? "" : " · вне отряда"}
-          </p>
-        ))}
-      </details>
+      {c.mode !== "creation" && (
+        <details className="carrier-summary">
+          <summary>Носильщики · {c.companions.length}</summary>
+          {carrierLoads(c).map((x) => (
+            <p key={x.id}>
+              {x.name}:{" "}
+              {personCarrier(x.kind)
+                ? porterLoadText(x)
+                : `${x.load}/${x.capacity} · ${burdenName(x.rank, x.encumbranceName)}`}
+              {x.present ? "" : " · вне отряда"}
+            </p>
+          ))}
+        </details>
+      )}
       <details>
         <summary>Из чего складывается Нагрузка</summary>
-        {[{ id: "self", name: "При себе" }, ...c.companions].map((x) => (
+        {[{ id: "self", name: "При себе" }, ...visibleCompanions].map((x) => (
           <div key={x.id}>
             <b>{x.name}</b>
             <ul>

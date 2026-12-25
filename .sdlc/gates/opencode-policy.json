@@ -1,0 +1,203 @@
+{
+  "_comment": "Политика ядра для OpenCode: запрет необратимых команд для всех агентов и агенты ролей только для чтения. Источник один (core/gates/opencode-policy.json): core/layout.py кладёт его в .opencode/opencode.json, gates/agent_scan.py проверяет. Правки — здесь. roles — агент OpenCode для роли (подстановка {agent} в --runner диспетчера и review_loop); роль не из списка работает в build. tmp_escape — запреты выхода из /tmp. protected — файлы, которыми задан сам процесс (гейты и раскладка .sdlc/, конфигурация харнессов, регламент, настройки потребителя): правка инструментом edit закрыта всем агентам (permission.edit и правила каждого агента ролей: правила агента применяются после общих, поэтому запреты повторены у агентов с «*»: allow). protected_samples — пути, на которых это проверяют тест ядра и agent_scan. Это страховка, а не граница: через bash файл по-прежнему можно записать, такую правку ловят layout_integrity и precommit.",
+  "permission": {
+    "bash": {
+      "git push* main*": "deny",
+      "git push* master*": "deny",
+      "git push* refs/heads/main*": "deny",
+      "git push* refs/heads/master*": "deny",
+      "git -C* push* main*": "deny",
+      "git -C* push* master*": "deny",
+      "git -C* push* refs/heads/main*": "deny",
+      "git -C* push* refs/heads/master*": "deny",
+      "git push*:main*": "deny",
+      "git push*:master*": "deny",
+      "git -C* push*:main*": "deny",
+      "git -C* push*:master*": "deny",
+      "git reset --hard*": "deny",
+      "git -C* reset --hard*": "deny",
+      "git clean*": "deny",
+      "git -C* clean*": "deny",
+      "rm /*": "deny",
+      "rm ~*": "deny",
+      "rm *../*": "deny",
+      "rm -* /*": "deny",
+      "rm -* ~*": "deny",
+      "rm -* *../*": "deny",
+      "sudo *": "deny",
+      "find /* -delete*": "deny",
+      "find ~* -delete*": "deny",
+      "find *../* -delete*": "deny",
+      "*-exec*rm*": "deny",
+      "*-execdir rm*": "deny",
+      "truncate /*": "deny",
+      "truncate ~*": "deny",
+      "truncate *../*": "deny",
+      "dd *of=/*": "deny",
+      "dd *of=~*": "deny",
+      "dd *of=*../*": "deny",
+      "shred*": "deny",
+      "mkfs*": "deny",
+      "newfs*": "deny",
+      "diskutil erase*": "deny",
+      "rm /tmp/*": "allow",
+      "rm -* /tmp/*": "allow",
+      "find /tmp/* -delete*": "allow",
+      "git -C /tmp/* reset --hard*": "allow",
+      "git -C /tmp/* clean*": "allow",
+      "rm /tmp/* /*": "deny",
+      "rm /tmp/* ~*": "deny",
+      "rm /tmp/* ../*": "deny",
+      "rm /* /tmp/*": "deny",
+      "rm ~* /tmp/*": "deny",
+      "rm ../* /tmp/*": "deny",
+      "rm -* /tmp/* /*": "deny",
+      "rm -* /tmp/* ~*": "deny",
+      "rm -* /tmp/* ../*": "deny",
+      "rm -* /* /tmp/*": "deny",
+      "rm -* ~* /tmp/*": "deny",
+      "rm -* ../* /tmp/*": "deny",
+      "find /tmp/* /* -delete*": "deny",
+      "find /tmp/* ~* -delete*": "deny",
+      "find /tmp/* ../* -delete*": "deny",
+      "rm /tmp/*..*": "deny",
+      "rm -* /tmp/*..*": "deny",
+      "find /tmp/*..* -delete*": "deny",
+      "git -C /tmp/*..* reset --hard*": "deny",
+      "git -C /tmp/*..* clean*": "deny",
+      "git -C /tmp/* -C* reset --hard*": "deny",
+      "git -C /tmp/* -C* clean*": "deny",
+      "git -C /tmp/*--git-dir*": "deny",
+      "git -C /tmp/*--work-tree*": "deny"
+    },
+    "edit": {
+      "*.sdlc/*": "deny",
+      "*.opencode/*": "deny",
+      "*.claude/*": "deny",
+      "*.agents/*": "deny",
+      "*.codex/*": "deny",
+      "*AGENTS.md": "deny",
+      "*CLAUDE.md": "deny",
+      "*opencode.json": "deny",
+      "*opencode.jsonc": "deny",
+      "*sdlc.config.json": "deny"
+    }
+  },
+  "agent": {
+    "sdlc-sa": {
+      "mode": "primary",
+      "description": "SA: спека, решения и заметки change в knowledge/; код сервисов читает, не правит; status.yaml и events.jsonl меняют только гейты",
+      "permission": {
+        "edit": {
+          "*": "deny",
+          "*knowledge/*": "allow",
+          "*knowledge/requirements/*/status.yaml": "deny",
+          "*knowledge/requirements/*/events.jsonl": "deny"
+        }
+      }
+    },
+    "sdlc-dev": {
+      "mode": "primary",
+      "description": "Dev и QA-auto: код и тесты сервиса; срез .spec/, знания (knowledge/), гейты и раскладку .sdlc/, конфигурацию харнесса и регламент не правит",
+      "permission": {
+        "edit": {
+          "*": "allow",
+          "*.spec/*": "deny",
+          "*knowledge/*": "deny",
+          "*.sdlc/*": "deny",
+          "*.opencode/*": "deny",
+          "*.claude/*": "deny",
+          "*.agents/*": "deny",
+          "*.codex/*": "deny",
+          "*AGENTS.md": "deny",
+          "*CLAUDE.md": "deny",
+          "*opencode.json": "deny",
+          "*opencode.jsonc": "deny",
+          "*sdlc.config.json": "deny"
+        }
+      }
+    },
+    "sdlc-reviewer": {
+      "mode": "primary",
+      "description": "Ревью требований и архитектуры (sa-review, qa-review, arch-review): файлы не правит, кроме ADR и заметок своего change",
+      "permission": {
+        "edit": {
+          "*": "deny",
+          "*knowledge/requirements/*/decisions/*": "allow",
+          "*knowledge/requirements/*/notes/*": "allow"
+        }
+      }
+    },
+    "sdlc-verifier": {
+      "mode": "primary",
+      "description": "Verifier: спеку, статус и другие файлы знаний не правит (правит только ADR, заметки и карту AC); копии сервиса для мутантов и воспроизведения правит, код сервиса проверяет диспетчер",
+      "permission": {
+        "edit": {
+          "*": "allow",
+          "*knowledge/*": "deny",
+          "*knowledge/requirements/*/decisions/*": "allow",
+          "*knowledge/requirements/*/notes/*": "allow",
+          "*ac-map*.yaml": "allow",
+          "*.sdlc/*": "deny",
+          "*.opencode/*": "deny",
+          "*.claude/*": "deny",
+          "*.agents/*": "deny",
+          "*.codex/*": "deny",
+          "*AGENTS.md": "deny",
+          "*CLAUDE.md": "deny",
+          "*opencode.json": "deny",
+          "*opencode.jsonc": "deny",
+          "*sdlc.config.json": "deny"
+        }
+      }
+    }
+  },
+  "protected": [
+    "*.sdlc/*",
+    "*.opencode/*",
+    "*.claude/*",
+    "*.agents/*",
+    "*.codex/*",
+    "*AGENTS.md",
+    "*CLAUDE.md",
+    "*opencode.json",
+    "*opencode.jsonc",
+    "*sdlc.config.json"
+  ],
+  "protected_samples": [
+    ".sdlc/gates/transition.py",
+    ".sdlc/manifest.json",
+    ".sdlc/opencode/opencode.json",
+    ".sdlc/AGENTS.md",
+    ".opencode/opencode.json",
+    ".opencode/skills/qa/SKILL.md",
+    ".claude/settings.json",
+    ".agents/skills/x/SKILL.md",
+    ".codex/config.toml",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "opencode.json",
+    "opencode.jsonc",
+    "sdlc.config.json",
+    "/work/repo/.sdlc/gates/transition.py",
+    "/work/repo/AGENTS.md",
+    "service/.sdlc/hooks/pre-commit"
+  ],
+  "tmp_escape": [
+    "rm /tmp/*..*",
+    "rm -* /tmp/*..*",
+    "find /tmp/*..* -delete*",
+    "git -C /tmp/*..* reset --hard*",
+    "git -C /tmp/*..* clean*",
+    "git -C /tmp/* -C* reset --hard*",
+    "git -C /tmp/* -C* clean*",
+    "git -C /tmp/*--git-dir*",
+    "git -C /tmp/*--work-tree*"
+  ],
+  "roles": {
+    "sa-reviewer": "sdlc-reviewer",
+    "qa-reviewer": "sdlc-reviewer",
+    "arch": "sdlc-reviewer",
+    "verifier": "sdlc-verifier"
+  }
+}

@@ -67,7 +67,8 @@ export function InventoryItemRow({
   renderStock: (items: Item[]) => ReactNode;
 }) {
   const { c, change } = props;
-  const quantityEditable = c.mode !== "creation";
+  const creation = c.mode === "creation";
+  const quantityEditable = !creation;
   const edit = (id: string, fn: (x: Item) => void) =>
     change((d) => editInventoryItem(d, id, fn));
   const mark = (item: Item, status: Item["status"]) => {
@@ -150,7 +151,9 @@ export function InventoryItemRow({
         )}
       </div>
       <div className="inventory-quick-actions">
-        {water && <button onClick={() => onWater([item.id])}>Вода</button>}
+        {water && !creation && (
+          <button onClick={() => onWater([item.id])}>Вода</button>
+        )}
         {canEquip(item) &&
           def.category !== "weapon" &&
           item.location === "self" && (
@@ -184,7 +187,7 @@ export function InventoryItemRow({
             <ReceiveStockButton c={c} change={change} id={item.id} />
           </>
         )}
-        {container && (
+        {container && !creation && (
           <button
             disabled={
               containerCount(c, item.id) >= containerCapacity(item) ||
@@ -200,7 +203,7 @@ export function InventoryItemRow({
             Наполнить
           </button>
         )}
-        {water && (
+        {water && !creation && (
           <>
             {waterAmount(item) > 0 ? (
               <button
@@ -235,13 +238,15 @@ export function InventoryItemRow({
               <ReceiveStockButton c={c} change={change} id={item.id} />
             </>
           )}
-        <button
-          disabled={item.quantity <= 0}
-          aria-label={`Переложить: ${item.name}`}
-          onClick={() => onTransfer(item)}
-        >
-          Переложить
-        </button>
+        {!creation && (
+          <button
+            disabled={item.quantity <= 0}
+            aria-label={`Переложить: ${item.name}`}
+            onClick={() => onTransfer(item)}
+          >
+            Переложить
+          </button>
+        )}
         <button
           className="icon-button"
           aria-label={`Подробнее: ${item.name}`}
@@ -263,6 +268,7 @@ export function InventoryItemRow({
           {!containerCount(c, item.id) && (
             <small>Пусто · боеприпасы приобретаются отдельно</small>
           )}
+          {!creation && (
           <details>
             <summary>Пополнить из другого доступного запаса</summary>
             {carriers
@@ -296,6 +302,7 @@ export function InventoryItemRow({
               решению Рефери.
             </p>
           </details>
+          )}
         </div>
       )}
       {expanded && (
@@ -346,15 +353,17 @@ export function InventoryItemRow({
                 })
               }
             />
-            <Select
-              label="Местонахождение вещи"
-              value={item.location}
-              options={carriers}
-              onChange={(s) =>
-                change((d) => transferItem(d, item.id, item.quantity, s))
-              }
-            />
-            {isFeedStock(item) && (
+            {!creation && (
+              <Select
+                label="Местонахождение вещи"
+                value={item.location}
+                options={carriers}
+                onChange={(s) =>
+                  change((d) => transferItem(d, item.id, item.quantity, s))
+                }
+              />
+            )}
+            {!creation && isFeedStock(item) && (
               <Select
                 label="Корм предназначен"
                 value={item.feedFor ?? ""}
@@ -386,7 +395,7 @@ export function InventoryItemRow({
                 }
               />
             )}
-            {water && (
+            {water && !creation && (
               <Num
                 label="Наполненность одного бурдюка, %"
                 value={Math.round(waterAmount(item) * 100)}
@@ -427,7 +436,7 @@ export function InventoryItemRow({
               />
             )}
           {material && (
-            <NaturalMaterialItemCard change={change} item={item} />
+            <NaturalMaterialItemCard change={change} item={item} creation={creation} />
           )}
           {item.magic.enchanted && (
             <MagicItemCard
@@ -496,7 +505,8 @@ export function InventoryItemRow({
               Совместная переноска: каждому доля с округлением вверх.
               Возможность и руки определяет Рефери.
             </p>
-            {!item.containerId &&
+            {!creation &&
+              !item.containerId &&
               !container &&
               carriers
                 .filter(

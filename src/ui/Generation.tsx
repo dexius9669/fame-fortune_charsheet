@@ -22,7 +22,7 @@ import {
   inheritanceAgeMismatchMessage,
   missingTraits,
   originDetermined,
-  quality,
+  qualityLabel,
   restoreInheritanceAge,
   rollAge,
   rollOrigin,
@@ -46,6 +46,11 @@ import {
   plural,
 } from "./text";
 
+/** Склонение «потеря N пункта/пунктов» на шаге «Происхождение». */
+export function lossPlural(n: number) {
+  return plural(n, "пункта", "пункта", "пунктов", "пункта");
+}
+
 export function TraitStep(props: ScreenProps) {
   const { c, change } = props,
     current = scores(c);
@@ -54,21 +59,6 @@ export function TraitStep(props: ScreenProps) {
     manual = c.generation.manual,
     // C01: an incomplete set keeps the manual adjudication path visible.
     openManual = rolled.length > 0 && missing.length > 0 && !manual;
-  const describe = (t: Trait, value: number) => {
-    const base = quality(value);
-    if (base === "Выдающееся")
-      return t === "mind"
-        ? "Выдающийся"
-        : t === "health"
-          ? "Выдающееся"
-          : "Выдающаяся";
-    if (t === "health") return base;
-    if (t === "mind")
-      return base.endsWith("кое")
-        ? `${base.slice(0, -3)}кий`
-        : `${base.slice(0, -2)}ый`;
-    return base.replace(/ое$/, "ая");
-  };
   return (
     <>
       <Section title="С чего начинается искатель приключений">
@@ -140,7 +130,7 @@ export function TraitStep(props: ScreenProps) {
                           )}
                         </td>
                         <td>
-                          {manual || roll ? describe(t, current[t]) : "—"}
+                          {manual || roll ? qualityLabel(t, current[t]) : "—"}
                         </td>
                       </tr>
                     );
@@ -319,12 +309,8 @@ export function OriginStep(props: ScreenProps) {
               <p className="hint">
                 {`${ageText(c.generation.baseAge * 2)} · ${formatTerm(
                   educationTerm(doubled),
-                )} · потеря ${numberText(doubledLoss)} ${plural(
+                )} · потеря ${numberText(doubledLoss)} ${lossPlural(
                   doubledLoss,
-                  "пункта",
-                  "пунктов",
-                  "пунктов",
-                  "пункта",
                 )} · проверка наследства`}
               </p>
             ) : (

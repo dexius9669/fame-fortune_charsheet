@@ -72,8 +72,13 @@ const logisticsSummary = (c: Character) =>
 
 describe("S01: карточка животного и сводка припасов не зависят от половинной нормы", () => {
   it("вода коня в карточке — по его потребности при обеих нормах", () => {
-    const full = plain(carriers(camp()));
-    const half = plain(carriers(halfNorm(camp())));
+    // Полная карточка животного — кампанийный вид; в создании карточка краткая.
+    const fullC = camp();
+    fullC.mode = "campaign";
+    const halfC = halfNorm(camp());
+    halfC.mode = "campaign";
+    const full = plain(carriers(fullC));
+    const half = plain(carriers(halfC));
     for (const text of [full, half]) {
       expect(text).toContain("Вода 5 бурдюков в сутки");
       expect(text).not.toContain("10 бурдюков");

@@ -1,0 +1,182 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Evidence event v1",
+  "description": "Одна строка requirements/<id>/events.jsonl. Файл append-only. Всё, что меняет состояние change или подтверждает прохождение гейта, записывается событием со ссылкой на артефакт и его хэш.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "event_id",
+    "change_id",
+    "kind",
+    "occurred_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "event_id": {
+      "type": "string",
+      "minLength": 3,
+      "description": "уникален в пределах change: <change>/<источник>/<NNN>"
+    },
+    "change_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "status-transition",
+        "gate-result",
+        "verdict",
+        "artifact-published",
+        "stop",
+        "note",
+        "review-round",
+        "role-run"
+      ]
+    },
+    "occurred_at": {
+      "type": "string",
+      "description": "ISO-8601 с зоной"
+    },
+    "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": [
+            "sa",
+            "sa-reviewer",
+            "qa-reviewer",
+            "arch",
+            "dev",
+            "qa-auto",
+            "verifier",
+            "tl",
+            "system"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "agent": {
+          "type": "boolean",
+          "description": "true — действие выполнил агент, false — человек лично"
+        }
+      }
+    },
+    "stage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to": {
+          "type": "string"
+        }
+      }
+    },
+    "gate_id": {
+      "type": "string"
+    },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "pass",
+        "fail",
+        "unknown",
+        "stop"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "hashes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "spec_sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "slice_checksum": {
+          "type": "string"
+        },
+        "producer_commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{7,40}$"
+        },
+        "artifact_sha256": {
+          "type": "string"
+        },
+        "intake_sha256": {
+          "type": "string",
+          "description": "role-run SA: пакет входа, с которым сессия сверила спеку"
+        }
+      }
+    },
+    "refs": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "внешние ссылки: задача, MR, pipeline, документ",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "array",
+          "number",
+          "null"
+        ]
+      }
+    },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "input_tokens": {
+          "type": "integer"
+        },
+        "output_tokens": {
+          "type": "integer"
+        },
+        "cached_tokens": {
+          "type": "integer"
+        },
+        "reasoning_tokens": {
+          "type": "integer"
+        },
+        "cost": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string"
+        }
+      }
+    },
+    "source": {
+      "type": "string",
+      "description": "откуда событие: gates/transition, status.yaml#history, git-log status.yaml"
+    },
+    "trust": {
+      "type": "string",
+      "enum": [
+        "recorded",
+        "reconstructed"
+      ],
+      "default": "recorded",
+      "description": "reconstructed — восстановлено из истории git при миграции, не из журнала"
+    }
+  }
+}

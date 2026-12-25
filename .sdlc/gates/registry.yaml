@@ -1,0 +1,159 @@
+# Реестр обвязки ядра: что процесс добавляет поверх модели и на каком основании.
+# Проверяет и превращает в таблицу docs/v4/README.md скрипт core/registry.py (он же следит, что реестр полон).
+#
+# kind     boundary   — граница: правило процесса или безопасности. От силы модели не зависит, со сменой модели не удаляется.
+#          assumption — предположение о модели: «без этой подсказки модель делает хуже». Перепроверяется, устаревшее удаляется.
+#          tool       — инструмент или библиотека: ничего не запрещает и ничего не предполагает.
+# mode     blocking — без pass следующий шаг закрыт; advisory — показывает, но не блокирует; tool — вызывается по необходимости.
+# proof    incident — нужность показал сбой (где — в evidence); pilot — применялся на пилоте, сравнения «без него» не было;
+#          design — принято при проектировании, сбоем не подтверждалось; none — не проверялось.
+# recheck  когда пересмотреть: never у границ, model-change у предположений или своё условие.
+# assumes  у предположений: что именно модель делает хуже без этой подсказки.
+gates:
+  ac_map: {kind: boundary, mode: blocking, proof: incident, recheck: 'при смене модели: эпизоды без гейта',
+    evidence: 'Verifier поставил pass, а теги AC стояли на тестах соседних сценариев; текстовое правило не отделило сценарий от соседнего, карта «AC → тест» удерживает привязку'}
+  agent_scan: {kind: boundary, mode: blocking, proof: design, recheck: never,
+    evidence: 'статическая проверка агентной конфигурации репозитория: секреты, скрытые инструкции, опасные команды, целость политики ядра'}
+  catalog_freshness: {kind: boundary, mode: advisory, proof: incident, recheck: never,
+    evidence: 'снимки OpenAPI каталога отставали от целевой ветки сервиса на несколько коммитов, роли читали устаревший вход; сверка ловит расхождение'}
+  changelib: {kind: tool, mode: tool, proof: design, recheck: never, evidence: 'чтение и запись артефактов change'}
+  check_receipt: {kind: tool, mode: tool, proof: design, recheck: 'при изменении среды или состава испытаний',
+    evidence: 'проверенный SHA сервиса, хэши требований и профиля, команда, бинарник и исполненный JUnit определяют пригодность повторного использования'}
+  config_check: {kind: boundary, mode: blocking, proof: design, recheck: never,
+    evidence: 'проверка реестров репозитория знаний: registry.yaml, team.yaml и каталога catalog/'}
+  consumer: {kind: boundary, mode: tool, proof: design, recheck: never,
+    evidence: 'настройки потребителя sdlc.config.json: профили самостоятельности переходов; без ключа все решения людей обязательны'}
+  contract_slice: {kind: tool, mode: tool, proof: design, recheck: never, evidence: 'срез операции OpenAPI для ТЗ'}
+  coverage_report: {kind: tool, mode: advisory, proof: design, recheck: never, evidence: 'диагностика покрытия контрактов и AC'}
+  dispatch: {kind: boundary, mode: tool, proof: none, recheck: 'после первого боевого такта',
+    evidence: 'автозапуск ролей только в пределах лимитов: здоровье, маршруты, параллелизм, очередь людей, бюджет прогонов, аренда; перенос результата без затирания правок и чужих записей журнала'}
+  export_changes: {kind: tool, mode: tool, proof: design, recheck: 'удалить после ухода с v3',
+    evidence: 'перенос знаний из changes/ в независимую раскладку knowledge/'}
+  floor_guard: {kind: boundary, mode: blocking, proof: pilot, recheck: never,
+    evidence: 'трассировка засчитывает выполненный тест, но не видит отключённого соседа и подавленного линтера; гейт нашёл подавление линтера в тесте'}
+  flow_observe: {kind: tool, mode: advisory, proof: pilot, recheck: never,
+    evidence: 'наблюдение отклонений по журналу change и очереди: два вердикта одной попытки — повтор ревью, идущая роль — отклонение'}
+  knowledge_mirror: {kind: boundary, mode: blocking, proof: design, recheck: 'удалить после ухода с v3',
+    evidence: 'зеркало change из changes/ руками не правится: иначе два источника требований'}
+  known_failures: {kind: boundary, mode: blocking, proof: incident, recheck: never,
+    evidence: 'падение, которое есть и на базовой ветке, принималось за дефект правки'}
+  layout_integrity: {kind: boundary, mode: blocking, proof: design, recheck: never,
+    evidence: 'раскладка .sdlc/ и скиллы сверяются с манифестом: ручная правка или лишний файл останавливают проверку'}
+  metrics: {kind: tool, mode: advisory, proof: design, recheck: never, evidence: 'базовая линия процесса из журнала событий'}
+  next_step: {kind: tool, mode: advisory, proof: pilot, recheck: never,
+    evidence: 'оператор сам выбирал роль и писал промпт запуска на каждый шаг; next_step называет следующий переход и исполнителя'}
+  orchestrate: {kind: boundary, mode: tool, proof: design, recheck: 'после непрерывного прогона',
+    evidence: 'устойчивый журнал запусков между процессами, точные входы роли, повторное планирование и остановка на неоднозначном результате'}
+  orchestration_contract: {kind: tool, mode: tool, proof: design, recheck: 'при смене версии контракта',
+    evidence: 'проверка и воспроизводимое чтение наблюдений, решений и попыток без выдачи поручений'}
+  orchestration_goals: {kind: tool, mode: tool, proof: design, recheck: 'при смене версии контракта',
+    evidence: 'проверка готовности целей и отзыва'}
+  orchestration_scheduler: {kind: tool, mode: tool, proof: design, recheck: 'при смене версии политики',
+    evidence: 'теневой выбор совместимых действий с ограничением ожидания и учётом ресурсов'}
+  orchestration_timeline: {kind: tool, mode: tool, proof: design, recheck: 'при смене версии событий',
+    evidence: 'воспроизводимый расчёт интервалов и исходов по журналу поставки'}
+  precommit: {kind: boundary, mode: blocking, proof: incident, recheck: never,
+    evidence: 'журнал только дописывается, статус меняется вместе с событием, срез совпадает с CHECKSUM; decider снимает только решение человека'}
+  release_cut: {kind: boundary, mode: tool, proof: pilot, recheck: never,
+    evidence: 'правило нарезки (ветка-посредник, срок, целевая ветка) проверяется по карточке сервиса; гейт готовит состояние веток и команды'}
+  release_tag: {kind: boundary, mode: blocking, proof: pilot, recheck: never,
+    evidence: 'тег без коммита слияния change и тег не из ветки релиза отклоняются; принят только личным решением TL'}
+  report_copy: {kind: boundary, mode: tool, proof: design, recheck: 'после пилота', evidence: 'независимые контрактные тесты обоих CLI'}
+  retro_delivery: {kind: boundary, mode: tool, proof: design, recheck: never,
+    evidence: 'предложения ретроспективы с адресом «каталог сервиса» проверяются на доставку'}
+  return_review: {kind: tool, mode: tool, proof: design, recheck: never,
+    evidence: 'план проверок исправленного возврата передаётся координатору вне рабочих копий ролей'}
+  review_loop: {kind: boundary, mode: blocking, proof: design, recheck: never,
+    evidence: 'петля SA и ревьюера между агентами: останавливается на решении человека или на лимите раундов'}
+  role_run: {kind: tool, mode: tool, proof: design, recheck: never,
+    evidence: 'прогон роли как событие журнала: расход токенов, длительность и исход сессии из журнала запуска'}
+  slice: {kind: boundary, mode: blocking, proof: pilot, recheck: never,
+    evidence: 'Dev и Verifier работают на одном снимке требований; срез .spec/<id>/<phase>/ с CHECKSUM'}
+  split: {kind: boundary, mode: blocking, proof: pilot, recheck: never,
+    evidence: 'эпик делится на подчинённые change story; спека story собирается из спеки эпика и сверяется побайтно'}
+  target_drift: {kind: boundary, mode: blocking, proof: pilot, recheck: never,
+    evidence: 'целевая ветка ушла вперёд после проверки и задела файлы change — нужен повторный прогон на результате слияния'}
+  template_integrity: {kind: tool, mode: tool, proof: design, recheck: never,
+    evidence: 'канонические отпечатки встроенных шаблонов C4'}
+  testbind: {kind: tool, mode: tool, proof: design, recheck: never,
+    evidence: 'привязка тегов @ac-* к конкретным тестам в исходниках'}
+  textscan: {kind: tool, mode: tool, proof: design, recheck: never,
+    evidence: 'удаление комментариев из исходников с сохранением строковых литералов'}
+  traceability: {kind: boundary, mode: blocking, proof: pilot, recheck: never,
+    evidence: 'каждый AC среза проверен тестом, который реально выполнился и прошёл'}
+  transition: {kind: boundary, mode: blocking, proof: design, recheck: never,
+    evidence: 'машина состояний change: проверка условий входа в стадию и фиксация перехода событием'}
+  validate_knowledge: {kind: boundary, mode: blocking, proof: design, recheck: never,
+    evidence: 'пакет требований, состояние и журнал проверяются по схемам ядра'}
+  verifier_steps: {kind: boundary, mode: blocking, proof: design, recheck: never,
+    evidence: 'шаги Verifier «сравнение с базой» и «мутации» — записи о выполненных командах, а не текст отчёта'}
+skills:
+  arch-review: {kind: assumption, proof: none, recheck: model-change,
+    assumes: 'без осей проверки и явного формата находки архитектурное ревью пропускает границы сервисов и отказы',
+    evidence: 'проект: стадия full-маршрута; отдельного сравнения без скилла не было'}
+  bdd: {kind: assumption, proof: design, recheck: model-change,
+    assumes: 'без процедуры модель пишет сценарии, не связанные с AC среза',
+    evidence: 'проект: формат Gherkin и теги @ac-* из среза'}
+  code-review: {kind: assumption, proof: pilot, recheck: model-change,
+    assumes: 'без процедуры разбор выдаёт замечания без файла, строки и уровня',
+    evidence: 'пилот: используется Verifier; отдельно не проверялся'}
+  codebase-design: {kind: assumption, proof: design, recheck: model-change,
+    assumes: 'без словаря глубоких модулей модель проектирует интерфейсы мелкими и протекающими',
+    evidence: 'проект: общий словарь для скиллов и ролей'}
+  contracts: {kind: assumption, proof: design, recheck: model-change,
+    assumes: 'без процедуры модель меняет API без сверки совместимости и регенерации',
+    evidence: 'проект: сверка OpenAPI и AsyncAPI, регенерация контрактов'}
+  coverage: {kind: assumption, proof: design, recheck: model-change,
+    assumes: 'без описания статического анализа модель путает покрытие с выполненными тестами',
+    evidence: 'проект: диагностика без доказательства выполнения'}
+  dev: {kind: assumption, proof: pilot, recheck: model-change,
+    assumes: 'без порядка шагов модель не проверяет срез, не запускает все задачи с тестами AC и не сверяет целевую ветку',
+    evidence: 'пилот: сервисы реализованы по скиллу; сравнения без скилла не было'}
+  diagnosing-bugs: {kind: assumption, proof: design, recheck: model-change,
+    assumes: 'без цикла диагностики модель угадывает причину вместо воспроизведения',
+    evidence: 'проект: цикл воспроизведения и проверки гипотез'}
+  domain-modeling: {kind: assumption, proof: design, recheck: model-change,
+    assumes: 'без процедуры термины и ADR расходятся с кодом',
+    evidence: 'проект: работа с глоссарием и ADR'}
+  frontend: {kind: assumption, proof: design, recheck: model-change,
+    assumes: 'без правил вёрстки и токенов модель отступает от архитектуры фронтенда',
+    evidence: 'проект: React/TS и дизайн-токены'}
+  go: {kind: assumption, proof: design, recheck: model-change,
+    assumes: 'без карты идиом Go модель переносит шаблоны других стеков',
+    evidence: 'проект: стек Go и типовые библиотеки'}
+  kotlin: {kind: assumption, proof: design, recheck: model-change,
+    assumes: 'без правил Kotlin/JVM модель нарушает локальные соглашения',
+    evidence: 'проект: Kotlin, Gradle, Spring, Kafka'}
+  mutation-testing: {kind: assumption, proof: design, recheck: model-change,
+    assumes: 'без дисциплины мутаций модель останавливается на зелёных тестах',
+    evidence: 'проект: разбор выживших мутантов как находки'}
+  pg-data-architecture: {kind: assumption, proof: pilot, recheck: model-change,
+    assumes: 'проверка на пустой схеме пропускает несовместимость читателей при появлении нового состояния',
+    evidence: 'пилот: разбор состояний и миграций PostgreSQL'}
+  qa: {kind: assumption, proof: pilot, recheck: model-change,
+    assumes: 'без процедуры модель не связывает автотесты с AC и не собирает release-манифест',
+    evidence: 'пилот: план QA и кейсы; стадии in-release и released не пройдены'}
+  qa-spec-review: {kind: assumption, proof: pilot, recheck: model-change,
+    assumes: 'без шага «неверная реализация» модель подтверждает спеку, которую проходит упрощённая реализация',
+    evidence: 'пилот: вопросы к спеке и вердикт qa-review'}
+  retro: {kind: assumption, proof: design, recheck: model-change,
+    assumes: 'без процедуры ретроспектива не находит адреса доставки предложений',
+    evidence: 'проект: предложения с доказательством и адресом'}
+  sa: {kind: assumption, proof: design, recheck: model-change,
+    assumes: 'без процедуры SA пишет спеку без источников и решений',
+    evidence: 'проект: канонический пакет требований по схеме'}
+  sa-review: {kind: assumption, proof: pilot, recheck: model-change,
+    assumes: 'автор спеки не видит её пробелов; ревьюеру с пустым контекстом нужны оси проверки и формат находки',
+    evidence: 'пилот: вердикты fail и вопросы к спеке'}
+  scan-project: {kind: assumption, proof: design, recheck: model-change,
+    assumes: 'без процедуры модель не обновляет context.md и не находит противоречия',
+    evidence: 'проект: глубокий скан репозитория'}
+  semantic-markup: {kind: assumption, proof: design, recheck: model-change,
+    assumes: 'без правил разметки модель пишет код без аннотаций контракта и ссылок на спецификацию',
+    evidence: 'проект: аннотации и sem-tags'}
+  tdd: {kind: assumption, proof: design, recheck: model-change,
+    assumes: 'без цикла red-green модель пишет тесты после кода и не проверяет отказ',
+    evidence: 'проект: тесты по AC и теги @ac-*'}
+  verifier: {kind: assumption, proof: pilot, recheck: model-change,
+    assumes: 'без процедуры независимой проверки модель подтверждает непроверенный код',
+    evidence: 'пилот: независимая проверка diff против снимка'}

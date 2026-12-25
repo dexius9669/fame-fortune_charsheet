@@ -1,0 +1,970 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Requirement package (spec.yaml) v1",
+  "type": "object",
+  "required": [
+    "id",
+    "route"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "description": "change-id = внутренний идентификатор change"
+    },
+    "schema_version": {
+      "type": "string",
+      "const": "1"
+    },
+    "route": {
+      "type": "string",
+      "enum": [
+        "full",
+        "standard",
+        "fast",
+        "story"
+      ],
+      "description": "story — подчинённый пакет одной story эпика: собирается гейтом split, руками не правится"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 5
+    },
+    "why": {
+      "type": "string",
+      "minLength": 20,
+      "description": "постановка проблемы: конкретная и измеримая"
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "services": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "integrations": {
+      "type": "array",
+      "description": "внешние/межсервисные точки, затрагиваемые изменением",
+      "items": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "contract"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "minLength": 1
+          },
+          "to": {
+            "type": "string",
+            "minLength": 1
+          },
+          "contract": {
+            "type": "string",
+            "description": "REST/Kafka/gRPC + имя топика/эндпоинта",
+            "minLength": 1
+          },
+          "api": {
+            "type": "string",
+            "description": "точечная привязка: однозначный operationId или метод и путь, например POST /payments (REST), либо имя топика (Kafka) из каталога registry.yaml contracts",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "phases": {
+      "type": "array",
+      "description": "этапность поставки (full); MVP-фаза обязана быть поставляемой отдельно",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "rationale",
+          "stories"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "MVP / Этап 2 / ..."
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 15,
+            "description": "почему фаза — самостоятельная бизнес-ценность"
+          },
+          "stories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "description": "id story-атомов фазы"
+          }
+        }
+      }
+    },
+    "stories": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "service",
+          "dod"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^s-[a-z0-9-]+$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 10
+          },
+          "service": {
+            "description": "репозиторий реализации; строка или список (мульти-репо story → по Dev Task на каждое)",
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            ]
+          },
+          "feature_toggle": {
+            "type": "string",
+            "description": "имя флага, если поставка под тумблером"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "role",
+                "rights"
+              ],
+              "properties": {
+                "role": {
+                  "type": "string"
+                },
+                "rights": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "ТЗ 3.3: ролевая модель, для ДБО"
+          },
+          "scenario": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "actors",
+              "main"
+            ],
+            "properties": {
+              "actors": {
+                "type": "string"
+              },
+              "precondition": {
+                "type": "string"
+              },
+              "trigger": {
+                "type": "string"
+              },
+              "main": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 5
+                },
+                "description": "шаги основного потока: «Система …», «Клиент …»; happy path"
+              },
+              "alternatives": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "name",
+                    "steps"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "номер от шага развилки и причина, например «3а. Счёт закрыт»"
+                    },
+                    "steps": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              },
+              "result": {
+                "type": "string"
+              }
+            },
+            "description": "ТЗ 3.2 и БТ 3.2: пользовательский сценарий"
+          },
+          "data_changes": {
+            "type": [
+              "string",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "ТЗ 6.1: изменения модели данных этой story"
+          },
+          "dod": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 12
+            },
+            "description": "измеримые критерии"
+          },
+          "acceptance": {
+            "type": "array",
+            "description": "AC с тегами для qa_auto/BDD-трейсабилити",
+            "items": {
+              "type": "object",
+              "required": [
+                "tag",
+                "given",
+                "when",
+                "then"
+              ],
+              "properties": {
+                "tag": {
+                  "type": "string",
+                  "pattern": "^@ac-[a-z0-9-]+$"
+                },
+                "given": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "when": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "then": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "service": {
+                  "description": "Сервис или сервисы story, тестами которых проверяется AC. Без поля AC относится ко всем сервисам story; срез сервиса и трассировка берут только его AC.",
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "depends_on": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^s-[a-z0-9-]+$"
+            },
+            "description": "story этого же пакета, которые должны быть выпущены раньше; учитывается, когда эпик разделён на подчинённые change (гейт split)"
+          }
+        }
+      }
+    },
+    "risks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "rfc": {
+      "type": "string",
+      "description": "путь к RFC в docs/rfc/ (если генерировался)"
+    },
+    "docs": {
+      "type": "object",
+      "description": "ссылки на документы change",
+      "properties": {
+        "business_req": {
+          "type": "string",
+          "description": "URL бизнес-требований"
+        },
+        "tech_specs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "URL ТЗ story-атомов"
+        },
+        "rfc": {
+          "type": "string",
+          "description": "URL RFC"
+        }
+      }
+    },
+    "parent": {
+      "type": [
+        "string",
+        "object"
+      ],
+      "description": "родительский change (для подчинённых пакетов: payments-979-core → payments-979; у пакета одной story — id эпика, ставит гейт split)"
+    },
+    "introduction": {
+      "description": "введение ТЗ/RFC. Строка или четыре движения: context (кто и что делает сегодня), problems (список проблем текущей реализации), proposal (что предлагается, один абзац), legacy (что станет со старым)",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "context",
+            "problems",
+            "proposal"
+          ],
+          "properties": {
+            "context": {
+              "type": "string",
+              "minLength": 20
+            },
+            "problems": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 10
+              }
+            },
+            "proposal": {
+              "type": "string",
+              "minLength": 20
+            },
+            "legacy": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "responsible": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "login"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 3
+        },
+        "login": {
+          "type": "string",
+          "minLength": 3,
+          "description": "логин в Band или myTeam, без @"
+        }
+      },
+      "description": "ответственный за RFC, шапка документа"
+    },
+    "techradar": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "compliant"
+      ],
+      "properties": {
+        "compliant": {
+          "type": "boolean",
+          "description": "стек полностью соответствует корпоративному техрадару"
+        },
+        "ticket": {
+          "type": "string",
+          "description": "тикет SD на включение технологии, обязателен при compliant: false"
+        }
+      },
+      "description": "строка техрадара в шапке RFC"
+    },
+    "criticality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "process",
+        "class",
+        "rationale"
+      ],
+      "properties": {
+        "process": {
+          "type": "string",
+          "description": "технологический процесс по 850-П, например ТПрК11"
+        },
+        "class": {
+          "type": "string",
+          "description": "класс критичности по маппингу wiki 249/381, например Mission Critical"
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 20
+        }
+      },
+      "description": "RFC 5.4: техпроцесс и класс критичности с обоснованием"
+    },
+    "security": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ticket": {
+          "type": "string",
+          "description": "тикет ИБ (SHC), строка «Информационная безопасность» в согласованиях"
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 10
+          },
+          "description": "требования ИБ из согласованного тикета, дословно (RFC 5.3)"
+        },
+        "residual_risks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "risk",
+              "measures",
+              "status"
+            ],
+            "properties": {
+              "risk": {
+                "type": "string",
+                "minLength": 10
+              },
+              "measures": {
+                "type": "string",
+                "minLength": 5
+              },
+              "status": {
+                "type": "string",
+                "minLength": 3
+              }
+            }
+          },
+          "description": "RFC 4.5: оставшиеся риски ИБ"
+        }
+      },
+      "description": "ИБ: тикет, требования, остаточные риски"
+    },
+    "goals": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 15
+      },
+      "description": "RFC 3.1: измеримые результаты, по одному на пункт"
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "participant",
+          "tasks"
+        ],
+        "properties": {
+          "participant": {
+            "type": "string",
+            "minLength": 2
+          },
+          "tasks": {
+            "type": "string",
+            "minLength": 10
+          }
+        }
+      },
+      "description": "RFC 3.2: задачи по участникам, включая инфраструктуру и смежные команды"
+    },
+    "constraints": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "technological": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "architectural": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "organizational": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "regulatory": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "с номерами законов и нормативных актов"
+        }
+      },
+      "description": "RFC 4.1–4.4: ограничения по видам; общие допущения остаются в assumptions"
+    },
+    "nfr": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "type": "string",
+          "minLength": 20,
+          "description": "базовые значения с источником"
+        },
+        "assumptions": {
+          "type": "string",
+          "description": "допущения расчёта"
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "now",
+              "target"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "now": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "target": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "source": {
+                "type": "string",
+                "description": "откуда число или ссылка на RFC-источник требования"
+              }
+            }
+          }
+        },
+        "resources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "component",
+              "resources"
+            ],
+            "properties": {
+              "component": {
+                "type": "string"
+              },
+              "resources": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "description": "RFC 5.2: модель расчёта нагрузки, таблица сейчас/цель, ресурсы"
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "description",
+          "drawbacks",
+          "decision"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 3
+          },
+          "description": {
+            "type": "string",
+            "minLength": 10
+          },
+          "advantages": {
+            "type": "string"
+          },
+          "drawbacks": {
+            "type": "string",
+            "minLength": 5
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "chosen",
+              "rejected"
+            ]
+          },
+          "rationale": {
+            "type": "string",
+            "description": "причина выбора или отклонения"
+          }
+        }
+      },
+      "description": "RFC 6.4: рассмотренные варианты, только реальные; включая «ничего не делать», если рассматривали"
+    },
+    "evolution": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 10
+      },
+      "description": "RFC 7: планы по развитию"
+    },
+    "requests": {
+      "type": "array",
+      "description": "постановки смежным командам (межпродуктовые инициативы); задача в их проекте создаётся только после подтверждения адресата человеком",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "team",
+          "title",
+          "goal",
+          "requirements",
+          "acceptance"
+        ],
+        "properties": {
+          "team": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "description": "ключ команды из team.yaml"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 10,
+            "description": "«<продукт>: <глагол> …»"
+          },
+          "goal": {
+            "type": "string",
+            "minLength": 20
+          },
+          "if_not": {
+            "type": "string"
+          },
+          "boundaries": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string"
+          },
+          "requirements": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 10
+            },
+            "description": "поведение и правила, не API"
+          },
+          "acceptance": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 10
+            }
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "result": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "addressee": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "product": {
+                "type": "string"
+              },
+              "contacts": {
+                "type": "string",
+                "description": "PM/TL, контакт не назначается исполнителем"
+              },
+              "confirmed": {
+                "type": "boolean",
+                "description": "адресат подтверждён человеком; без этого задача остаётся черновиком"
+              }
+            }
+          },
+          "decision": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]{3}$",
+            "description": "ADR kind external-confirmation, из которого выросла постановка"
+          }
+        }
+      }
+    },
+    "business": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "owner"
+      ],
+      "properties": {
+        "owner": {
+          "type": "string",
+          "description": "бизнес-заказчик; без него БТ не публикуется"
+        },
+        "stakeholders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mockups": {
+          "type": "string",
+          "description": "ссылка на макеты"
+        },
+        "success_metrics": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 10
+          }
+        },
+        "as_is": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 5
+          },
+          "description": "шаги процесса как есть, по подтверждённому снимку"
+        },
+        "to_be": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 5
+          },
+          "description": "шаги целевого процесса"
+        },
+        "reporting": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "description"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "description": "БТ: вход бизнес-заказчика; документ генерируется только при наличии"
+    },
+    "solution": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "описание решения по разделам (для генерации ТЗ/RFC)"
+    },
+    "impact": {
+      "description": "RFC 9: влияние недоступности. Строка или таблица сценариев: scenario (какой компонент или зависимость недоступны), effect (влияние на процесс и клиента), response (реагирование), step (номер сообщения диаграммы, которое отказывает)",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scenario",
+              "effect",
+              "response"
+            ],
+            "properties": {
+              "scenario": {
+                "type": "string",
+                "minLength": 5
+              },
+              "effect": {
+                "type": "string",
+                "minLength": 5
+              },
+              "response": {
+                "type": "string",
+                "minLength": 5
+              },
+              "step": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "rollout": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "plan": {},
+        "rollback": {}
+      },
+      "description": "план выкатки и откат"
+    },
+    "glossary": {
+      "type": [
+        "array",
+        "string",
+        "null"
+      ],
+      "description": "термины change; постоянный глоссарий — knowledge/glossary.md"
+    },
+    "normative_inputs": {
+      "type": "array",
+      "items": {},
+      "description": "нормативные источники требований: документы, задачи, контракты"
+    },
+    "baseline": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "закреплённая база: версии контрактов/сервисов, от которых считается change"
+    },
+    "out_of_scope": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "явно исключённое из объёма"
+    },
+    "applicability": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "раздел → used | not_used | need_clarification"
+    },
+    "metrics": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "что меряем и на каком дашборде"
+    },
+    "alerts": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "условия срабатывания, человеческим языком"
+    },
+    "verifications": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "регулярные сверки по процессу"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "route": {
+            "enum": [
+              "full",
+              "standard"
+            ]
+          }
+        },
+        "required": [
+          "route"
+        ]
+      },
+      "then": {
+        "required": [
+          "title",
+          "why",
+          "services",
+          "stories"
+        ]
+      }
+    }
+  ],
+  "additionalProperties": false,
+  "description": "Пакет требований change: spec.yaml"
+}

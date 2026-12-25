@@ -36,7 +36,8 @@ export function InventoryStockGroup({
   renderItem: (item: Item) => ReactNode;
 }) {
   const { c, change } = props;
-  const quantityEditable = c.mode !== "creation";
+  const creation = c.mode === "creation";
+  const quantityEditable = !creation;
   const first = group[0],
     quantity = group.reduce((n, x) => n + x.quantity, 0),
     ids = group.map((x) => x.id),
@@ -81,14 +82,18 @@ export function InventoryStockGroup({
         )}
       </div>
       <div className="inventory-quick-actions">
-        {water && <button onClick={() => onWater(ids)}>Вода</button>}
-        <button
-          onClick={() => {
-            onTransfer(ids, quantity);
-          }}
-        >
-          Переложить
-        </button>
+        {water && !creation && (
+          <button onClick={() => onWater(ids)}>Вода</button>
+        )}
+        {!creation && (
+          <button
+            onClick={() => {
+              onTransfer(ids, quantity);
+            }}
+          >
+            Переложить
+          </button>
+        )}
         {quantityEditable && (groupAmmo || groupConsumable) && (
           <>
             <button
