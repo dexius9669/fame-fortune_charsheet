@@ -309,13 +309,9 @@ test("браузерный сценарий девяти разных персо
         .click();
       await assertNoOverflow(page);
     }
-    await page
-      .getByRole("button", { name: "Включить светлую тему", exact: true })
-      .click();
-    await assertNoOverflow(page);
-    await page
-      .getByRole("button", { name: "Включить тёмную тему", exact: true })
-      .click();
+    await expect(
+      page.getByRole("button", { name: /Включить .* тему/ }),
+    ).toHaveCount(0);
   }
   await page.reload();
   await expect(
@@ -384,19 +380,8 @@ test("большой лист и длинные русские строки", as
   await importCharacter(page, c, "character.json");
   await page.getByRole("button", { name: "Имущество", exact: true }).click();
   await assertNoOverflow(page);
-  await page
-    .getByRole("button", { name: "Включить светлую тему", exact: true })
-    .click();
-  await assertNoOverflow(page);
   await page.screenshot({
-    path: testInfo.outputPath("large-light.png"),
-    fullPage: true,
-  });
-  await page
-    .getByRole("button", { name: "Включить тёмную тему", exact: true })
-    .click();
-  await page.screenshot({
-    path: testInfo.outputPath("large-dark.png"),
+    path: testInfo.outputPath("large.png"),
     fullPage: true,
   });
 });

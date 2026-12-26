@@ -25,7 +25,6 @@ import {
 import { healthStatus } from "../engine/equipment";
 import {
   STORAGE_KEY,
-  THEME_KEY,
   download,
   exportCharacter,
   filename,
@@ -77,13 +76,6 @@ export function creationMetaText(c: Character, step: number) {
     ...(c.generation.manual ? ["ручной режим по решению Рефери"] : []),
   ].join(" · ");
 }
-function initialTheme() {
-  try {
-    return localStorage.getItem(THEME_KEY) ?? "dark";
-  } catch {
-    return "dark";
-  }
-}
 type PendingSheetAction = "new" | "blank" | "clear";
 function charactersWord(count: number) {
   return count === 1
@@ -101,7 +93,6 @@ export function App() {
   const c = savedState.character;
   const [error, setError] = useState(""),
     [status, setStatus] = useState(""),
-    [theme, setTheme] = useState(initialTheme),
     [tab, setTab] = useState("sheet"),
     [educationMagic, setEducationMagic] = useState(false),
     [dice, setDice] = useState(""),
@@ -165,7 +156,6 @@ export function App() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [savedState.dirty]);
-  document.documentElement.dataset.theme = theme;
   const change = (fn: (draft: Character) => void) => {
     if (!c) return;
     try {
@@ -183,15 +173,6 @@ export function App() {
     }
   };
   const props: ScreenProps = { c: c!, change, notice: setStatus };
-  const toggleTheme = () => {
-    const next = theme === "dark" ? "light" : "dark";
-    setTheme(next);
-    try {
-      localStorage.setItem(THEME_KEY, next);
-    } catch {
-      /* Theme remains available for this visit. */
-    }
-  };
   const appScreen = !c
     ? "sheet"
     : c.mode === "creation"
@@ -315,18 +296,6 @@ export function App() {
               <small>Лист искателя приключений · правила 3.3.22</small>
             </span>
           </a>
-          <div className="header-actions">
-            <button
-              onClick={toggleTheme}
-              aria-label={
-                theme === "dark"
-                  ? "Включить светлую тему"
-                  : "Включить тёмную тему"
-              }
-            >
-              {theme === "dark" ? "☼" : "☾"}
-            </button>
-          </div>
         </header>
         {error && (
           <div className="error-banner" role="alert">
@@ -359,13 +328,18 @@ export function App() {
             )}
             <main id="workspace" className="welcome">
               <div className="welcome-title">
-                <p className="eyebrow">Начало приключения</p>
-                <h1>Слава ещё впереди.</h1>
-                <p>
+                <div className="ornament ornament--title" aria-hidden="true">
+                  <span />
+                </div>
+                <h1>Поиски Славы и Удачи</h1>
+                <p className="welcome-subtitle">Лист искателя приключений</p>
+                <div className="ornament-rule ornament-rule--title" aria-hidden="true" />
+                <p className="welcome-tagline">Слава ещё впереди.</p>
+                <p className="welcome-intro">
                   Создайте человека с прошлым, знаниями и снаряжением — и
                   отправьте его навстречу неизвестному.
                 </p>
-                <div className="toolbar">
+                <div className="toolbar welcome-actions">
                   <button
                     className="primary"
                     onClick={() => createOnEmpty(false)}
@@ -407,7 +381,10 @@ export function App() {
         ) : (
           <>
             <div className="character-bar">
-              <div>
+              <div className="chapter-opening">
+                <div className="ornament" aria-hidden="true">
+                  <span />
+                </div>
                 <h1
                   className={c.mode === "creation" ? "page-title" : undefined}
                   aria-live="polite"
@@ -428,6 +405,7 @@ export function App() {
                         .filter(Boolean)
                         .join(" · ")}
                 </p>
+                <div className="ornament-rule" aria-hidden="true" />
               </div>
               <div className="character-tools">
                 {c.mode !== "creation" && (

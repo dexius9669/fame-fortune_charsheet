@@ -15,6 +15,7 @@ export { legacyCharacter } from "./legacy";
 export const STORAGE_KEY = "psiu:fame-fortune:characters:v1";
 export const BACKUP_KEY = STORAGE_KEY + ":backup";
 export const DAMAGED_KEY = STORAGE_KEY + ":damaged";
+/** Устаревший ключ темы: интерфейс всегда светлый, значение игнорируется и не удаляется. */
 export const THEME_KEY = "psiu:fame-fortune:theme";
 export const LOCAL_VERSION = 2;
 

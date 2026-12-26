@@ -92,10 +92,10 @@ test("клавиатура и обе темы: фокус, переключат�
   await expect(page.locator(".skip-link")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#workspace$/);
-  await page.getByRole("button", { name: "Включить светлую тему" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await page.getByRole("button", { name: "Включить тёмную тему" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(
+    page.getByRole("button", { name: /Включить .* тему/ }),
+  ).toHaveCount(0);
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme", /.*/);
   await page.locator(".character-menu > summary").click();
   await expect(
     page.getByRole("button", { name: "Экспорт JSON", exact: true }),

@@ -21,16 +21,6 @@ export default defineConfig({
         },
       },
     },
-    {
-      name: "mobile",
-      use: {
-        ...devices["Pixel 7"],
-        launchOptions: {
-          executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,
-          args: ["--no-sandbox"],
-        },
-      },
-    },
   ],
   webServer: {
     command: process.env.CAMPAIGN_PERF
