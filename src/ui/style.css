@@ -1,6 +1,6 @@
 /* ============================================================
    ПсИУ · Книжная визуальная система
-   Белая тема · Noto Serif / Noto Sans Runic · лист A4
+   Две книжные темы · Noto Serif / Noto Sans Runic · лист 260 мм
    ============================================================ */
 
 :root {
@@ -3687,7 +3687,6 @@ table.trait-table thead th {
 /* ---------- Стол и лист A4 ---------- */
 html {
   background: var(--desk);
-  color-scheme: light;
 }
 
 body {
@@ -4384,9 +4383,12 @@ td.numeric {
   word-break: normal;
   hyphens: manual;
 }
+.traits-results th,
+.traits-results td {
+  font-size: var(--text-base);
+}
 .traits-results th {
   color: var(--ink);
-  font-size: var(--text-base);
 }
 .traits-results thead th {
   font-size: var(--text-sm);

@@ -303,11 +303,19 @@ test("книжная типографическая шкала @ac-type-scale", 
       parseFloat(getComputedStyle(document.querySelector(sel)!).fontSize);
     return {
       name: size(".traits-results tbody th"),
+      rating: size(".traits-results tbody td:not(.numeric)"),
       numeric: size(".traits-results .numeric"),
+      numericWeight: parseInt(
+        getComputedStyle(document.querySelector(".traits-results .numeric")!)
+          .fontWeight,
+        10,
+      ),
       roll: size(".traits-results .trait-roll"),
       head: size(".traits-results thead th"),
     };
   });
+  expect(traitTable.rating).toBe(16);
+  expect(traitTable.numericWeight).toBeGreaterThanOrEqual(700);
   expect(traitTable.name).toBeGreaterThanOrEqual(15);
   expect(traitTable.name).toBeLessThanOrEqual(16);
   expect(traitTable.numeric).toBeGreaterThanOrEqual(22);
