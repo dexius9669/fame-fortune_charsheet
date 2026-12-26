@@ -900,6 +900,26 @@ test("таблицы в книжном стиле и прокрутка внут
   await openCharacter(page, campaign());
   await page.getByText("Черты и общие сведения", { exact: true }).click();
   await page.waitForTimeout(150);
+  const wraps = await page.evaluate(() => {
+    const lines = (el: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return new Set(
+        [...range.getClientRects()].map((r) => Math.round(r.top)),
+      ).size;
+    };
+    return [
+      ...[...document.querySelectorAll(".trait-name")].map((el) => ({
+        text: el.textContent ?? "",
+        lines: lines(el),
+      })),
+      ...[...document.querySelectorAll("table.trait-table tbody th")].map(
+        (el) => ({ text: el.textContent ?? "", lines: lines(el) }),
+      ),
+    ];
+  });
+  for (const item of wraps)
+    expect(item.lines, `перенос внутри слова: «${item.text}»`).toBe(1);
   const scroll = await page.evaluate(() => {
     const t = document.querySelector("table.trait-table")!;
     const wrap = t.closest(".table-scroll") as HTMLElement;

@@ -4369,7 +4369,7 @@ table.trait-table th:first-child {
   min-width: 8rem;
 }
 dl.trait-table {
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(min-content, 1fr));
   border: 0;
   border-top: 1px solid var(--rule-strong);
   border-bottom: 1px solid var(--rule-strong);
@@ -4385,6 +4385,9 @@ dl.trait-table {
 .trait-cell .trait-name {
   color: var(--ink-3);
   font-size: var(--text-xs);
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: manual;
 }
 .trait-cell .trait-value {
   color: var(--ink);
