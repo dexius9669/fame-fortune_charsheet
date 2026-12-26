@@ -310,8 +310,8 @@ test("браузерный сценарий девяти разных персо
       await assertNoOverflow(page);
     }
     await expect(
-      page.getByRole("button", { name: /Включить .* тему/ }),
-    ).toHaveCount(0);
+      page.getByRole("button", { name: /^(Светлая|Тёмная) тема$/ }),
+    ).toHaveCount(1);
   }
   await page.reload();
   await expect(

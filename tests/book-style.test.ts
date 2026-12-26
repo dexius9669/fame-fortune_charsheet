@@ -24,16 +24,29 @@ const contrast = (a: string, b: string) => {
   const lb = luminance(b);
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 };
-const rootTokens = () => {
-  const css = read("src/ui/style.css");
-  const start = css.indexOf(":root {");
+const cssText = () => read("src/ui/style.css");
+const parseBlock = (selector: string) => {
+  const css = cssText();
+  const start = css.indexOf(selector);
+  if (start < 0) throw new Error(`Нет блока ${selector}`);
   const end = css.indexOf("\n}", start);
   const block = css.slice(start, end);
   const tokens: Record<string, string> = {};
   for (const m of block.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g))
     tokens[m[1]] = m[2].trim();
-  return { css, tokens };
+  return tokens;
 };
+const darkTokens = () => parseBlock(":root {");
+const lightTokens = () => parseBlock(':root[data-theme="light"] {');
+const CONTRAST_PAIRS: [string, string[]][] = [
+  ["danger", ["paper", "desk", "paper-2", "paper-3"]],
+  ["warning", ["paper", "desk", "paper-2", "paper-3"]],
+  ["success", ["paper", "desk", "paper-2", "paper-3"]],
+  ["info", ["paper", "desk", "paper-2", "paper-3"]],
+  ["ink", ["paper", "desk", "paper-2", "paper-3"]],
+  ["ink-2", ["paper", "desk", "paper-2", "paper-3"]],
+  ["ink-3", ["paper", "desk", "paper-2", "paper-3"]],
+];
 const FORBIDDEN_GRUVBOX = [
   "#282828",
   "#1d2021",
@@ -60,35 +73,133 @@ const FORBIDDEN_GRUVBOX = [
 ];
 
 describe("книжная тема sheet-book-style", () => {
-  it("цветовая политика: токены, контраст и отсутствие Gruvbox @ac-status-contrast", () => {
-    const { css, tokens } = rootTokens();
-    expect(tokens.paper).toBe("#ffffff");
-    expect(tokens.ink).toBe("#000000");
-    for (const sem of ["danger", "warning", "success", "info"]) {
-      expect(tokens[sem], `токен --${sem}`).toMatch(/^#[0-9a-f]{6}$/i);
-      for (const bg of ["paper", "desk", "paper-2", "paper-3"]) {
-        expect(
-          contrast(tokens[sem], tokens[bg]),
-          `контраст --${sem} к --${bg}`,
-        ).toBeGreaterThanOrEqual(4.5);
-      }
-    }
-    for (const gray of ["ink-2", "ink-3"]) {
-      for (const bg of ["paper", "desk", "paper-2", "paper-3"]) {
-        expect(
-          contrast(tokens[gray], tokens[bg]),
-          `контраст --${gray} к --${bg}`,
-        ).toBeGreaterThanOrEqual(4.5);
-      }
-    }
+  it("цветовая политика двух тем: контраст, ахроматичность и отсутствие Gruvbox @ac-status-contrast", () => {
+    const dark = darkTokens();
+    const light = lightTokens();
     const html = read("index.html");
+    for (const [theme, tokens] of [
+      ["dark", dark],
+      ["light", light],
+    ] as const) {
+      expect(tokens.paper, `${theme}: --paper`).toBe(
+        theme === "dark" ? "#171614" : "#ffffff",
+      );
+      expect(tokens.ink, `${theme}: --ink`).toBe(
+        theme === "dark" ? "#e9e5da" : "#000000",
+      );
+      for (const [fg, bgs] of CONTRAST_PAIRS) {
+        for (const bg of bgs) {
+          expect(
+            contrast(tokens[fg], tokens[bg]),
+            `${theme}: контраст --${fg} к --${bg}`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+      for (const neutral of [
+        "paper",
+        "desk",
+        "paper-2",
+        "paper-3",
+        "ink",
+        "ink-2",
+        "ink-3",
+        "rule",
+        "rule-light",
+        "rule-strong",
+        "control-border",
+      ]) {
+        const c = hexToRgb(tokens[neutral]);
+        expect(
+          Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b),
+          `${theme}: ахроматичность --${neutral}`,
+        ).toBeLessThanOrEqual(16);
+      }
+    }
+    const css = cssText();
+    const favicon = read("public/favicon.svg");
     for (const hex of FORBIDDEN_GRUVBOX) {
       expect(css.toLowerCase(), `Gruvbox ${hex} в style.css`).not.toContain(hex);
       expect(html.toLowerCase(), `Gruvbox ${hex} в index.html`).not.toContain(hex);
+      expect(favicon.toLowerCase(), `Gruvbox ${hex} в favicon.svg`).not.toContain(hex);
     }
-    expect(css).not.toMatch(/data-theme/);
+    expect(favicon).toContain("#171614");
+    expect(favicon).toContain("#e9e5da");
+    expect(css).toContain(':root[data-theme="light"]');
+    expect(css).not.toMatch(/data-theme="dark"/);
     expect(html).not.toMatch(/data-theme/);
-    expect(html).toContain('content="#ffffff"');
+    expect(html).toContain('content="#0d0d0c"');
+    expect(css).toContain("color-scheme: dark");
+    expect(css).toContain("color-scheme: light");
+  });
+
+  it("тёмная палитра «ночная бумага»: точные токены и контраст @ac-dark-palette", () => {
+    const dark = darkTokens();
+    const exact: Record<string, string> = {
+      paper: "#171614",
+      desk: "#0d0d0c",
+      "paper-2": "#211f1c",
+      "paper-3": "#2a2824",
+      ink: "#e9e5da",
+      "ink-2": "#b3aea3",
+      "ink-3": "#969086",
+      rule: "#3a3732",
+      "rule-light": "#2c2a26",
+      "rule-strong": "#d7d2c7",
+      "control-border": "#777268",
+      danger: "#f29a8a",
+      warning: "#e8bf6a",
+      success: "#a8cc92",
+      info: "#9cc4dc",
+      focus: "#e9e5da",
+      "danger-bg": "#2e1b18",
+      "warning-bg": "#2b2417",
+      "success-bg": "#1c2a1c",
+      "info-bg": "#17242b",
+    };
+    for (const [name, value] of Object.entries(exact)) {
+      expect(dark[name], `--${name}`).toBe(value);
+    }
+    for (const [fg, bgs] of CONTRAST_PAIRS) {
+      for (const bg of bgs) {
+        expect(
+          contrast(dark[fg], dark[bg]),
+          `контраст --${fg} к --${bg}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    expect(luminance(dark.paper)).toBeLessThanOrEqual(0.05);
+    expect(luminance(dark.ink)).toBeGreaterThanOrEqual(0.7);
+  });
+
+  it("светлая палитра: точные токены, контраст и ахроматичность @ac-light-theme", () => {
+    const light = lightTokens();
+    const exact: Record<string, string> = {
+      paper: "#ffffff",
+      desk: "#eeede8",
+      "paper-2": "#f4f2ee",
+      "paper-3": "#ebe8e2",
+      ink: "#000000",
+      "ink-2": "#4d4a44",
+      "ink-3": "#6b6862",
+      rule: "#c9c6bf",
+      "rule-light": "#e6e3dd",
+      "rule-strong": "#1a1a1a",
+      "control-border": "#7f7c76",
+      danger: "#8a1f11",
+      warning: "#7a5200",
+      success: "#2f5a2f",
+      info: "#2c4f66",
+      "danger-bg": "#fbf2f0",
+      "warning-bg": "#fbf7ec",
+      "success-bg": "#f0f5f0",
+      "info-bg": "#f0f4f7",
+      focus: "#000000",
+    };
+    for (const [name, value] of Object.entries(exact))
+      expect(light[name], `--${name}`).toBe(value);
+    for (const [fg, bgs] of CONTRAST_PAIRS)
+      for (const bg of bgs)
+        expect(contrast(light[fg], light[bg]), `${fg} на ${bg}`).toBeGreaterThanOrEqual(4.5);
   });
 
   it("шрифты: Noto Serif подключён, прежние шрифты убраны @ac-book-fonts", () => {
@@ -103,7 +214,7 @@ describe("книжная тема sheet-book-style", () => {
       expect(main).not.toContain(old);
       expect(read("package.json")).not.toContain(old);
     }
-    const { css } = rootTokens();
+    const css = cssText();
     expect(css).toContain('"Noto Serif"');
     expect(css).toContain('"Noto Sans Runic"');
     for (const old of ["Aladin", "Averia Serif Libre", "Gentium Book Plus"])

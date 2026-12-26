@@ -29,6 +29,7 @@ import {
   exportCharacter,
   filename,
 } from "../storage";
+import { applyTheme, saveTheme, themeFromStorage, type Theme } from "./theme";
 import { LocalSession } from "../storage/session";
 import { CreationEducation } from "./CreationEducation";
 import { Inventory } from "./Inventory";
@@ -98,6 +99,16 @@ export function App() {
     [dice, setDice] = useState(""),
     [pendingAction, setPendingAction] =
       useState<PendingSheetAction | null>(null);
+  const [theme, setTheme] = useState<Theme>(() => themeFromStorage());
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
+  const toggleTheme = () => {
+    const next: Theme = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    applyTheme(next);
+    saveTheme(next);
+  };
   const importer = useCharacterImport(
     session,
     (message) => {
@@ -296,6 +307,15 @@ export function App() {
               <small>Лист искателя приключений · правила 3.3.22</small>
             </span>
           </a>
+          <div className="header-actions">
+            <button
+              type="button"
+              className="theme-toggle"
+              onClick={toggleTheme}
+            >
+              {theme === "dark" ? "Светлая тема" : "Тёмная тема"}
+            </button>
+          </div>
         </header>
         {error && (
           <div className="error-banner" role="alert">

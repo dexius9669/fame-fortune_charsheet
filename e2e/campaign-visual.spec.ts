@@ -17,7 +17,15 @@ test("изменённые сообщения сохранения и импор
   await importCharacter(page, c, "visual.json");
   mkdirSync("docs/campaign-readiness", { recursive: true });
   for (const theme of ["dark", "light"]) {
-    // Тема всегда светлая: data-theme и переключатель удалены в sheet-book-style.
+    if ((await page.locator("html").getAttribute("data-theme")) !== theme) {
+      await page
+        .getByRole("button", {
+          name: theme === "light" ? "Светлая тема" : "Тёмная тема",
+          exact: true,
+        })
+        .click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    }
     await page.evaluate((key) => {
       const original = Storage.prototype.setItem;
       (window as unknown as { restoreStorage: () => void }).restoreStorage =
