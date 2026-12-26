@@ -230,6 +230,9 @@ test("только белая тема, старые ключи localStorage с�
       sheetBg: sheet.backgroundColor,
       deskBg: body.backgroundColor,
       h1Color: getComputedStyle(document.querySelector(".welcome h1")!).color,
+      introColor: getComputedStyle(document.querySelector(".welcome-intro")!)
+        .color,
+      bodyColor: body.color,
       dataTheme: document.documentElement.getAttribute("data-theme"),
       colorScheme: getComputedStyle(document.documentElement).colorScheme,
       themeControls: document.querySelectorAll(".masthead button, .masthead input")
@@ -239,6 +242,8 @@ test("только белая тема, старые ключи localStorage с�
   expect(welcome.sheetBg).toBe("rgb(255, 255, 255)");
   expect(luminance(welcome.deskBg)).toBeGreaterThanOrEqual(0.75);
   expect(welcome.h1Color).toBe("rgb(0, 0, 0)");
+  expect(welcome.introColor).toBe("rgb(0, 0, 0)");
+  expect(welcome.bodyColor).toBe("rgb(0, 0, 0)");
   expect(welcome.dataTheme).toBeNull();
   expect(welcome.colorScheme).toBe("light");
   expect(welcome.themeControls).toBe(0);
@@ -403,6 +408,8 @@ test("титульный экран повторяет титульную стр
         buttons: [...document.querySelectorAll(".welcome-actions button")].map(
           (b) => b.textContent,
         ),
+        openJson: document.querySelector(".welcome-title > .text-button")
+          ?.textContent,
       },
       styles: {
         h1Size: parseFloat(h1s.fontSize),
@@ -430,6 +437,7 @@ test("титульный экран повторяет титульную стр
     "Создайте человека с прошлым, знаниями и снаряжением — и отправьте его навстречу неизвестному.",
   );
   expect(info.texts.buttons).toEqual(["Создать персонажа", "Пустой лист"]);
+  expect(info.texts.openJson).toBe("Открыть персонажа из JSON");
   expect(info.texts.notes).toEqual([
     { b: "Пять шагов", span: "Черты, происхождение с наследством, образование, снаряжение и имя." },
     { b: "На время кампании", span: "Ранения, обучение, имущество, магия, спутники и обещанные деяния." },

@@ -57,9 +57,9 @@
   --blue: var(--info);
 
   /* Типографика: Noto Serif — единый шрифт книги */
-  --font-body: "Noto Serif", Georgia, serif;
-  --font-heading: "Noto Serif", Georgia, serif;
-  --font-display: "Noto Serif", Georgia, serif;
+  --font-body: "Noto Serif", "Noto Sans Runic", Georgia, serif;
+  --font-heading: "Noto Serif", "Noto Sans Runic", Georgia, serif;
+  --font-display: "Noto Serif", "Noto Sans Runic", Georgia, serif;
   --font-runic: "Noto Sans Runic", "Noto Serif", serif;
 
   /* Шкала книги в экранном масштабе (11 pt -> 16 px, коэффициент около 1,09) */
@@ -4518,7 +4518,7 @@ dl.trait-table {
 .welcome-title > .welcome-intro {
   max-width: 44ch;
   margin: 48px auto 0;
-  color: var(--ink-2);
+  color: var(--ink);
   font-size: var(--text-base);
   line-height: var(--leading-body);
   text-align: center;

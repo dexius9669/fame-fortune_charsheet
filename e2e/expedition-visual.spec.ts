@@ -24,14 +24,10 @@ const sizes = [
   [1920, 1080],
   [2560, 1440],
 ];
-async function load(page: Page, c: Character, theme: string) {
+async function load(page: Page, c: Character) {
   await page.goto(process.env.VII_BASE_URL ?? "./");
   await importCharacter(page, c, "visual.json");
-  const toggle = page.getByRole("button", {
-    name: theme === "light" ? "Включить светлую тему" : "Включить тёмную тему",
-    exact: true,
-  });
-  if (await toggle.count()) await toggle.click();
+  // Тема всегда светлая: data-theme и переключатель удалены в sheet-book-style.
   await page.evaluate(() => document.fonts.ready);
 }
 async function inventory(page: Page) {
@@ -83,7 +79,7 @@ test("VII: фактические снимки, обе темы и все зад
     for (const theme of ["dark", "light"]) {
       await page.setViewportSize({ width: w, height: h });
       const albert = fixture("albert-v3.json");
-      await load(page, albert, theme);
+      await load(page, albert);
       await shot("magic-items", w, h, theme);
       await inventory(page);
       await shot("inventory", w, h, theme);
@@ -111,7 +107,7 @@ test("VII: фактические снимки, обе темы и все зад
       creation.mode = "creation";
       setCreationStage(creation, "equipment");
       creation.money.gold = 100;
-      await load(page, creation, theme);
+      await load(page, creation);
       if (phase !== "before")
         await page
           .getByLabel("Куда складывать покупки")
@@ -141,7 +137,7 @@ test("VII: фактические снимки, обе темы и все зад
         .click();
       await shot("traits", w, h, theme);
       const maguss = fixture("maguss-v3.json");
-      await load(page, maguss, theme);
+      await load(page, maguss);
       if (phase !== "before") {
         await page
           .getByRole("button", { name: "Добавить воздействие", exact: true })
