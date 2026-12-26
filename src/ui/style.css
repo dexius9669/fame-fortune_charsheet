@@ -4333,17 +4333,20 @@ td.numeric {
   box-shadow: inset 2px 0 0 var(--ink);
 }
 .traits-results {
-  font-size: var(--text-xs);
+  font-size: var(--text-base);
 }
 .traits-results th {
   color: var(--ink);
-  font-size: var(--text-xs);
+  font-size: var(--text-base);
 }
-.traits-results .numeric {
+.traits-results thead th {
   font-size: var(--text-sm);
 }
+.traits-results .numeric {
+  font-size: var(--text-2xl);
+}
 .traits-results .trait-roll {
-  font-size: var(--text-xs);
+  font-size: var(--text-md);
 }
 .memo-table {
   font-size: var(--text-xs);

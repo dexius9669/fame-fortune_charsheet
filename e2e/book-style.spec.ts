@@ -1,7 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import { importCharacter, uploadJson, waitForSavedCharacter } from "./helpers";
-import { person, magician, trained } from "../tests/helpers";
+import { person, magician, trained, randomDice } from "../tests/helpers";
 import { finishCreation, setCreationStage } from "../src/engine/character";
+import { rollTraits } from "../src/engine/core";
 import type { Character } from "../src/model/character";
 
 type Stage = Parameters<typeof setCreationStage>[1];
@@ -36,6 +37,15 @@ function creation(
     c.money.gold = 10;
   }
   setCreationStage(c, stage);
+  return c;
+}
+
+function rolledCreation(): Character {
+  const c = person();
+  c.mode = "creation";
+  c.generation.manual = false;
+  setCreationStage(c, "traits");
+  rollTraits(c, randomDice(2, 6, 4, 6, 4, 3, 1, 5, 6, 6, 6, 4, 6, 6));
   return c;
 }
 
@@ -207,9 +217,34 @@ test("книжная типографическая шкала @ac-type-scale", 
   expect(sheet.label.size).toBeGreaterThanOrEqual(13);
   expect(sheet.label.size).toBeLessThanOrEqual(14);
 
-  await openCharacter(page, creation("traits"));
+  await openCharacter(page, rolledCreation());
+  await expect(page.locator(".traits-results")).toBeVisible();
+  const traitTable = await page.evaluate(() => {
+    const size = (sel: string) =>
+      parseFloat(getComputedStyle(document.querySelector(sel)!).fontSize);
+    return {
+      name: size(".traits-results tbody th"),
+      numeric: size(".traits-results .numeric"),
+      roll: size(".traits-results .trait-roll"),
+      head: size(".traits-results thead th"),
+    };
+  });
+  expect(traitTable.name).toBeGreaterThanOrEqual(15);
+  expect(traitTable.name).toBeLessThanOrEqual(16);
+  expect(traitTable.numeric).toBeGreaterThanOrEqual(22);
+  expect(traitTable.numeric).toBeLessThanOrEqual(24);
+  expect(traitTable.roll).toBeGreaterThanOrEqual(14);
+  expect(traitTable.roll).toBeLessThanOrEqual(15);
+  expect(traitTable.head).toBeGreaterThanOrEqual(13);
+  expect(traitTable.head).toBeLessThanOrEqual(14);
+
+  await openCharacter(page, campaign());
+  await page.getByText("Черты и общие сведения", { exact: true }).click();
+  await page.waitForTimeout(150);
   const cell = await page.evaluate(() =>
-    parseFloat(getComputedStyle(document.querySelector("table td, table th")!).fontSize),
+    parseFloat(
+      getComputedStyle(document.querySelector("table.trait-table td")!).fontSize,
+    ),
   );
   expect(cell).toBeGreaterThanOrEqual(13);
   expect(cell).toBeLessThanOrEqual(14);
@@ -284,7 +319,7 @@ test("только белая тема, старые ключи localStorage с�
   ).toBeVisible();
 });
 
-test("лист A4 210 мм и колонка 170 мм на всех экранах @ac-a4-sheet", async ({
+test("лист 260 мм и колонка 220 мм на всех экранах @ac-a4-sheet", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -857,6 +892,7 @@ test("таблицы в книжном стиле и прокрутка внут
   page,
 }) => {
   await openCharacter(page, creation("traits"));
+  await expect(page.locator(".traits-results")).toBeVisible();
   const table = await page.evaluate(() => {
     const t = document.querySelector(".traits-results")!;
     const s = getComputedStyle(t);
@@ -890,8 +926,6 @@ test("таблицы в книжном стиле и прокрутка внут
   expect(table.right).toBe("0px");
   expect(table.thWeight).toBeGreaterThanOrEqual(700);
   expect(["rgb(255, 255, 255)", "rgba(0, 0, 0, 0)"]).toContain(table.thBg);
-  expect(table.tdSize).toBeGreaterThanOrEqual(13);
-  expect(table.tdSize).toBeLessThanOrEqual(14);
   expect(table.rowBorder).toBe("1px");
   expect(luminance(table.rowColor)).toBeGreaterThanOrEqual(0.75);
   expect(table.lastBorder).toBe("0px");
@@ -924,15 +958,25 @@ test("таблицы в книжном стиле и прокрутка внут
     const t = document.querySelector("table.trait-table")!;
     const wrap = t.closest(".table-scroll") as HTMLElement;
     const overflowX = getComputedStyle(wrap).overflowX;
+    const cellSize = parseFloat(
+      getComputedStyle(t.querySelector("td")!).fontSize,
+    );
+    const thWeight = parseInt(
+      getComputedStyle(t.querySelector("th")!).fontWeight,
+      10,
+    );
     (t as HTMLElement).style.minWidth = "900px";
     const before = { sw: wrap.scrollWidth, cw: wrap.clientWidth };
     wrap.scrollLeft = 40;
     const moved = wrap.scrollLeft;
     const pageScroll = document.documentElement.scrollWidth <= innerWidth;
     (t as HTMLElement).style.minWidth = "";
-    return { overflowX, before, moved, pageScroll };
+    return { overflowX, before, moved, pageScroll, cellSize, thWeight };
   });
   expect(scroll.overflowX).toBe("auto");
+  expect(scroll.cellSize).toBeGreaterThanOrEqual(13);
+  expect(scroll.cellSize).toBeLessThanOrEqual(14);
+  expect(scroll.thWeight).toBeGreaterThanOrEqual(700);
   expect(scroll.before.sw).toBeGreaterThan(scroll.before.cw);
   expect(scroll.moved).toBeGreaterThan(0);
   expect(scroll.pageScroll).toBe(true);
