@@ -2,5 +2,5 @@
 
 | Срез                          | Сервис    | Stories | Checksum     | Дата       |
 | ----------------------------- | --------- | ------- | ------------ | ---------- |
-| `sheet-book-style/Реализация` | charsheet | 2       | 1dc04ebce8a1 | 2026-12-26 |
+| `sheet-book-style/Реализация` | charsheet | 2       | 28e8a2c1fb03 | 2026-12-26 |
 | `sheet-ux-fixes/Реализация`   | charsheet | 2       | 6a40e4c59d04 | 2026-12-24 |
