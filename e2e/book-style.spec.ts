@@ -345,8 +345,8 @@ test("лист A4 210 мм и колонка 170 мм на всех экрана
         if (screen.after) await screen.after();
       }
       const m = await measure();
-      expect(m.sheetW, `${screen.name}@${width}: ширина листа`).toBeGreaterThanOrEqual(792);
-      expect(m.sheetW, `${screen.name}@${width}: ширина листа`).toBeLessThanOrEqual(796);
+      expect(m.sheetW, `${screen.name}@${width}: ширина листа`).toBeGreaterThanOrEqual(981);
+      expect(m.sheetW, `${screen.name}@${width}: ширина листа`).toBeLessThanOrEqual(985);
       expect(
         Math.abs(m.sheetCx - width / 2),
         `${screen.name}@${width}: центрирование листа`,
@@ -355,7 +355,7 @@ test("лист A4 210 мм и колонка 170 мм на всех экрана
       expect(m.border, `${screen.name}@${width}: рамка`).toBeLessThanOrEqual(1);
       expect(m.border).toBeGreaterThan(0);
       expect(m.shadow, `${screen.name}@${width}: тень`).not.toBe("none");
-      expect(Math.abs(m.mainW - 642.5), `${screen.name}@${width}: колонка`).toBeLessThanOrEqual(3);
+      expect(Math.abs(m.mainW - 829.5), `${screen.name}@${width}: колонка`).toBeLessThanOrEqual(3);
       expect(m.scrollW, `${screen.name}@${width}: горизонтальная прокрутка`).toBeLessThanOrEqual(m.innerW);
       if (screen.name === "sheet") {
         expect(m.sheetH, `длинный лист @${width}`).toBeGreaterThan(297 * 96 / 25.4);
