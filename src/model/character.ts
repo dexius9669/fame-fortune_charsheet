@@ -73,8 +73,8 @@ const gearSchema = z
     availability: z
       .enum(["common", "uncommon", "rare", "very-rare", "unavailable"])
       .optional(),
-    heavyVsArmor: z.literal("superheavy").optional(),
-    heavyWhenTwoHands: z.boolean().optional(),
+    defensePenaltyVsArmor: z.literal("superheavy").optional(),
+    versatileGrip: z.boolean().optional(),
     capacity: nonnegative.optional(),
     speed: nonnegative.optional(),
     feed: nonnegative.optional(),
@@ -193,7 +193,6 @@ export const itemSchema = z
     loadOverride: nonnegative.nullable(),
     magic: magicPropertiesSchema,
     notes: string,
-    sharedWith: z.array(string).default([]),
   })
   .passthrough();
 export type Item = z.infer<typeof itemSchema>;
@@ -502,7 +501,7 @@ export function createCharacter(manual = false): Character {
   const at = new Date().toISOString();
   return {
     schemaVersion: 3,
-    rulesVersion: "3.3.22",
+    rulesVersion: "3.3.24",
     id: newId(),
     createdAt: at,
     updatedAt: at,

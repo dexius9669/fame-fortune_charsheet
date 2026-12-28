@@ -232,11 +232,11 @@ describe("Хранение и JSON", () => {
   });
 });
 describe("Полнота и нормативные значения каталогов", () => {
-  it("содержит 131 формулу, 36 оберегов, 103 товара, 74 курса и 16 материалов", () => {
+  it("содержит 131 формулу, 36 оберегов, 103 товара, 71 курс и 16 материалов", () => {
     expect(catalogs.spells).toHaveLength(131);
     expect(catalogs.gear).toHaveLength(103);
     expect(catalogs.magicItems).toHaveLength(36);
-    expect(catalogs.courses).toHaveLength(74);
+    expect(catalogs.courses).toHaveLength(71);
     expect(catalogs.traditions).toHaveLength(4);
     expect(catalogs.naturalMaterials).toHaveLength(16);
     expect(
@@ -245,14 +245,16 @@ describe("Полнота и нормативные значения катало
       ),
     ).toHaveLength(91);
   });
-  it("подтверждает неизменность предоставленного источника 3.3.22", () => {
+  it("подтверждает контрольную сумму копии XIX", () => {
     const source = readFileSync("docs/source-rules.md");
     expect(createHash("sha256").update(source).digest("hex")).toBe(
       catalogs.sourceSha256,
     );
-    expect(source.toString()).toContain("Версия 3.3.22");
-    expect(catalogs.version).toBe("3.3.22");
-    expect(catalogs.sourceHeader).toBe("3.3.22; 19.12.2026");
+    expect(source.toString()).toContain("Версия 3.3.24");
+    expect(catalogs.version).toBe("3.3.24");
+    expect(catalogs.sourceHeader).toBe(
+      "Версия 3.3.24  27.12.2026, редакция XIX",
+    );
   });
   it("не содержит дублирующихся ID или формул без режимов и полных описаний", () => {
     for (const list of [
@@ -298,7 +300,7 @@ describe("Полнота и нормативные значения катало
       name: "Фураж, 1 предмет",
       priceBronze: 10,
     });
-    expect(gearById.boat).toMatchObject({ capacity: 40, speed: 4 });
+    expect(gearById.boat).toMatchObject({ capacity: 40, speed: 3 });
     // Описание дротиков принадлежит таблице оружия; колонка Нагрузки
     // из таблицы Снаряжения не должна его затирать.
     expect(gearById.javelins).toMatchObject({
@@ -307,7 +309,7 @@ describe("Полнота и нормативные значения катало
       loadText: "2",
     });
   });
-  it("отражает оружие, доступность и природные материалы 3.3.22", () => {
+  it("отражает оружие, доступность и природные материалы 3.3.24", () => {
     expect(gearById.poleaxe).toBeUndefined();
     expect(gearById.polearm).toMatchObject({
       name: "Глефа",
@@ -316,16 +318,25 @@ describe("Полнота и нормативные значения катало
     });
     expect(gearById.mace).toMatchObject({
       grade: 1,
-      heavyVsArmor: "superheavy",
+      defensePenaltyVsArmor: "superheavy",
     });
     expect(gearById.bastard).toMatchObject({
       grade: 1,
-      heavyWhenTwoHands: true,
+      versatileGrip: true,
     });
-    expect(gearById.shortsword.name).toBe("Меч, одноручный / Фальшион");
+    expect(gearById.shortsword.name).toBe("Меч, одноручный");
     expect(gearById.greatsword.name).toBe("Меч, большой");
     expect(courseById["weapon:poleaxe"]?.name).toBe("Владение: Полэкс");
     expect(courseById["weapon:halberd"]?.name).toBe("Владение: Глефа");
+    expect(courseById["craft:аптекарь"]).toMatchObject({
+      name: "Аптекарь (алхимик)",
+      days: 1080,
+      method: "формальное",
+    });
+    expect(courseById["weapon:javelin"]).toMatchObject({
+      name: "Владение: Дротик",
+      days: 180,
+    });
     expect(courseById["animal-training"]?.name).toBe("Дрессировка");
     for (const id of [
       "craft:каменщик",
@@ -429,7 +440,19 @@ describe("Полнота и нормативные значения катало
       courseIds = ids(catalogs.courses),
       itemIds = ids(catalogs.magicItems);
     expect(legacy.spells.filter((id) => !spellIds.has(id))).toEqual([]);
-    expect(legacy.courses.filter((id) => !courseIds.has(id))).toEqual([]);
+    const replaced = legacy.courses.filter((id) => !courseIds.has(id));
+    expect(replaced).toEqual([
+      "weapon:throw-dagger",
+      "weapon:throw-handaxe",
+      "weapon:throw-javelin",
+      "weapon:throw-spear",
+    ]);
+    for (const id of replaced) {
+      const c = person();
+      trained(c, id.replace("throw-", "")).courseId = id;
+      const restored = parseCharacterJson(JSON.stringify(c)).character;
+      expect(restored.education[0].courseId).toBe(id.replace("throw-", ""));
+    }
     expect(legacy.magicItems.filter((id) => !itemIds.has(id))).toEqual([]);
   });
   it("сохраняет руническую письменность в исходнике", () => {

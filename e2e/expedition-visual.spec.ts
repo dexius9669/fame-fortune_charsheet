@@ -27,11 +27,15 @@ const sizes = [
 async function load(page: Page, c: Character, theme: string) {
   await page.goto(process.env.VII_BASE_URL ?? "./");
   await importCharacter(page, c, "visual.json");
-  const toggle = page.getByRole("button", {
-    name: theme === "light" ? "Включить светлую тему" : "Включить тёмную тему",
-    exact: true,
-  });
-  if (await toggle.count()) await toggle.click();
+  if ((await page.locator("html").getAttribute("data-theme")) !== theme) {
+    await page
+      .getByRole("button", {
+        name: theme === "light" ? "Светлая тема" : "Тёмная тема",
+        exact: true,
+      })
+      .click();
+    await page.waitForTimeout(80);
+  }
   await page.evaluate(() => document.fonts.ready);
 }
 async function inventory(page: Page) {

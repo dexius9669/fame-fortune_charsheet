@@ -236,39 +236,55 @@ describe("Нагрузка и скорости на границах", () => {
     expect(inventoryLoad(c).load).toBe(1);
     expect(inventoryLoad(c, "mule").load).toBe(1);
   });
-  it("прочерк в нагрузке: 1 шт. — 0, 2–3 шт. — 1, 4–5 шт. — 2", () => {
-    for (const [quantity, load] of [
-      [1, 0],
-      [2, 1],
-      [3, 1],
-      [4, 2],
-      [5, 2],
-      [6, 3],
-    ] as const) {
+  it.each(["firesteel", "flute"])(
+    "мелочь с прочерком %s учитывается с четырёх штук",
+    (id) => {
       const c = person();
-      const item = makeItem("firesteel");
-      item.quantity = quantity;
-      c.items.push(item);
-      expect(inventoryLoad(c).load, String(quantity)).toBe(load);
-      expect(inventoryLoad(c).unknown).toEqual([]);
+      for (const load of [0, 0, 0, 2, 2, 3, 3]) {
+        c.items.push(makeItem(id));
+        expect(inventoryLoad(c).load).toBe(load);
+        expect(inventoryLoad(c).unknown).toEqual([]);
+      }
+      expect(gearById.flute.body).toBe("Духовой инструмент.");
+    },
+  );
+  it("покупки масла группируются по три заправки на носителя", () => {
+    const c = person();
+    c.money.silver = 10;
+    for (const [i, expected] of [1, 1, 1, 2, 2, 2, 3].entries()) {
+      buyItem(c, "oil");
+      expect(moneyValue(c.money)).toBe(1000 - 30 * (i + 1));
+      expect(
+        inventoryLoad(c).details.find((x) => x.name.includes("масла"))?.load,
+      ).toBe(expected);
     }
+    expect(gearById.oil.packSize).toBe(1);
+  });
+  it("льгота цветного металла только у мечей, мешки группируются по шесть", () => {
+    const c = person();
+    for (const id of ["shortsword", "bastard", "mace", "mace"]) {
+      const item = makeItem(id);
+      item.magic.material = "Цветной металл";
+      c.items.push(item);
+    }
+    expect(inventoryLoad(c).load).toBe(3);
+    const sack = makeItem("sack");
+    sack.quantity = 6;
+    c.items.push(sack);
+    expect(inventoryLoad(c).load).toBe(4);
+    sack.quantity++;
+    expect(inventoryLoad(c).load).toBe(5);
+    expect(gearById["horse-armor"]).toMatchObject({ load: 4, defense: 3 });
   });
   it("прочерк считается по каждому наименованию отдельно и не отменяет новых значений", () => {
     const c = person();
-    const oil = makeItem("oil");
-    c.items.push(oil, makeItem("firesteel"));
-    expect(inventoryLoad(c).load).toBe(0);
-    expect(inventoryLoad(c).details.find((x) => x.ids.includes(oil.id))!.load).toBe(0);
-    oil.quantity = 2;
-    expect(inventoryLoad(c).load).toBe(1);
-    c.items.length = 0;
     c.items.push(makeItem("beer"), makeItem("bread"), makeItem("meat"));
     expect(inventoryLoad(c).load).toBe(0);
     c.items.length = 0;
     const beer = makeItem("beer");
     beer.quantity = 2;
     c.items.push(beer, makeItem("bread"));
-    expect(inventoryLoad(c).load).toBe(1);
+    expect(inventoryLoad(c).load).toBe(0);
     c.items.length = 0;
     c.items.push(makeItem("wine-diluted"));
     expect(inventoryLoad(c).load).toBe(1);
@@ -277,6 +293,11 @@ describe("Нагрузка и скорости на границах", () => {
     c.items.push(javelins, makeItem("tent"));
     expect(javelins.quantity).toBe(10);
     expect(inventoryLoad(c).load).toBe(4);
+    javelins.quantity++;
+    expect(inventoryLoad(c).load).toBe(5);
+    transferItem(c, javelins.id, 1, "stashed");
+    expect(inventoryLoad(c).load).toBe(4);
+    expect(inventoryLoad(c, "stashed").load).toBe(1);
   });
 });
 describe("Применимость защиты и различие Б / М / БА", () => {
@@ -361,7 +382,7 @@ describe("Дротик, дистанция и пеший переход", () => 
     const javelin = makeItem("javelins");
     expect(attackProfile(c, javelin).modifier).toBe(-1);
     expect(attackProfile(c, javelin, true).modifier).toBe(-1);
-    trained(c, "weapon:throw-javelin");
+    trained(c, "weapon:javelin");
     expect(attackProfile(c, javelin).modifier).toBe(-1);
     expect(attackProfile(c, javelin, true).modifier).toBe(1);
   });
@@ -390,4 +411,17 @@ describe("Дротик, дистанция и пеший переход", () => 
     c.items[0].quantity = 22;
     expect(movement(c).day).toBe(0.5);
   });
+});
+
+it("основной меч не отменяет группировку остальных мечей из цветного металла", () => {
+  const c = person();
+  const sword = makeItem("bastard");
+  sword.magic.material = "Цветной металл";
+  sword.quantity = 3;
+  c.items.push(sword);
+  makePrimary(c, sword.id);
+  expect(inventoryLoad(c).load).toBe(1);
+  sword.quantity = 2;
+  c.items.push({ ...sword, id: "spare", quantity: 1, primary: false });
+  expect(inventoryLoad(c).load).toBe(1);
 });

@@ -32,7 +32,7 @@ export interface Gear {
   priceBronze: number | null;
   packSize: number;
   load: number | null;
-  /** Table dash: one item is free; each started pair occupies one load item. */
+  /** Прочерк у мелочи. С четырёх штук учитываются полные пары. */
   loadDash?: boolean;
   loadGroup: string;
   line: number;
@@ -46,8 +46,8 @@ export interface Gear {
   piercing?: boolean;
   rate?: string;
   availability?: Availability;
-  heavyVsArmor?: "superheavy";
-  heavyWhenTwoHands?: boolean;
+  defensePenaltyVsArmor?: "superheavy";
+  versatileGrip?: boolean;
   capacity?: number;
   speed?: number;
   feed?: number;

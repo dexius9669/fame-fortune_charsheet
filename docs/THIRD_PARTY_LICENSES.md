@@ -33,10 +33,8 @@
 | @eslint/js | 9.39.5 | MIT | Разработка и проверки |
 | @eslint/object-schema | 2.1.7 | Apache-2.0 | Разработка и проверки |
 | @eslint/plugin-kit | 0.4.1 | Apache-2.0 | Разработка и проверки |
-| @fontsource/aladin | 5.3.1 | OFL-1.1 | Приложение / сборка зависимостей |
-| @fontsource/averia-serif-libre | 5.3.1 | OFL-1.1 | Приложение / сборка зависимостей |
-| @fontsource/gentium-book-plus | 5.3.1 | OFL-1.1 | Приложение / сборка зависимостей |
 | @fontsource/noto-sans-runic | 5.3.1 | OFL-1.1 | Приложение / сборка зависимостей |
+| @fontsource/noto-serif | 5.3.1 | OFL-1.1 | Приложение / сборка зависимостей |
 | @humanfs/core | 0.19.2 | Apache-2.0 | Разработка и проверки |
 | @humanfs/node | 0.16.8 | Apache-2.0 | Разработка и проверки |
 | @humanfs/types | 0.15.0 | Apache-2.0 | Разработка и проверки |

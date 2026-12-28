@@ -4,6 +4,7 @@ import {
   strengthTrainingCostFor,
   strengthTrainingStart,
 } from "../engine/core";
+import { normalizeThrowingCourses } from "../engine/education";
 import { migrateCharacter } from "./migrations";
 import {
   ammunitionType,
@@ -46,6 +47,8 @@ export function validateCharacter(
     );
   }
   const c = parsed.data;
+  // В старых сохранениях единственный носитель определяется по location.
+  for (const item of c.items) delete item.sharedWith;
   c.vitals.foodFactor = c.vitals.foodRate === "half" ? 2 : 1;
   c.vitals.waterFactor = c.vitals.waterRate === "half" ? 2 : 1;
   const training = c.generation.strengthTraining;
@@ -180,6 +183,7 @@ export function validateCharacter(
         "Неизвестный предмет без собственного определения: " + item.name,
       );
   }
+  normalizeThrowingCourses(c);
   for (const entry of c.education)
     if (
       !entry.custom &&
@@ -198,10 +202,7 @@ export function validateCharacter(
     ...c.companions.map((x) => x.id),
   ]);
   for (const item of c.items)
-    if (
-      !carrierIds.has(item.location) ||
-      item.sharedWith.some((x) => !carrierIds.has(x))
-    )
+    if (!carrierIds.has(item.location))
       throw new Error("У предмета отсутствует носильщик: " + item.name);
   if (new Set(c.companions.map((x) => x.id)).size !== c.companions.length)
     throw new Error("Повторяются идентификаторы носильщиков.");
@@ -230,8 +231,7 @@ export function validateCharacter(
         !container ||
         !containerType(container) ||
         containerType(container) !== ammunitionType(item) ||
-        container.location !== item.location ||
-        item.sharedWith.length
+        container.location !== item.location
       )
         throw new Error("Некорректное размещение боеприпасов: " + item.name);
       if (containerCount(c, container.id) > containerCapacity(container))

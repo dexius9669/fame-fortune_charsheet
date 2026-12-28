@@ -139,7 +139,7 @@ export function Armament(props: ScreenProps) {
                 const grip =
                   def.twoHanded || item.hands === "two"
                     ? " · двуручный хват"
-                    : def.heavyWhenTwoHands
+                    : def.versatileGrip
                       ? " · одноручный хват"
                       : "";
                 return (
@@ -274,6 +274,12 @@ export function Armament(props: ScreenProps) {
             </button>
           </p>
         )}
+        <p className="hint">
+          Тяжёлое оружие ближнего боя и бронебойный выстрел вблизи снижают
+          применимый БЗ на 1.
+          {c.combat.blind &&
+            " При полной слепоте щит защищает, только если удаётся им прикрыться."}
+        </p>
         {exceptions.length > 0 && (
           <ul className="defense-sources defense-exceptions">
             {exceptions.map((text) => (
@@ -319,7 +325,7 @@ export function WeaponActions({
       : !use.profile.canAttack
         ? "Уточните профиль оружия."
         : def.body && !use.profile.advantages
-          ? "Особые свойства требуют полной подготовки и подходящей Силы."
+          ? "Дальность, бронебойность и требования к хвату действуют независимо от обучения. Для особых приёмов нужны владение и подходящая Сила."
           : "";
   return (
     <div id="selected-weapon" className="weapon-details">
@@ -354,7 +360,7 @@ export function WeaponActions({
         >
           {held ? "Убрать оружие" : "Взять в руку"}
         </button>
-        {def.heavyWhenTwoHands && !def.twoHanded && (
+        {def.versatileGrip && !def.twoHanded && (
           <Select
             label="Хват оружия"
             value={item.hands}

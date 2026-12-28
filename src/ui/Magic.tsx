@@ -401,12 +401,15 @@ export function Magic({
           Записать завершённое зачарование
         </button>
         <button
+          disabled={enchantKind === "ward" || !enchantName.trim()}
           onClick={() =>
             change((d) =>
               recordPermanentConsecration(
                 d,
                 enchantName.trim(),
                 enchantNotes.trim(),
+                enchantKind === "focus" ? "focus" : "item",
+                enchantDay,
               ),
             )
           }
@@ -414,9 +417,10 @@ export function Magic({
           Записать постоянное Освящение · {permanentConsecrationCost} Напряжения
         </button>
         <p className="hint">
-          Постоянное Освящение записывается как зачарование предмета стоимостью{" "}
-          {permanentConsecrationCost}; укажите место или предмет в названии и при
-          необходимости добавьте заметку.
+          Для постоянного Освящения укажите носитель и день завершения. Предмет
+          занимает {permanentConsecrationCost} в годовом пределе на 365 суток,
+          сооружение — столько же в пределе фокусов до прекращения. Запишите
+          работу один раз кнопкой Освящения.
         </p>
         {!c.magic.enchantments.length && (
           <p className="hint">

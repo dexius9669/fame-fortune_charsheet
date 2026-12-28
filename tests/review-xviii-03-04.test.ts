@@ -473,7 +473,10 @@ describe("XVIII-06 · упрощённый шаг образования", () =>
       (course) => course.id,
     );
     expect(axe).toContain("weapon:handaxe");
-    expect(axe).toContain("weapon:throw-handaxe");
+    expect(axe).not.toContain("weapon:throw-handaxe");
+    expect(filterCatalog("кинжал", "Оружие").map((x) => x.id)).toEqual([
+      "weapon:dagger",
+    ]);
     const weapons = filterCatalog("копье", "Оружие");
     expect(weapons.length).toBeGreaterThan(0);
     expect(weapons.every((course) => course.category === "Оружие")).toBe(

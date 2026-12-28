@@ -34,7 +34,6 @@ export function fillContainer(
     if (
       source.location !== sourceLocation ||
       source.containerId ||
-      source.sharedWith.length ||
       ammunitionType(source) !== containerType(target)
     )
       continue;
@@ -180,7 +179,6 @@ export function ammunitionSignature(item: Item): string {
     "equipped",
     "primary",
     "hands",
-    "sharedWith",
     "carrierIds",
   ])
     delete properties[key];
@@ -254,7 +252,6 @@ export function recoverAmmunition(
   item.containerId = "";
   item.equipped = false;
   item.primary = false;
-  item.sharedWith = [];
   if (!ammunitionType(item))
     throw new Error("Это не боеприпасы или метательное оружие.");
   c.items.push(item);

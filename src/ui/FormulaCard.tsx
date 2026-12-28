@@ -67,6 +67,13 @@ export function FormulaCard({
       <p className="micro">
         {groupNames[spell.group]} · {spell.distance} · {spell.duration}
       </p>
+      {["rune:руна-кузнеца", "rune:руна-клинка"].includes(spell.id) && (
+        <p className="hint">
+          Временная прибавка +1 к спасброскам против Чар действует 24 часа.
+          Учитывайте наибольшую прибавку от Рун или М. Сама по себе
+          временная Руна не даёт БЗ против особого пробития.
+        </p>
+      )}
       {support && (
         <p className="hint">
           <b>Стоимость поддержания (справочно):</b> базовая стоимость —{" "}

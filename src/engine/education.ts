@@ -123,6 +123,44 @@ export function practiceCourses(entry: Study) {
   );
 }
 
+// Пока сумма превышает срок, дни остаются в форме, но не дают владения.
+function applyPractice(
+  entry: Study,
+  complete: boolean,
+  known: Set<string>,
+  training: Record<string, number>,
+  modifiers: Record<string, number>,
+) {
+  const courses = complete
+    ? []
+    : practiceCourses(entry).filter((x) => !known.has(x.id));
+  const used = sum(courses.map((x) => entry.weaponProgress[x.weapon] ?? 0));
+  const remaining = entry.studiedDays - used;
+  const error =
+    remaining < 0
+      ? `На оружейную практику записано ${used} дн. из ${entry.studiedDays}. Исправьте распределение дней.`
+      : "";
+  if (!error) {
+    for (const { weapon, days } of courses) {
+      const progress = entry.weaponProgress[weapon];
+      if (progress === undefined) continue;
+      const stage = progress >= days ? 1 : progress >= days / 2 ? 0 : -1;
+      training[weapon] = stage;
+      modifiers[weapon] = Math.max(modifiers[weapon] ?? -1, stage);
+      if (stage === 1) known.add("weapon:" + weapon);
+    }
+  }
+  return {
+    error,
+    courses: courses.map(({ id, name, weapon }) => ({
+      id,
+      name,
+      weapon,
+      max: Math.max(0, remaining + (entry.weaponProgress[weapon] ?? 0)),
+    })),
+  };
+}
+
 const clampStage = (stage: number) =>
   Math.max(-1, Math.min(1, Math.round(stage)));
 
@@ -151,6 +189,35 @@ function derivedStage(entry: Study, mode: Character["mode"] = "campaign") {
 function recordComplete(entry: Study, assignedDays = entry.assignedDays) {
   if (entry.stage !== undefined) return entry.stage >= 1;
   return entry.completed || assignedDays === 0;
+}
+
+// Сохраняем лучшую запись целиком, без сложения двух сроков.
+export function normalizeThrowingCourses(c: Character) {
+  for (const weapon of ["dagger", "spear", "handaxe", "javelin"]) {
+    const legacy = "weapon:throw-" + weapon;
+    if (!c.education.some((x) => !x.custom && x.courseId === legacy)) continue;
+    const id = "weapon:" + weapon;
+    const rows = c.education.filter(
+      (x) => !x.custom && (x.courseId === id || x.courseId === legacy),
+    );
+    const rank = (x: Study) =>
+      x.stage ?? (x.completed ? 1 : derivedStage(x, c.mode));
+    const best = rows.reduce((a, b) =>
+      rank(b) > rank(a) ||
+      (rank(b) === rank(a) && b.studiedDays > a.studiedDays)
+        ? b
+        : a,
+    );
+    // Смена программы не должна завершить старый черновик за счёт льготы Егеря.
+    if (best.courseId === legacy && c.mode === "creation" && !best.completed) {
+      if (best.assignedDays > 0)
+        best.agreedDays ??= best.assignedDays + best.creditDays;
+      if (best.studiedDays === best.assignedDays)
+        best.stage ??= derivedStage(best, c.mode);
+    }
+    best.courseId = id;
+    c.education = c.education.filter((x) => !rows.includes(x) || x === best);
+  }
 }
 
 export function educationTopicError(courseId: string, topic: string) {
@@ -281,13 +348,6 @@ export function planCourse(
     reason = "Следующий освоенный вид лука";
   }
   if (
-    id.startsWith("weapon:throw-") &&
-    has("weapon:" + weapon.replace("throw-", ""))
-  ) {
-    base = 90;
-    reason = "Уже освоено обращение в ближнем бою";
-  }
-  if (
     id === "engineer" &&
     [...known].some(
       (x) =>
@@ -392,6 +452,7 @@ export interface EducationEntry {
   issues: EducationIssue[];
   grants: string[];
   weaponModifiers: Record<string, number>;
+  practice: ReturnType<typeof applyPractice>;
 }
 function initialKnown(c: Character) {
   const known = new Set<string>([
@@ -542,21 +603,18 @@ export function educationResult(c: Character) {
           : progress >= assigned / 2
             ? 0
             : -1;
-    if (!complete)
-      for (const target of practiceCourses(entry)) {
-        const weapon = target.weapon;
-        const days = entry.weaponProgress[weapon];
-        if (days === undefined) continue;
-        if (days > entry.studiedDays)
-          issues.push({
-            code: "weapon_progress_exceeded",
-            message: `Оружейная практика ${target.name} не может превышать всё пройденное время профессии.`,
-          });
-        const mod = days >= target.days ? 1 : days >= target.days / 2 ? 0 : -1;
-        training[weapon] = mod;
-        weaponModifiers[weapon] = Math.max(weaponModifiers[weapon] ?? -1, mod);
-        if (mod === 1) known.add("weapon:" + weapon);
-      }
+    const practice = applyPractice(
+      entry,
+      complete,
+      known,
+      training,
+      weaponModifiers,
+    );
+    if (practice.error)
+      issues.push({
+        code: "weapon_progress_exceeded",
+        message: practice.error,
+      });
     entries.push({
       entry,
       course,
@@ -568,6 +626,7 @@ export function educationResult(c: Character) {
       issues,
       grants,
       weaponModifiers: training,
+      practice,
     });
   }
   for (const key of known)
@@ -605,6 +664,7 @@ export interface CampaignEducationEntry {
   ownKey: string;
   stage: number | null;
   weaponModifiers: Record<string, number>;
+  practice: ReturnType<typeof applyPractice>;
 }
 export interface CampaignEducation {
   known: Set<string>;
@@ -650,16 +710,13 @@ export function campaignEducation(c: Character): CampaignEducation {
       );
       if (stage === 1) known.add("unarmed");
     }
-    if (!complete)
-      for (const target of practiceCourses(entry)) {
-        const weapon = target.weapon;
-        const days = entry.weaponProgress[weapon];
-        if (days === undefined) continue;
-        const mod = days >= target.days ? 1 : days >= target.days / 2 ? 0 : -1;
-        training[weapon] = mod;
-        weaponModifiers[weapon] = Math.max(weaponModifiers[weapon] ?? -1, mod);
-        if (mod === 1) known.add("weapon:" + weapon);
-      }
+    const practice = applyPractice(
+      entry,
+      complete,
+      known,
+      training,
+      weaponModifiers,
+    );
     entries.push({
       entry,
       course,
@@ -668,6 +725,7 @@ export function campaignEducation(c: Character): CampaignEducation {
       ownKey: studyKey(entry.courseId, entry.topic),
       stage,
       weaponModifiers: training,
+      practice,
     });
   }
   for (const key of known)

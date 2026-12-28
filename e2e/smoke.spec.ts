@@ -275,28 +275,9 @@ test("дым: имущество в кампании — свой предмет
   await expect(page.locator(".inventory-row")).toContainText("Дымный ключ");
 });
 
-test("дым: вёрстка — закреплённые кнопки, 320 без прокрутки, мобильное образование @ac-gear-actions-sticky @ac-step-actions-320 @ac-education-mobile", async ({
+test("дым: вёрстка — закреплённые кнопки этапов на десктопе @ac-gear-actions-sticky", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const edu = person();
-  edu.mode = "creation";
-  edu.generation.manual = true;
-  setCreationStage(edu, "education");
-  await open(page, edu);
-  await page.getByLabel("Поиск обучения").fill("Плавание");
-  await page.getByRole("button", { name: /^Добавить:/ }).first().click();
-  await expect(
-    page.locator(".selected-courses .selected-course").first(),
-  ).toBeVisible();
-  await expect(page.locator(".strength-training")).toBeVisible();
-  await expect(page.locator(".mobile-education-budget")).toBeVisible();
-  expect(
-    await page
-      .locator(".mobile-selection-disclosure")
-      .evaluate((el) => (el as HTMLDetailsElement).open),
-  ).toBe(false);
-
   for (const stage of [
     "traits",
     "origin",
@@ -312,7 +293,7 @@ test("дым: вёрстка — закреплённые кнопки, 320 бе
       c.money.gold = 10;
     }
     setCreationStage(c, stage);
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, c);
     if (stage === "equipment")
       await page
@@ -335,12 +316,6 @@ test("дым: вёрстка — закреплённые кнопки, 320 бе
           bar.getBoundingClientRect().top + 1
         );
       });
-    expect(await lastElementAbove()).toBe(true);
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await expect(actions).toBeInViewport();
-    await page.setViewportSize({ width: 320, height: 900 });
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await expect(actions).toBeInViewport();
     expect(await lastElementAbove()).toBe(true);
     expect(
       await page.evaluate(

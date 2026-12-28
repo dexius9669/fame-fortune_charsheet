@@ -7,7 +7,7 @@ import { MagicItemCard } from "../MagicItems";
 import { loadView } from "../../engine/expedition";
 import { ReceiveStockButton } from "../StockControls";
 import { catalogs } from "../../data";
-import { gearHelp } from "../../presentation/gear";
+import { gearHelp, gearLoadText } from "../../presentation/gear";
 import { type Item } from "../../model/character";
 import { formatMoney } from "../../engine/core";
 import {
@@ -376,7 +376,7 @@ export function InventoryItemRow({
                 onChange={(s) => change((d) => assignFeed(d, item.id, s))}
               />
             )}
-            {def.heavyWhenTwoHands && (
+            {def.versatileGrip && (
               <Select
                 label="Хват оружия"
                 value={item.hands}
@@ -473,12 +473,7 @@ export function InventoryItemRow({
           )}
           <details>
             <summary>Нагрузка и условия</summary>
-            <p>
-              {def.loadDash
-                ? "— · 1 шт. — 0; 2–3 шт. — 1; 4–5 шт. — 2"
-                : (def.loadText ??
-                  `Нагрузка за комплект: ${def.load ?? "по перевозке"}`)}
-            </p>
+            <p>Нагрузка {gearLoadText(def)}</p>
             <Check
               label="Нагрузка всей строки согласована с Рефери"
               value={item.loadOverride !== null}
@@ -501,31 +496,6 @@ export function InventoryItemRow({
                 }
               />
             )}
-            <p className="micro">
-              Совместная переноска: каждому доля с округлением вверх.
-              Возможность и руки определяет Рефери.
-            </p>
-            {!creation &&
-              !item.containerId &&
-              !container &&
-              carriers
-                .filter(
-                  (x) => x.value !== item.location && x.value !== "stashed",
-                )
-                .map((x) => (
-                  <Check
-                    key={x.value}
-                    label={`Совместно несёт: ${x.label}`}
-                    value={item.sharedWith.includes(x.value)}
-                    onChange={(v) =>
-                      edit(item.id, (y) => {
-                        y.sharedWith = v
-                          ? [...y.sharedWith, x.value]
-                          : y.sharedWith.filter((z) => z !== x.value);
-                      })
-                    }
-                  />
-                ))}
           </details>
           <Field
             label="Заметки о предмете и решениях Рефери"

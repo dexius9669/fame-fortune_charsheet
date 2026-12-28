@@ -28,14 +28,13 @@ describe("Регрессии комплексной проверки", () => {
     completeStudy(c, entry.id);
     expect(educationResult(c).initialSpent).toBe(100);
   });
-  it("совместная переноска делит громоздкий груз с округлением вверх каждому", () => {
+  it("ручная Нагрузка всей строки остаётся у её носителя", () => {
     const c = person(),
       item = makeItem("tent");
     item.loadOverride = 5;
-    item.sharedWith = ["porter"];
     c.items.push(item);
-    expect(inventoryLoad(c).load).toBe(3);
-    expect(inventoryLoad(c, "porter").load).toBe(3);
+    expect(inventoryLoad(c).load).toBe(5);
+    expect(inventoryLoad(c, "porter").load).toBe(0);
   });
   it("закрытый шлем появляется с тяжёлой бронёй и снимается вместе с ней", () => {
     const c = person(),

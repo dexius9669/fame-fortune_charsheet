@@ -276,7 +276,7 @@ describe("XVIII-09: посадка и продажа человека откло
 });
 
 describe("XVIII-09: удаление носильщика сохраняет вещи и монеты", () => {
-  it("carrierHasCargo видит вещи, общий груз, кошелёк, стопки и свои монеты", () => {
+  it("carrierHasCargo видит вещи, кошелёк, стопки и свои монеты", () => {
     const c = person();
     const p = porter(c, "Илья");
     expect(carrierHasCargo(c, p.id)).toBe(false);
@@ -284,9 +284,6 @@ describe("XVIII-09: удаление носильщика сохраняет в�
     expect(carrierHasCargo(c, p.id)).toBe(true);
     r.location = "self";
     expect(carrierHasCargo(c, p.id)).toBe(false);
-    r.sharedWith = [p.id];
-    expect(carrierHasCargo(c, p.id)).toBe(true);
-    r.sharedWith = [];
     c.moneyLocation = p.id;
     expect(carrierHasCargo(c, p.id)).toBe(true);
     c.moneyLocation = "self";
@@ -298,7 +295,7 @@ describe("XVIII-09: удаление носильщика сохраняет в�
     p.coins.bronze = 1;
     expect(carrierHasCargo(c, p.id)).toBe(true);
   });
-  it("переносит вещи, доли, кошелёк, свои монеты и стопки без выручки", () => {
+  it("переносит вещи, кошелёк, свои монеты и стопки без выручки", () => {
     const c = person();
     c.mode = "campaign";
     c.money = { gold: 0, silver: 0, bronze: 0 };
@@ -306,7 +303,6 @@ describe("XVIII-09: удаление носильщика сохраняет в�
     const p = porter(c, "Илья");
     const own = rope(c, 2, p.id);
     const shared = rope(c, 2, "self");
-    shared.sharedWith = [p.id];
     const pile = {
       id: "pile",
       location: p.id,
@@ -322,7 +318,6 @@ describe("XVIII-09: удаление носильщика сохраняет в�
     expect(own.location).toBe("stashed");
     expect(own.quantity).toBe(2);
     expect(shared.location).toBe("self");
-    expect(shared.sharedWith).toEqual([]);
     expect(shared.quantity).toBe(2);
     expect(c.moneyLocation).toBe("stashed");
     expect(c.money).toEqual({ gold: 0, silver: 0, bronze: 0 });
@@ -749,14 +744,13 @@ describe("XVIII-09: интерфейс без второго редактора 
 });
 
 it.each(["self", "stashed"])(
-  "LOAD-01: совместный груз после удаления и импорта в %s",
+  "LOAD-01: груз после удаления и импорта в %s",
   (destination) => {
     const c = person();
     c.mode = "campaign";
     c.money = { gold: 0, silver: 0, bronze: 0 };
     const p = porter(c);
     const item = rope(c, 6, p.id);
-    item.sharedWith = ["self"];
     removeCarrier(c, p.id, destination);
     const restored = roundtrip(c);
     if (destination === "self") transferItem(restored, item.id, 2, "stashed");
@@ -769,15 +763,15 @@ it.each(["self", "stashed"])(
   },
 );
 
-it("LOAD-01: передача помощнику сохраняет других участников переноски", () => {
+it("LOAD-01: передача другому носильщику сохраняет количество", () => {
   const c = person();
   const first = porter(c);
   const next = porter(c, "Борис");
   const item = rope(c, 6, first.id);
-  item.sharedWith = [next.id, "self"];
   removeCarrier(c, first.id, next.id);
   expect(roundtrip(c).items[0]).toMatchObject({
     location: next.id,
-    sharedWith: ["self"],
+    id: item.id,
+    quantity: 6,
   });
 });

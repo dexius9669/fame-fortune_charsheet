@@ -15,7 +15,7 @@ import { exportCharacter, parseCharacterJson } from "../src/storage";
 function armed() {
   const c = person();
   trained(c, "weapon:mace");
-  trained(c, "weapon:throw-javelin");
+  trained(c, "weapon:javelin");
   c.mode = "campaign";
   const mace = makeItem("mace"),
     javelin = makeItem("javelins");
@@ -71,12 +71,27 @@ it("режим и дистанция каждого предмета сохра�
     0, -1, -2,
   ]);
 });
-it("метание кинжала выбирается при наличии именно этой подготовки, лук сохраняет стрельбу", () => {
+it("кинжал использует одну ступень в обоих режимах, лук сохраняет стрельбу", () => {
   const c = person();
-  trained(c, "weapon:throw-dagger");
+  trained(c, "weapon:dagger");
   const dagger = makeItem("dagger"),
     bow = makeItem("shortbow");
-  expect(weaponUse(c, dagger).mode).toBe("throw");
+  c.items.push(dagger);
+  expect(weaponUse(c, dagger).profile.modifier).toBe(1);
+  setWeaponMode(c, dagger.id, "throw");
+  expect(
+    weaponUse(c, dagger).rangeProfiles.map((p) => [p.meters, p.modifier]),
+  ).toEqual([
+    [5, 1],
+    [10, 0],
+    [15, -1],
+  ]);
+  const armor = makeItem("armor-heavy");
+  c.items.push(armor);
+  equip(c, armor.id, true);
+  c.combat.closedHelmet = true;
+  expect(attackProfile(c, dagger, true).modifier).toBe(0);
+  expect(attackProfile(c, dagger).modifier).toBe(1);
   expect(weaponUse(c, bow).mode).toBe("ranged");
   expect(weaponUse(c, bow).throwable).toBe(false);
 });
@@ -97,10 +112,13 @@ it("категория оружия соответствует †/*, а «сч�
   for (const id of light) expect(gearById[id].grade, id).toBe(0);
   for (const id of heavy) expect(gearById[id].grade, id).toBe(2);
   for (const id of middle) expect(gearById[id].grade, id).toBe(1);
-  expect(gearById.mace).toMatchObject({ grade: 1, heavyVsArmor: "superheavy" });
+  expect(gearById.mace).toMatchObject({
+    grade: 1,
+    defensePenaltyVsArmor: "superheavy",
+  });
   expect(gearById.bastard).toMatchObject({
     grade: 1,
-    heavyWhenTwoHands: true,
+    versatileGrip: true,
   });
 
   const c = person();
@@ -117,17 +135,17 @@ it("категория оружия соответствует †/*, а «сч�
   expect(attackProfile(c, greatsword).strengthPenalty).toBe(-2);
 });
 
-it("условия «считается тяжёлым» и бронебойности срабатывают только в указанных случаях", () => {
+it("снижение БЗ и бронебойность срабатывают только в указанных случаях", () => {
   expect(countsAsHeavyMelee(gearById.mace)).toBe(false);
-  expect(
-    countsAsHeavyMelee(gearById.mace, { targetArmor: "superheavy" }),
-  ).toBe(true);
+  expect(countsAsHeavyMelee(gearById.mace, { targetArmor: "superheavy" })).toBe(
+    false,
+  );
   expect(countsAsHeavyMelee(gearById.mace, { targetArmor: "heavy" })).toBe(
     false,
   );
-  expect(weaponDefenseContext(gearById.mace, { targetArmor: "superheavy" })).toBe(
-    "heavy",
-  );
+  expect(
+    weaponDefenseContext(gearById.mace, { targetArmor: "superheavy" }),
+  ).toBe("melee-penalty");
   expect(weaponDefenseContext(gearById.mace, { targetArmor: "heavy" })).toBe(
     "melee",
   );
@@ -136,7 +154,7 @@ it("условия «считается тяжёлым» и бронебойно
     "melee",
   );
   expect(weaponDefenseContext(gearById.bastard, { twoHands: true })).toBe(
-    "heavy",
+    "melee-penalty",
   );
   expect(countsAsHeavyMelee(gearById.greatsword)).toBe(true);
   expect(weaponDefenseContext(gearById.greatsword)).toBe("heavy");
@@ -162,7 +180,7 @@ it("условия «считается тяжёлым» и бронебойно
   expect(weaponDefenseContext(gearById.javelins)).toBe("melee");
 });
 
-it("defenseAgainst применяет условную тяжесть булавы и хвата полуторного меча", () => {
+it("defenseAgainst применяет снижение БЗ от булавы и хвата полуторного меча", () => {
   const c = person();
   c.traits.base.strength = 12;
   const plate = makeItem("armor-plate"),
@@ -171,24 +189,24 @@ it("defenseAgainst применяет условную тяжесть булав
   equip(c, plate.id, true);
   const mace = makeItem("mace");
   expect(defenseAgainst(c, mace).components).toContainEqual({
-    name: "Тяжёлое оружие противника",
+    name: "Свойство оружия противника",
     modifier: -1,
   });
   equip(c, heavy.id, true);
   expect(defenseAgainst(c, mace).components).not.toContainEqual({
-    name: "Тяжёлое оружие противника",
+    name: "Свойство оружия противника",
     modifier: -1,
   });
 
   const bastard = makeItem("bastard");
   bastard.hands = "two";
   expect(defenseAgainst(c, bastard).components).toContainEqual({
-    name: "Тяжёлое оружие противника",
+    name: "Свойство оружия противника",
     modifier: -1,
   });
   bastard.hands = "one";
   expect(defenseAgainst(c, bastard).components).not.toContainEqual({
-    name: "Тяжёлое оружие противника",
+    name: "Свойство оружия противника",
     modifier: -1,
   });
 
@@ -221,11 +239,11 @@ it("профиль атаки учитывает контекст посвяще
   const superheavy = attackProfile(c, mace, false, "close", {
     targetArmor: "superheavy",
   });
-  expect(superheavy.heavy).toBe(true);
-  expect(superheavy.defenseContext).toBe("heavy");
-  expect(
-    weaponUse(c, mace, { targetArmor: "superheavy" }).profile.heavy,
-  ).toBe(true);
+  expect(superheavy.heavy).toBe(false);
+  expect(superheavy.defenseContext).toBe("melee-penalty");
+  expect(weaponUse(c, mace, { targetArmor: "superheavy" }).profile.heavy).toBe(
+    false,
+  );
 });
 
 it("разбивка БЗ называет доспех и щит; отсутствующий двуручный топор не создаёт нулевой строки", async () => {
@@ -256,4 +274,49 @@ it("разбивка БЗ называет доспех и щит; отсутс�
     name: "Двуручный топор в руках",
     modifier: -1,
   });
+});
+
+it("полуторный меч меняет подготовку и снижает БЗ без тяжёлого удара", () => {
+  const c = person();
+  c.traits.base.strength = 7;
+  trained(c, "weapon:sword");
+  const sword = makeItem("bastard"),
+    shield = makeItem("shield");
+  c.items.push(sword, shield);
+  equip(c, shield.id, true);
+  c.combat.activeWeaponId = sword.id;
+  expect(attackProfile(c, sword).modifier).toBe(1);
+  expect(defenseAgainst(c, gearById.dagger).shieldApplies).toBe(true);
+  sword.hands = "two";
+  expect(attackProfile(c, sword)).toMatchObject({
+    skill: "greatsword",
+    modifier: -1,
+    heavy: false,
+  });
+  expect(defenseAgainst(c, gearById.dagger).shieldApplies).toBe(false);
+  trained(c, "weapon:greatsword");
+  expect(attackProfile(c, sword).modifier).toBe(1);
+  const target = person();
+  const light = makeItem("armor-light"),
+    medium = makeItem("armor-medium");
+  target.items.push(light, medium);
+  equip(target, light.id, true);
+  expect(defenseAgainst(target, sword)).toMatchObject({
+    right: true,
+    modifier: 0,
+  });
+  expect(defenseAgainst(target, gearById.greatsword).right).toBe(false);
+  equip(target, medium.id, true);
+  expect(defenseAgainst(target, sword).modifier).toBe(1);
+  expect(defenseAgainst(target, gearById.mace).modifier).toBe(2);
+  target.combat.knockedDown = true;
+  expect(defenseAgainst(target, gearById.mace).modifier).toBe(2);
+  target.combat.blind = true;
+  expect(defenseAgainst(target, sword).right).toBe(false);
+  const secondShield = makeItem("shield");
+  target.items.push(secondShield);
+  equip(target, secondShield.id, true);
+  expect(defenseAgainst(target, gearById.mace).modifier).toBe(1);
+  target.combat.paralyzed = true;
+  expect(defenseAgainst(target, gearById.mace).right).toBe(false);
 });

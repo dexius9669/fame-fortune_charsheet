@@ -487,7 +487,7 @@ describe("S04: базовый БА и три дистанции", () => {
   it("хват метательного оружия по-прежнему меняет только способ применения", () => {
     const c = person();
     c.mode = "campaign";
-    trained(c, "weapon:throw-javelin");
+    trained(c, "weapon:javelin");
     const javelin = makeItem("javelins");
     c.items.push(javelin);
     expect(weaponUse(c, javelin).mode).toBe("throw");

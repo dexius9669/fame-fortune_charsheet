@@ -34,10 +34,9 @@ export function defense(
   const armorDef = armor ? (itemDefinition(armor).defense ?? 0) : 0;
   const armorApplies =
     !!armor &&
-    !c.combat.knockedDown &&
     !c.combat.blind &&
     !c.combat.paralyzed &&
-    !(armorDef === 1 && context !== "melee") &&
+    !(armorDef === 1 && context !== "melee" && context !== "melee-penalty") &&
     !(armorDef === 2 && context === "piercing-close");
   const shieldApplies =
     !!shield &&
@@ -110,7 +109,11 @@ export function defense(
     };
   }
   const helmet = armorDef >= 3 && !c.combat.closedHelmet ? -1 : 0;
-  const heavy = ["heavy", "piercing-close"].includes(context) ? -1 : 0;
+  const right = armorApplies || shieldApplies || magicalRight;
+  const penalty =
+    right && ["heavy", "piercing-close", "melee-penalty"].includes(context)
+      ? -1
+      : 0;
   const axe = main?.catalogId === "greataxe" ? -1 : 0;
   const armorBonus = armorApplies ? armorDef + helmet : 0;
   const shieldBonus = shieldApplies
@@ -137,8 +140,16 @@ export function defense(
       id: source?.id,
     });
   }
-  if (heavy)
-    components.push({ name: "Тяжёлое оружие противника", modifier: heavy });
+  if (penalty)
+    components.push({
+      name:
+        context === "heavy"
+          ? "Тяжёлое оружие противника"
+          : context === "piercing-close"
+            ? "Бронебойный выстрел вблизи"
+            : "Свойство оружия противника",
+      modifier: penalty,
+    });
   if (axe) components.push({ name: "Двуручный топор в руках", modifier: axe });
   if (modifiers(c).defense)
     components.push({
@@ -148,12 +159,12 @@ export function defense(
   return {
     ...equipmentState,
     components,
-    right: armorApplies || shieldApplies || magicalRight,
+    right,
     modifier:
       armorBonus +
       shieldBonus +
       magicDefense +
-      heavy +
+      penalty +
       axe +
       modifiers(c).defense,
     magicSave,

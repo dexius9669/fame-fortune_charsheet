@@ -31,7 +31,7 @@ export function loadView(
     included = false;
   for (const detail of result.details) {
     const part = detail.ids.filter((id) => selected.has(id));
-    if (!part.length) continue;
+    if (!part.length || detail.load === 0) continue;
     if (part.length === detail.ids.length) load += detail.load;
     else {
       const n = sum(part.map((id) => detail.portions[id] ?? 0));
@@ -102,12 +102,7 @@ export function transferBatch(
         );
       continue;
     }
-    if (
-      original.location === destination &&
-      !original.containerId &&
-      !original.sharedWith.length
-    )
-      continue;
+    if (original.location === destination && !original.containerId) continue;
     transferItem(draft, chosen.id, chosen.quantity, destination, "", false);
   }
   Object.assign(c, draft);

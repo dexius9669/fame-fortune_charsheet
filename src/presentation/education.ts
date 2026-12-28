@@ -48,7 +48,14 @@ const summaries: Record<string, string> = {
 };
 export function courseSummary(course: Course) {
   if (summaries[course.id]) return summaries[course.id];
-  if (course.weapon) return "Полный курс: +1 к Броску Атаки; половина: 0";
+  if (course.weapon) {
+    const use = ["dagger", "spear", "handaxe"].includes(course.weapon)
+      ? "Ближний бой и метание. "
+      : course.weapon === "javelin"
+        ? "Метание. "
+        : "";
+    return use + "Полный курс даёт +1 к БА, половина курса — 0.";
+  }
   return (
     course.body
       .replace(/[#*_>|]/g, "")
@@ -238,6 +245,7 @@ export function includedTraining(c: Character) {
   return [...known].map(trainingName);
 }
 export function weaponName(id: string) {
+  if (id === "javelin") return "Дротик";
   if (id === "unarmed") return catalogs.courses.find((x) => x.id === id)!.name;
   return (
     catalogs.gear.find((g) => g.id === id && g.category === "weapon")?.name ||

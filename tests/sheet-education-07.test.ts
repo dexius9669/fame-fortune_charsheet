@@ -200,18 +200,18 @@ describe("XVIII-07 ступени оружия, метание и источни
     expect(campaignEducation(c).weaponModifiers.handaxe).toBe(1);
   });
 
-  it("различает владение и отдельное метание", () => {
+  it("применяет владение кинжалом и при метании", () => {
     const c = person();
     c.mode = "campaign";
-    addEducationRecord(c, "weapon:throw-dagger", "", 1);
+    addEducationRecord(c, "weapon:dagger", "", 1);
     const dagger = makeItem("dagger");
     c.items.push(dagger);
     const use = weaponUse(c, dagger);
-    expect(use.mode).toBe("throw");
+    expect(use.mode).toBe("melee");
     expect(use.profile.training).toBe(1);
-    expect(campaignEducation(c).weaponModifiers.dagger).toBeUndefined();
-    setWeaponMode(c, dagger.id, "melee");
-    expect(weaponUse(c, dagger).profile.training).toBe(-1);
+    expect(campaignEducation(c).weaponModifiers.dagger).toBe(1);
+    setWeaponMode(c, dagger.id, "throw");
+    expect(weaponUse(c, dagger).profile.training).toBe(1);
     addEducationRecord(c, "weapon:mace", "", 1);
     const mace = makeItem("mace");
     c.items.push(mace);
@@ -397,7 +397,9 @@ describe("XVIII-07 блок «Образование» на листе", () => {
     const html = renderSheetEducation(c);
     expect(html).toContain("Владение: Кинжал · Подготовка 0");
     expect(html).toContain("Владение: Булава · Владение +1");
-    expect(html).toContain("Владение: Меч, одноручный / Фальшион / Меч, полуторный · Без подготовки");
+    expect(html).toContain(
+      "Владение: Меч, одноручный / Меч, полуторный · Без подготовки",
+    );
     expect(html).toContain("Ремонт лодок");
   });
 
@@ -448,7 +450,7 @@ it.each([
   const c = person();
   const entry = makeStudy(c, id, topic);
   entry.completed = false;
-  entry.studiedDays = 540;
+  entry.studiedDays = id === "soldier-bow" ? 720 : 540;
   entry.weaponProgress = {
     dagger: 180,
     spear: 240,
@@ -473,3 +475,94 @@ it("EDU-02: полный срок старого черновика и ручн�
   entry.completed = false;
   expect(campaignEducation(c).weaponModifiers.dagger).toBe(0);
 });
+
+it("EDU-04: практика копейщика ограничена общими днями, ошибку можно исправить", () => {
+  const c = person();
+  const entry = makeStudy(c, "soldier-spear");
+  entry.completed = false;
+  entry.studiedDays = 180;
+  c.education.push(entry);
+  for (const result of [educationResult, campaignEducation]) {
+    entry.weaponProgress = { dagger: 180, spear: 0 };
+    expect(result(c).weaponModifiers).toEqual({ dagger: 1, spear: -1 });
+    entry.weaponProgress = { dagger: 90, spear: 90 };
+    expect(result(c).weaponModifiers).toEqual({ dagger: 0, spear: -1 });
+    entry.weaponProgress = { dagger: 180, spear: 180 };
+    const restored = parseCharacterJson(exportCharacter(c)).character;
+    expect(result(restored).weaponModifiers).toEqual({});
+    expect(result(restored).entries[0].practice.error).toContain("360");
+    expect(restored.education[0].weaponProgress).toEqual(entry.weaponProgress);
+    restored.education[0].weaponProgress.dagger = 0;
+    expect(result(restored).weaponModifiers.spear).toBe(0);
+  }
+  c.education = [];
+  trained(c, "weapon:dagger");
+  c.education.push(entry);
+  expect(educationResult(c).weaponModifiers).toEqual({ dagger: 1, spear: 0 });
+  expect(campaignEducation(c).weaponModifiers).toEqual({ dagger: 1, spear: 0 });
+});
+
+it.each([
+  [44, -1],
+  [45, 0],
+  [90, 1],
+])("Егерь и кинжал, %i дней в обоих режимах", (days, stage) => {
+  const c = person();
+  trained(c, "ranger");
+  const entry = makeStudy(c, "weapon:dagger");
+  expect(entry.assignedDays).toBe(90);
+  entry.studiedDays = days;
+  entry.completed = days === 90;
+  c.education.push(entry);
+  finishCreation(c);
+  const restored = parseCharacterJson(exportCharacter(c)).character;
+  for (const mode of [false, true])
+    expect(attackProfile(restored, makeItem("dagger"), mode).training).toBe(
+      stage,
+    );
+});
+
+it("старое метание сохраняет лучшую ступень без сложения дней", () => {
+  const c = person();
+  const entry = trained(c, "weapon:dagger");
+  entry.completed = false;
+  entry.studiedDays = 90;
+  entry.courseId = "weapon:throw-dagger";
+  const draft = parseCharacterJson(JSON.stringify(c)).character;
+  expect(educationResult(draft).entries[0].complete).toBe(false);
+  c.mode = "campaign";
+  c.education.push({
+    ...entry,
+    id: "second",
+    courseId: "weapon:dagger",
+    studiedDays: 70,
+  });
+  const restored = parseCharacterJson(JSON.stringify(c)).character;
+  expect(restored.education).toHaveLength(1);
+  expect(restored.education[0].studiedDays).toBe(90);
+  expect(campaignEducation(restored).weaponModifiers.dagger).toBe(0);
+});
+
+it.each([
+  ["dagger", 65, -1],
+  ["dagger", 90, 0],
+  ["spear", 120, 0],
+  ["handaxe", 90, 0],
+] as const)(
+  "черновик метания %s за %i из 180 дней сохраняет ступень",
+  (weapon, days, stage) => {
+    const c = person();
+    if (weapon !== "handaxe") trained(c, "ranger");
+    const entry = makeStudy(c, "weapon:dagger");
+    entry.courseId = "weapon:throw-" + weapon;
+    entry.completed = false;
+    entry.studiedDays = days;
+    entry.assignedDays = 180;
+    c.education.push(entry);
+    const draft = parseCharacterJson(JSON.stringify(c)).character;
+    expect(educationResult(draft).entries.at(-1)?.complete).toBe(false);
+    expect(educationResult(draft).weaponModifiers[weapon]).toBe(stage);
+    finishCreation(draft);
+    expect(campaignEducation(draft).weaponModifiers[weapon]).toBe(stage);
+  },
+);
