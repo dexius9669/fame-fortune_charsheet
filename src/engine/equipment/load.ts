@@ -18,9 +18,7 @@ export function inventoryLoad(
   location = "self",
   riderGear = false,
 ) {
-  const rows = owned(c).filter(
-    (x) => x.location === location || x.sharedWith.includes(location),
-  );
+  const rows = owned(c).filter((x) => x.location === location);
   const grouped = new Map<
     string,
     {
@@ -84,24 +82,6 @@ export function inventoryLoad(
       continue;
     }
     if (["animal", "transport", "service"].includes(d.category)) continue;
-    if (item.sharedWith.length) {
-      const carriers = new Set([item.location, ...item.sharedWith]);
-      const raw =
-        item.loadOverride ??
-        (d.loadDash
-          ? Math.floor(item.quantity / 2)
-          : d.load === null
-            ? null
-            : Math.ceil(item.quantity / d.packSize) * d.load);
-      if (raw === null) {
-        unknown.push(item.name);
-        unknownIds.push(item.id);
-      } else
-        add(item.name + " (совместно)", Math.ceil(raw / carriers.size), [
-          item.id,
-        ]);
-      continue;
-    }
     if (item.loadOverride !== null) {
       add(item.name, item.loadOverride, [item.id]);
       continue;
@@ -116,6 +96,11 @@ export function inventoryLoad(
       continue;
     }
     const ammo = ammunitionType(item);
+    const lightSword =
+      item.magic.material === "Цветной металл" &&
+      d.category === "weapon" &&
+      (d.training === "sword" || d.training === "greatsword");
+    let quantity = item.quantity;
     if (
       !riderGear &&
       location === "self" &&
@@ -125,10 +110,20 @@ export function inventoryLoad(
       !freeWeapon
     ) {
       freeWeapon = true;
-      add(
-        item.name + " (основное)",
-        Math.max(0, item.quantity - 1) * (d.load ?? 1),
-        [item.id],
+      quantity = Math.max(0, quantity - 1);
+      if (!lightSword || !quantity) {
+        add(item.name + " (основное)", quantity * (d.load ?? 1), [item.id]);
+        continue;
+      }
+    }
+    if (lightSword) {
+      group(
+        "light-swords",
+        "Мечи из цветного металла",
+        quantity,
+        item.id,
+        2,
+        1,
       );
       continue;
     }
@@ -166,7 +161,6 @@ export function inventoryLoad(
         item.custom ?? null,
         item.magic,
         item.notes,
-        item.sharedWith,
       ]);
       group(
         ammo + properties,
@@ -183,9 +177,11 @@ export function inventoryLoad(
       else group("empty-skins", "Пустые бурдюки", item.quantity, item.id, 6, 1);
       continue;
     }
+    if (d.id === "oil") {
+      group("oil", "Заправки масла", item.quantity, item.id, 3, 1);
+      continue;
+    }
     if (d.loadDash) {
-      // A dashed row counts per item name: one item is free; two or three
-      // occupy one item of load, four or five occupy two, and so on.
       group(
         "dash:" + d.id + "|" + item.name + JSON.stringify(item.magic),
         item.name,
@@ -200,17 +196,6 @@ export function inventoryLoad(
     if (d.load === null) {
       unknown.push(item.name);
       unknownIds.push(item.id);
-      continue;
-    }
-    if (item.magic.material === "Цветной металл" && d.category === "weapon") {
-      group(
-        "light-swords",
-        "Оружие из цветного металла",
-        item.quantity,
-        item.id,
-        2,
-        1,
-      );
       continue;
     }
     if (d.loadGroup)
@@ -232,7 +217,9 @@ export function inventoryLoad(
     add(
       value.name,
       value.round === "floor"
-        ? Math.floor((value.count * value.load) / value.divisor)
+        ? value.count < 4
+          ? 0
+          : Math.floor(value.count / 2)
         : Math.ceil((value.count * value.load) / value.divisor),
       value.ids,
       value.portions,

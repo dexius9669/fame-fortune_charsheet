@@ -104,10 +104,6 @@ export function transferItem(
     throw new Error(
       "Зелёный талисман удерживает носителя без колдовства: добровольно снять его нельзя. Принудительное снятие фиксируется решением Рефери в карточке предмета.",
     );
-  if (item.sharedWith.length && quantity < item.quantity)
-    throw new Error(
-      "Сначала согласуйте разделение совместно переносимого груза.",
-    );
   if (containerId) {
     const target = owned(c).find((x) => x.id === containerId);
     if (
@@ -127,7 +123,6 @@ export function transferItem(
   const moving = quantity === item.quantity ? item : splitItem(c, id, quantity);
   moving.location = location;
   moving.containerId = containerId;
-  moving.sharedWith = [];
   if (location !== "self") {
     moving.equipped = false;
     moving.primary = false;
@@ -136,7 +131,6 @@ export function transferItem(
   // Moving a special container carries its actual contents with it, without duplication.
   for (const contents of containerContents(c, moving.id)) {
     contents.location = location;
-    contents.sharedWith = [];
     contents.equipped = false;
     contents.primary = false;
   }
@@ -196,11 +190,11 @@ export function clearFeedAssignments(
   for (const item of c.items)
     if (item.feedFor && ids.has(item.feedFor)) delete item.feedFor;
 }
-/** XVIII-09: есть ли у носильщика вещи, доли, кошелёк или монеты. */
+/** XVIII-09: есть ли у носильщика вещи, кошелёк или монеты. */
 export function carrierHasCargo(c: Character, id: string) {
   const carrier = c.companions.find((x) => x.id === id);
   return (
-    c.items.some((x) => x.location === id || x.sharedWith.includes(id)) ||
+    c.items.some((x) => x.location === id) ||
     c.moneyLocation === id ||
     (c.coinPiles ?? []).some(
       (x) => x.location === id && coinCount(x.coins) > 0,
@@ -227,12 +221,6 @@ export function removeCarrier(
       item.equipped = false;
       item.primary = false;
       if (lost) item.status = "lost";
-      item.sharedWith =
-        destination === "stashed"
-          ? []
-          : item.sharedWith.filter((x) => x !== id && x !== destination);
-    } else if (item.sharedWith.includes(id)) {
-      item.sharedWith = item.sharedWith.filter((x) => x !== id);
     }
     if (item.carrierIds?.includes(id)) {
       item.carrierIds = item.carrierIds.filter((x) => x !== id);
@@ -357,7 +345,6 @@ export function validateInventoryTransition(
       next.location !== item.location ||
       !next.equipped ||
       next.containerId !== item.containerId ||
-      JSON.stringify(next.sharedWith) !== JSON.stringify(item.sharedWith) ||
       next.magic.effectId !== item.magic.effectId ||
       next.magic.useKind !== item.magic.useKind ||
       next.magic.enchanted !== item.magic.enchanted

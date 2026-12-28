@@ -14,6 +14,7 @@ export interface AttackProfileOptions {
 export type DefenseContext =
   | "melee"
   | "heavy"
+  | "melee-penalty"
   | "ranged"
   | "piercing-close"
   | "special-piercing";
@@ -27,22 +28,15 @@ export interface WeaponContextOptions {
 export function weaponHoldsTwoHands(d: Gear, item?: Item) {
   return !!d.twoHanded || item?.hands === "two";
 }
-/**
- * "Counts as heavy" applies only to penetration/БЗ contests. It never changes
- * the weapon's category for the Strength penalty (mace and bastard stay grade 1).
- */
 export function countsAsHeavyMelee(
   d: Gear,
   options: WeaponContextOptions = {},
 ) {
-  if (d.category !== "weapon") return false;
-  const throwing = options.throwing ?? false;
-  if (d.ranged || throwing) return false;
-  const twoHands = options.twoHands ?? weaponHoldsTwoHands(d, options.item);
-  if ((d.grade ?? 0) >= 2) return true;
-  if (d.heavyWhenTwoHands && twoHands) return true;
   return (
-    d.heavyVsArmor === "superheavy" && options.targetArmor === "superheavy"
+    d.category === "weapon" &&
+    !d.ranged &&
+    !options.throwing &&
+    (d.grade ?? 0) >= 2
   );
 }
 export function isPiercingRanged(
@@ -66,6 +60,12 @@ export function weaponDefenseContext(
       : "ranged";
   if (countsAsHeavyMelee(d, options)) return "heavy";
   if (d.ranged || options.throwing) return "ranged";
+  const twoHands = options.twoHands ?? weaponHoldsTwoHands(d, options.item);
+  if (
+    (d.versatileGrip && twoHands) ||
+    (d.defensePenaltyVsArmor && d.defensePenaltyVsArmor === options.targetArmor)
+  )
+    return "melee-penalty";
   return "melee";
 }
 export function attackProfile(
@@ -77,24 +77,11 @@ export function attackProfile(
 ) {
   const d = itemDefinition(item),
     training = campaignEducation(c).weaponModifiers;
-  // Javelins are the only weapon whose training id already includes the
-  // throwing prefix. Normalize so a thrown javelin uses the throwing course
-  // and an untrained melee javelin stays at -1.
-  const rawTraining = d.training ?? "";
-  const throwingSkill = rawTraining.startsWith("throw-")
-    ? rawTraining
-    : "throw-" + rawTraining;
-  const meleeSkill = rawTraining.startsWith("throw-")
-    ? rawTraining.slice(6)
-    : rawTraining;
   const twoHands = weaponHoldsTwoHands(d, item);
-  const skill = throwing
-    ? throwingSkill
-    : d.heavyWhenTwoHands && twoHands
-      ? "greatsword"
-      : meleeSkill || "unarmed";
-  const trained = training[skill] ?? -1;
-  // Conditional "counts as heavy" never changes the category or Strength penalty.
+  const skill =
+    d.versatileGrip && twoHands ? "greatsword" : d.training || "unarmed";
+  const trained =
+    skill === "javelin" && !throwing ? -1 : (training[skill] ?? -1);
   const strengthPenalty = -Math.max(
     0,
     (d.grade ?? 0) - strengthCategory(scores(c).strength),
@@ -216,15 +203,7 @@ export function weaponUse(
 ) {
   const d = itemDefinition(item),
     throwable = !d.ranged && !!d.ranges?.length;
-  const training = campaignEducation(c).weaponModifiers;
-  const raw = d.training ?? "",
-    thrown = raw.startsWith("throw-") ? raw : "throw-" + raw,
-    melee = raw.startsWith("throw-") ? raw.slice(6) : raw;
-  const preferred =
-    raw.startsWith("throw-") ||
-    (training[thrown] ?? -1) > (training[melee] ?? -1)
-      ? "throw"
-      : "melee";
+  const preferred = d.training === "javelin" ? "throw" : "melee";
   const mode = d.ranged
     ? "ranged"
     : throwable

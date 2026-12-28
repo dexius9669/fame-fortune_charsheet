@@ -24,9 +24,15 @@ export function gearHelp(g: Gear): string {
     "ration-tinned": "Сушёный паёк на 7 дней.",
   };
   if (byId[g.id]) return byId[g.id];
-  if (g.loadDash)
-    return "Прочерк в Нагрузке: 1 шт. не считается; 2–3 шт. — 1 предмет; 4–5 шт. — 2 предмета.";
+  if (g.body === "—") return "";
   if (/^\d+(?:[.,]\d+)?$/.test(g.body.trim()))
     return g.loadText ? `Нагрузка: ${g.loadText}` : "";
   return g.body || g.loadText || "";
+}
+
+export function gearLoadText(g: Gear) {
+  if (g.category === "service") return "0";
+  if (g.loadDash) return "— (1–3 шт. — 0, с 4 шт. — 1 за каждую полную пару)";
+  if (g.id === "javelins") return "2 за 10 шт., 1 за каждые начатые 5";
+  return g.loadText ?? g.load ?? "по условиям перевозки";
 }

@@ -243,7 +243,7 @@ describe("LOG-07: параметры, совместимость и целост
     ["elephant-armored", 100, 2, 6, 20],
     ["cart", 60, 3, 0, 0],
     ["wagon", 120, 3, 0, 0],
-    ["boat", 40, 4, 0, 0],
+    ["boat", 40, 3, 0, 0],
   ] as const)(
     "%s: исходные параметры извлекаются из правил",
     (id, capacity, speed, feed, water) => {
@@ -290,6 +290,8 @@ describe("LOG-07: параметры, совместимость и целост
     buyItem(c, "boat");
     c.companions[1].draftFor = c.companions[0].id;
     expect(carrierLoads(c)[0].actualSpeed).toBe(0);
+    expect(carrierLoads(c)[2].actualSpeed).toBe(3);
+    c.companions[2].speed = 4;
     expect(carrierLoads(c)[2].actualSpeed).toBe(4);
     c.companions[2].upstream = true;
     expect(carrierLoads(c)[2].actualSpeed).toBe(2);

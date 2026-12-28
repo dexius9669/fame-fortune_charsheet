@@ -83,12 +83,15 @@ export function recordPermanentConsecration(
   c: Character,
   target = "",
   notes = "",
+  kind: "item" | "focus" = "item",
+  completionDay = 0,
 ) {
   return recordEnchantment(c, {
     name:
       "Постоянное Освящение" +
       (target.trim() ? ": " + target.trim() : ""),
-    kind: "item",
+    kind,
+    completionDay,
     cost: permanentConsecrationCost,
     pattern: "Освящение",
     notes:

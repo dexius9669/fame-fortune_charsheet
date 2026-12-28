@@ -249,7 +249,7 @@ test("UX-04 каталог образования: строка результа
   await expect(row).toContainText("Владение: Кинжал");
   await expect(row).toContainText("6 месяцев");
   await expect(row).toContainText(
-    "Полный курс: +1 к Броску Атаки; половина: 0",
+    "Ближний бой и метание. Полный курс даёт +1 к БА, половина курса — 0.",
   );
   await expect(row).toContainText("Кинжал — Владение +1 к БА.");
   await expect(row).not.toContainText("Булава");

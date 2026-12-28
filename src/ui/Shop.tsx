@@ -45,7 +45,7 @@ import {
   availabilityThreshold,
   weaponOrderPrice,
 } from "../presentation/shop";
-import { gearHelp } from "../presentation/gear";
+import { gearHelp, gearLoadText } from "../presentation/gear";
 import { undoPurchasePack } from "../engine/equipment";
 import { burdenName, porterLoadText } from "./inventory/presentation";
 
@@ -373,14 +373,7 @@ function ShopContent({
                   : formatMoney(g.priceBronze)}
               </b>
               <div className="shop-meta">
-                <span>
-                  Нагрузка{" "}
-                  {g.loadDash
-                    ? "—"
-                    : g.load === null
-                      ? "по условиям перевозки"
-                      : g.load}
-                </span>
+                <span>Нагрузка {gearLoadText(g)}</span>
                 <span>Доступность: {availabilityName(g)}</span>
                 {g.category === "weapon" && (
                   <span className={trained === 1 ? "positive" : ""}>

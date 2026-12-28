@@ -9,7 +9,6 @@ import {
   educationTopicError,
   hasEducationRecord,
   languageList,
-  practiceCourses,
   startSorceryStudy,
   type CampaignEducationEntry,
 } from "../engine/education";
@@ -17,6 +16,7 @@ import { syncArts } from "../engine/magic";
 import type { Study } from "../model/character";
 import {
   courseTopics,
+  courseSummary,
   defaultTopic,
   educationTopicLabel,
   needsTopic,
@@ -260,7 +260,12 @@ export function SheetEducation(props: ScreenProps & { openMagic?: boolean }) {
         data-course={entry.courseId}
         key={entry.id}
       >
-        <span className="sheet-education-line">{line}</span>
+        <span className="sheet-education-line">
+          {line}
+          {row.practice.error && (
+            <small className="danger">{row.practice.error}</small>
+          )}
+        </span>
         <div className="sheet-education-actions">
           {!complete && (
             <button
@@ -309,8 +314,7 @@ export function SheetEducation(props: ScreenProps & { openMagic?: boolean }) {
         ? "Уже записано"
         : ""
     : "";
-  const weaponPractice =
-    editingRow && !editingRow.complete ? practiceCourses(editingRow.entry) : [];
+  const weaponPractice = editingRow?.practice.courses ?? [];
 
   return (
     <>
@@ -467,6 +471,7 @@ export function SheetEducation(props: ScreenProps & { openMagic?: boolean }) {
                   >
                     <div className="sheet-education-search-name">
                       <b>{course.name}</b>
+                      {course.weapon && <small>{courseSummary(course)}</small>}
                       {simpleDuplicate && <small>Уже записано</small>}
                       {mindBlocked && <small>Нужен Ум 10 или выше</small>}
                     </div>
@@ -640,6 +645,9 @@ export function SheetEducation(props: ScreenProps & { openMagic?: boolean }) {
             {weaponPractice.length > 0 && (
               <div className="sheet-education-weapon-practice">
                 <h4>Оружейная практика</h4>
+                {editingRow.practice.error && (
+                  <p className="danger">{editingRow.practice.error}</p>
+                )}
                 <div className="fields three">
                   {weaponPractice.map((x) => (
                     <Num
@@ -647,7 +655,7 @@ export function SheetEducation(props: ScreenProps & { openMagic?: boolean }) {
                       label={`${x.name}, дней`}
                       value={editingRow.entry.weaponProgress[x.weapon] ?? 0}
                       min={0}
-                      max={editingRow.entry.studiedDays}
+                      max={x.max}
                       onChange={(value) =>
                         updateEditing((entry) => {
                           entry.weaponProgress[x.weapon] = value;

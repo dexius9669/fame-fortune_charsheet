@@ -67,7 +67,12 @@ function migrateRenamedItems(value: Record<string, unknown>) {
       ? gearById[catalogId]
       : undefined;
     if (!oldName || !definition) continue;
-    if (typeof item.name === "string" && item.name.trim() === oldName)
+    if (
+      typeof item.name === "string" &&
+      (item.name.trim() === oldName ||
+        (catalogId === "shortsword" &&
+          item.name.trim() === "Меч, одноручный / Фальшион"))
+    )
       item.name = definition.name;
   }
 }

@@ -194,6 +194,7 @@ test("IX.1 состояния: один источник, нормативные
     ["paralyzed", "Паралич"],
   ] as const) {
     // Добавление состояния инлайн: выбор и кнопка на самом листе.
+    await page.locator("#special-conditions > summary").click();
     await page
       .getByLabel("Добавляемое состояние", { exact: true })
       .selectOption(flag);
@@ -208,7 +209,11 @@ test("IX.1 состояния: один источник, нормативные
     ).toBeVisible();
     const defense = section(page, "Защита");
     await expect(defense).toContainText(
-      flag === "paralyzed" ? "Нет применимого БЗ" : "Базовый БЗ +1",
+      flag === "paralyzed"
+        ? "Нет применимого БЗ"
+        : flag === "blind"
+          ? "Базовый БЗ +1"
+          : "Базовый БЗ +3",
     );
     await expect(
       page

@@ -12,6 +12,8 @@ import {
   permanentConsecrationCost,
   recordEnchantment,
   recordPermanentConsecration,
+  setEnchantmentActive,
+  setEnchantmentExcluded,
   strainLimit,
 } from "../src/engine/magic";
 import type { Character } from "../src/model/character";
@@ -24,7 +26,7 @@ const roundtrip = (c: Character) =>
 describe("3.3.22: уточнения формул и новые Чары", () => {
   it("Очарование человека, Повиновение, Снятие чар и Телепатия сохраняют обновлённые условия", () => {
     expect(formula("Очарование человека").body).toContain(
-      "После первого успешного очарования человек получает −1 к спасброску при каждой новой попытке",
+      "После первого успешного очарования человек единоразово получает −1 к спасброску при каждой новой попытке",
     );
     expect(formula("Повиновение", "light").body).toContain(
       "Спасброска в этом случае нет",
@@ -45,6 +47,18 @@ describe("3.3.22: уточнения формул и новые Чары", () =>
       "поддержания требует 1 Напряжения",
     );
     expect(maintenanceReference(formula("Зрение Мага"))).toBe("");
+    expect(formula("Левитация").modes[0].save).toBeNull();
+    for (const name of ["Руна Кузнеца", "Руна Клинка"])
+      expect(formula(name, "rune").duration).toBe("24 часа");
+    expect(formula("Руна Кузнеца", "rune").distance).toContain(
+      "оружия, доспеха или щита из цветного металла",
+    );
+    expect(formula("Руна Ловушек", "rune").body).toContain(
+      "до первого срабатывания",
+    );
+    expect(formula("Руна Предвидения", "rune").body).toContain(
+      "На каждый учебный день",
+    );
     expect(maintenanceReference(formula("Левитация"))).toBe("");
   });
 });
@@ -156,6 +170,26 @@ describe("упрощённый учёт магии", () => {
 });
 
 describe("журнал зачарований", () => {
+  it("Освящение предмета и ворот учитывается раздельно с указанного дня", () => {
+    const c = caster(40);
+    const item = recordPermanentConsecration(c, "Камень", "", "item", 23);
+    const focus = recordPermanentConsecration(
+      c,
+      "Ворота крепости",
+      "",
+      "focus",
+      57,
+    );
+    expect(roundtrip(c).magic.enchantments).toMatchObject([
+      { kind: "item", cost: 4, completionDay: 23 },
+      { kind: "focus", cost: 4, completionDay: 57 },
+    ]);
+    expect(enchantmentUsage(c)).toEqual({ annual: 4, focuses: 4 });
+    setEnchantmentActive(c, focus, false);
+    expect(enchantmentUsage(c)).toEqual({ annual: 4, focuses: 0 });
+    setEnchantmentExcluded(c, item, true);
+    expect(enchantmentUsage(c)).toEqual({ annual: 0, focuses: 0 });
+  });
   it("Освящение стоимостью 4 и ручной учёт записей", () => {
     const c = caster(40);
     expect(permanentConsecrationCost).toBe(4);

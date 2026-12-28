@@ -235,7 +235,7 @@ test("XVIII-07: перенесённое незавершённое обучен
   ).toHaveCount(0);
 });
 
-test("XVIII-07: ступени оружия, отдельное метание и правка ступени", async ({
+test("XVIII-07: ступени оружия, общая ступень метания и правка ступени", async ({
   page,
 }) => {
   test.setTimeout(60_000);
@@ -267,31 +267,12 @@ test("XVIII-07: ступени оружия, отдельное метание �
   )!;
   expect(dagger.completed).toBe(false);
 
-  await addStagedWeapon(
-    page,
-    "Метание: Кинжал",
-    "Метание: Кинжал",
-    "Владение +1",
-  );
-  await expect
-    .poll(
-      async () =>
-        (await savedCharacter(page)).education.find(
-          (x) => x.courseId === "weapon:throw-dagger",
-        )?.stage,
-    )
-    .toBe(1);
-  await expect(
-    education.locator(
-      '.sheet-education-row[data-course="weapon:throw-dagger"]',
-    ),
-  ).toContainText("Метание: Кинжал · Владение +1");
   const knifeRow = page.locator(".weapon-row").filter({ hasText: "Кинжал" });
-  await expect(knifeRow.locator(".weapon-ba")).toHaveText("+1");
+  await expect(knifeRow.locator(".weapon-ba")).toHaveText("0");
   await knifeRow.getByRole("button").first().click();
   await page
     .getByLabel("Способ применения: Кинжал", { exact: true })
-    .selectOption("melee");
+    .selectOption("throw");
   await expect(knifeRow.locator(".weapon-ba")).toHaveText("0");
 
   await addStagedWeapon(

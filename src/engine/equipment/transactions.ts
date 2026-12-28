@@ -178,10 +178,7 @@ export function purchaseReturnReason(c: Character, id: string): string {
     receipt.flatMap((x) => x.carrierIds ?? (isCarrierItem(x) ? [x.id] : [])),
   );
   if (
-    c.items.some(
-      (x) =>
-        carriers.has(x.location) || x.sharedWith.some((y) => carriers.has(y)),
-    ) ||
+    c.items.some((x) => carriers.has(x.location)) ||
     carriers.has(c.moneyLocation) ||
     (c.coinPiles ?? []).some(
       (x) => carriers.has(x.location) && coinCount(x.coins),
@@ -316,9 +313,7 @@ export function sellItem(c: Character, id: string, price: number) {
     const carrierIds = item.carrierIds ?? [id];
     for (const carrierId of carrierIds) {
       if (
-        c.items.some(
-          (x) => x.location === carrierId || x.sharedWith.includes(carrierId),
-        ) ||
+        c.items.some((x) => x.location === carrierId) ||
         c.moneyLocation === carrierId ||
         (c.coinPiles ?? []).some(
           (x) => x.location === carrierId && coinCount(x.coins) > 0,

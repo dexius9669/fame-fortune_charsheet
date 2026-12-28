@@ -146,7 +146,6 @@ export function makeNaturalMaterialItem(
     loadOverride: null,
     magic: magicProperties(),
     notes: "",
-    sharedWith: [],
     naturalMaterialId: material.id,
     naturalAwakened: material.awakeningRequired ? !!awakened : false,
     naturalActive: false,

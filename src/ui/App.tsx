@@ -304,7 +304,7 @@ export function App() {
             </span>
             <span>
               Поиски Славы и Удачи
-              <small>Лист искателя приключений · правила 3.3.22</small>
+              <small>Лист искателя приключений · правила 3.3.24</small>
             </span>
           </a>
           <div className="header-actions">
@@ -453,10 +453,10 @@ export function App() {
             {c.mode === "campaign" && (
               <Summary c={c} change={change} />
             )}
-            {c.rulesVersion !== "3.3.22" && (
+            {c.rulesVersion !== "3.3.24" && (
               <p className="warning">
                 Персонаж отмечен версией правил {c.rulesVersion}. Расчёты
-                приложения используют 3.3.22; исторически зафиксированные
+                приложения используют 3.3.24; исторически зафиксированные
                 пределы сохраняются.
               </p>
             )}

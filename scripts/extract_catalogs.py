@@ -13,6 +13,7 @@ text = SOURCE.read_text()
 lines = text.splitlines()
 
 AVAILABILITY = {
+    '7+': 'uncommon', '9+': 'rare', '10+': 'very-rare',
     'Обычный': 'common',
     'Необычный': 'uncommon',
     'Редкий': 'rare',
@@ -133,7 +134,7 @@ gear = []
 weapon_ids = ['crossbow','mace','polearm','javelins','club','dagger','spear','pike','longbow',
               'shortbow','compositebow','greatsword','shortsword','bastard','warhammer',
               'staff','sling','battleaxe','greataxe','handaxe','flail']
-training = ['crossbow','mace','halberd','throw-javelin','club','dagger','spear','pike','longbow',
+training = ['crossbow','mace','halberd','javelin','club','dagger','spear','pike','longbow',
             'shortbow','compositebow','greatsword','sword','sword','warhammer',
             'staff','sling','battleaxe','greataxe','handaxe','flail']
 ranges = {'crossbow':[50,100,200], 'dagger':[5,10,15], 'handaxe':[5,10,15],
@@ -194,9 +195,9 @@ for (line, row), identifier, skill in zip(weapon_rows, weapon_ids, training):
                 rate='Через раунд; заряжание — действие' if identifier == 'crossbow' else
                 '2 с места; 1 в движении' if identifier == 'shortbow' else '1 за раунд')
     if identifier == 'mace':
-        item['heavyVsArmor'] = 'superheavy'
+        item['defensePenaltyVsArmor'] = 'superheavy'
     if identifier == 'bastard':
-        item['heavyWhenTwoHands'] = True
+        item['versatileGrip'] = True
     gear.append(item)
 
 supply_start = line_of('### Снаряжение / Провизия / Услуги')
@@ -270,10 +271,11 @@ for (line, row), identifier in zip(supply_rows, supply_ids):
     sizes = {'torches':6,'arrows':20,'bolts':30,'stones':20,'spikes':12,'pitons':8,
              'kaltrops':12,'ration':7,'ration-tinned':7}
     entry['packSize'] = sizes.get(identifier, 1)
-    # '—' on a carried item: one item is free, each started pair weighs one item.
     # Services are not carried and keep zero load.
     if category == 'service':
         entry['load'] = 0
+    elif identifier == 'oil' and load == 'до 3 за 1 предмет':
+        entry['load'] = 1
     elif load == '—':
         entry['load'] = None
         entry['loadDash'] = True
@@ -302,7 +304,9 @@ for (line, row), identifier in zip(tool_rows, tool_ids):
     assert len(row) == 4, (line, row)
     name, cost, load, body = row
     add(identifier, name, 'tools', cost, line)
-    gear[-1].update(load=int(load), body=body)
+    gear[-1].update(load=None if load == '—' else int(load), body=body)
+    if load == '—':
+        gear[-1].update(loadDash=True, loadText=load)
 
 animal_start = line_of('### Животные / Транспорт')
 animal_end = line_of('#### Команды животных')
@@ -328,9 +332,9 @@ for (line, row), identifier in zip(animal_rows, animal_ids):
 # New ships from the 3.3.22 vessel table are intentionally not added.
 gear.append(dict(
     id='boat', name='Небольшая лодка по реке', category='transport', priceBronze=2500,
-    packSize=1, load=0, loadGroup='', line=1460,
-    body='Вместимость 40; гексов/день 4; против течения 2; корм —; вода —',
-    availability='common', capacity=40, speed=4, feed=0, water=0,
+    packSize=1, load=0, loadGroup='', line=line_of('##### Дневные переходы судов') + 1,
+    body='Вместимость 40. На вёслах 3 гекса в день, по течению 4, против течения 2.',
+    availability='common', capacity=40, speed=3, feed=0, water=0,
 ))
 
 assert len({x['id'] for x in gear}) == len(gear)
@@ -340,14 +344,17 @@ by_id = {x['id']: x for x in gear}
 assert by_id['polearm']['name'] == 'Глефа' and by_id['polearm']['grade'] == 2
 assert by_id['polearm']['availability'] == 'uncommon'
 assert by_id['greatsword']['name'] == 'Меч, большой'
-assert by_id['shortsword']['name'] == 'Меч, одноручный / Фальшион'
+assert by_id['shortsword']['name'] == 'Меч, одноручный'
 assert by_id['bastard']['name'] == 'Меч, полуторный'
 assert by_id['ration-tinned']['name'].startswith('Сушёный паёк')
 assert by_id['kaltrops']['name'] == 'Кальтропы, 12 шт.' and by_id['kaltrops']['packSize'] == 12
 assert by_id['fodder']['name'] == 'Фураж, 1 предмет'
 assert by_id['javelins']['load'] == 2 and by_id['javelins']['packSize'] == 10
 assert by_id['wine']['load'] == 1 and by_id['wine-diluted']['load'] == 1
-assert by_id['beer']['loadDash'] and by_id['oil']['loadDash'] and by_id['meat-smoked']['loadDash']
+assert by_id['oil']['packSize'] == 1 and by_id['oil']['priceBronze'] == 30
+assert by_id['oil']['loadText'] == 'до 3 за 1 предмет'
+assert by_id['flute']['loadDash'] and by_id['flute']['body'] == 'Духовой инструмент.'
+assert by_id['beer']['loadDash'] and by_id['meat-smoked']['loadDash']
 assert not by_id['bed-common'].get('loadDash') and by_id['bed-common']['load'] == 0
 assert all(x.get('availability') for x in gear)
 
@@ -376,7 +383,7 @@ for name, (identifier, days, intellectual) in course_map.items():
                         'Общее образование' if intellectual else 'Физическая и военная подготовка'))
 
 weapon_courses = [
-    ('club','Дубина',3), ('dagger','Кинжал',6), ('staff','Боевой посох',6),
+    ('club','Дубина',3), ('dagger','Кинжал',6), ('javelin','Дротик',6), ('staff','Боевой посох',6),
     ('mace','Булава',6), ('spear','Обычное копьё',8), ('sword','Одноручный меч',12),
     ('handaxe','Ручной топор',12), ('battleaxe','Одноручный боевой топор',12),
     ('warhammer','Боевой молот',12), ('flail','Цеп',12), ('poleaxe','Полэкс',12),
@@ -388,22 +395,13 @@ weapon_courses = [
 weapon_source = section('Владение оружием', start=app4)
 for identifier, name, months in weapon_courses:
     matches = [g['name'] for g in gear if g.get('training') == identifier]
-    if matches:
+    if matches and identifier != 'javelin':
         name = ' / '.join(matches)
     courses.append(dict(id='weapon:' + identifier, name='Владение: ' + name, days=months * 30,
                         intellectual=False, method='Оба способа',
                         requirements='Оружие и наставник или безопасная практика',
                         body=weapon_source['body'], line=weapon_source['line'],
                         category='Оружие', weapon=identifier))
-for identifier, name in [('dagger','кинжал'), ('handaxe','ручной топор'),
-                         ('spear','копьё'), ('javelin','дротик')]:
-    gear_id = 'javelins' if identifier == 'javelin' else identifier
-    gear_name = next(g['name'] for g in gear if g['id'] == gear_id)
-    courses.append(dict(id='weapon:throw-' + identifier, name='Метание: ' + gear_name,
-                        days=180, intellectual=False, method='Оба способа',
-                        requirements='Метательное оружие, наставник или безопасная практика',
-                        body=weapon_source['body'], line=weapon_source['line'],
-                        category='Оружие', weapon='throw-' + identifier))
 military = section('Военная служба', start=app4)
 for name, months in [('Пеший копейщик',24), ('Арбалетчик',24), ('Лучник',48)]:
     courses.append(dict(
@@ -461,12 +459,13 @@ for s in craft_sections:
     duration = bullet(s['body'], 'Средний срок') if '**Средний срок:**' in s['body'] else bullet(s['body'], 'Срок обучения')
     method = bullet(s['body'], 'Способ обучения')
     requirements = bullet(s['body'], 'Требования')
-    courses.append(dict(id='craft:' + slug(name), name=name, days=duration_days(duration),
+    craft_id = 'аптекарь' if name == 'Аптекарь (алхимик)' else slug(name)
+    courses.append(dict(id='craft:' + craft_id, name=name, days=duration_days(duration),
                         intellectual=False, method=method, requirements=requirements,
                         body=s['body'], line=s['line'], category='Ремёсла и занятия'))
 
 assert len({x['id'] for x in courses}) == len(courses)
-assert len(courses) == 74, len(courses)
+assert len(courses) == 71, len(courses)
 course_by_id = {x['id']: x for x in courses}
 assert course_by_id['animal-training']['name'] == 'Дрессировка'
 assert course_by_id['weapon:poleaxe']['name'] == 'Владение: Полэкс'
@@ -519,9 +518,19 @@ material_sections = [
     s for s in sections
     if awakening_start < s['line'] - 1 < materials_end and s['depth'] == 4
 ]
+# Совместимость с прежними записями.
+legacy_material_ids = {
+    'беитириус', 'белена', 'белый-кремень', 'бирюза',
+    'волчья-шкура', 'корень-кадиши', 'лазурит', 'лисья-шкура',
+    'лунная-роза', 'лунная-трава', 'портулак', 'пух-птенца-рух',
+    'рябина', 'сердце-чибиса', 'шкура-беитира', 'яд-гигантского-паука',
+}
+assert len(material_sections) == 19
 natural_materials = []
 for s in material_sections:
     name = s['title']
+    if slug(name) not in legacy_material_ids:
+        continue
     key = name.lower()
     if key not in category_by_name:
         raise KeyError('Unknown natural material category: ' + name)
@@ -534,6 +543,7 @@ for s in material_sections:
         availability=material_availability.get(key),
         awakeningRequired=requires, body=s['body'], line=s['line'],
     ))
+assert {x['id'] for x in natural_materials} == legacy_material_ids
 assert len(natural_materials) == 16, len(natural_materials)
 assert len({x['id'] for x in natural_materials}) == len(natural_materials)
 assert {x['category'] for x in natural_materials} == {'plant', 'animal', 'mineral'}
@@ -544,8 +554,8 @@ assert next(x for x in natural_materials if x['name'] == 'Бирюза')['availa
 
 inheritance_sword = section('Мечи', 3)['body']
 result = dict(
-    version='3.3.22',
-    sourceHeader='3.3.22; 19.12.2026',
+    version='3.3.24',
+    sourceHeader=next(line for line in lines if line.startswith('Версия 3.3.24')),
     sourceSha256=hashlib.sha256(SOURCE.read_bytes()).hexdigest(),
     spells=spells,
     gear=gear,

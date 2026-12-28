@@ -162,7 +162,6 @@ export function generateSword(
     loadOverride: null,
     magic: magicProperties(),
     notes: "Уточните имя, цель, прежнего владельца и профиль клинка.",
-    sharedWith: [],
   };
   item.magic = {
     ...item.magic,
@@ -294,7 +293,6 @@ export function generateTrinket(
     loadOverride: null,
     magic: magicProperties(),
     notes: "",
-    sharedWith: [],
   };
   item.magic.enchanted = true;
   item.magic.effectId = name;

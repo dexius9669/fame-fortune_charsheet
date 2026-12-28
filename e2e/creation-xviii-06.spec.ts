@@ -725,13 +725,12 @@ test("XVIII-06 e: поиск «копье»/«копьё», «ручной то�
     expect.arrayContaining([
       "weapon:spear",
       "weapon:pike",
-      "weapon:throw-spear",
     ]),
   );
 
   await search(page, "ручной топор");
   await expect(courseRow(page, "weapon:handaxe")).toBeVisible();
-  await expect(courseRow(page, "weapon:throw-handaxe")).toBeVisible();
+  await expect(courseRow(page, "weapon:throw-handaxe")).toHaveCount(0);
   const handaxe = courseRow(page, "weapon:handaxe");
   await expect(handaxe).toContainText("Владение: Топор, ручной");
   await expect(handaxe).toContainText("1 год");
@@ -742,7 +741,7 @@ test("XVIII-06 e: поиск «копье»/«копьё», «ручной то�
     }),
   ).toBeVisible();
   await expect(handaxe).toContainText(
-    "Полный курс: +1 к Броску Атаки; половина: 0",
+    "Ближний бой и метание. Полный курс даёт +1 к БА, половина курса — 0.",
   );
   await expect(handaxe).toContainText("Топор, ручной — Владение +1 к БА.");
 

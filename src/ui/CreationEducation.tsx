@@ -10,7 +10,6 @@ import {
   educationResult,
   languageList,
   makeStudy,
-  practiceCourses,
 } from "../engine/education";
 import {
   type EducationOptions,
@@ -442,7 +441,7 @@ export function CreationEducation(props: ScreenProps) {
                   {education.entries.map((row) => {
                     const { entry, course, plan } = row;
                     const special = studyTopic(entry);
-                    const practice = row.complete ? [] : practiceCourses(entry);
+                    const practice = row.practice.courses;
                     return (
                       <article
                         className="selected-course"
@@ -509,7 +508,7 @@ export function CreationEducation(props: ScreenProps) {
                                       entry.weaponProgress[x.weapon] ?? 0
                                     }
                                     min={0}
-                                    max={entry.studiedDays}
+                                    max={x.max}
                                     onChange={(n) =>
                                       change((d) => {
                                         const e = d.education.find(

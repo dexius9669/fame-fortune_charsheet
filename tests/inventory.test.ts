@@ -556,12 +556,11 @@ describe("INV-09 животные и всадник", () => {
       m = mule(c);
     buyItem(c, "rope", 2, m.id);
     const other = makeItem("pole");
-    other.sharedWith = [m.id];
     c.items.push(other);
     removeCarrier(c, m.id, "stashed");
     expect(c.companions).toHaveLength(0);
     expect(stock(c, "rope")[0].location).toBe("stashed");
-    expect(other.sharedWith).toEqual([]);
+    expect(other.location).toBe("self");
     validateCharacter(c);
   });
   it("отмена покупки животного с грузом блокируется до переноса", () => {
@@ -630,14 +629,17 @@ describe("INV-12 нагрузка и раздельная логистика", (
   ])("личная граница %i", (load, rank) =>
     expect(encumbrance(load, 11).rank).toBe(rank),
   );
-  it("совместно переносимый груз 5 на двоих: по 3", () => {
+  it("импорт старой вещи оставляет один экземпляр у владельца", () => {
     const c = person(),
       x = makeItem("pole");
     x.loadOverride = 5;
     x.sharedWith = ["mule"];
     c.items.push(x);
-    expect(inventoryLoad(c).load).toBe(3);
-    expect(inventoryLoad(c, "mule").load).toBe(3);
+    const restored = validateCharacter(c);
+    expect(restored.items).toHaveLength(1);
+    expect(restored.items[0]).not.toHaveProperty("sharedWith");
+    expect(inventoryLoad(restored).load).toBe(5);
+    expect(inventoryLoad(restored, "mule").load).toBe(0);
   });
   it("человеческая пища не заменяет корм; вода отряда не дублируется", () => {
     const c = erzhan(),

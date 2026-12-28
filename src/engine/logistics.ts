@@ -23,7 +23,7 @@ export function carrierLoads(c: Character) {
     const cargo = inventoryLoad(c, carrier.id);
     const capacityKnown = carrier.capacity > 0;
     if (personCarrier(carrier.kind)) {
-      // XVIII-09: у человека считается только его груз, доли и монеты.
+      // XVIII-09: у человека считается только его груз и монеты.
       // Сохранённые признаки всадника, пассажиров и доспеха не применяются,
       // а неизвестная Вместимость не даёт выдуманной степени ограничения.
       const load = cargo.load;

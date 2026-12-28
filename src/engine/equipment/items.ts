@@ -41,7 +41,6 @@ export function makeItem(catalogId: string): Item {
     loadOverride: null,
     magic: magicProperties(),
     notes: "",
-    sharedWith: [],
   };
 }
 // A receipt survives splitting and consumption; cancellation removes its fragments once.
